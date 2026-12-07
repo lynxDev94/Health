@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { CalorieSummary } from "@/components/today/calorie-summary";
-import { HabitWeekGrid } from "@/components/today/habit-week-grid";
 import { SessionCard } from "@/components/today/session-card";
+import {
+  TodayHabits,
+  TodayHabitsSkeleton,
+} from "@/components/today/today-habits";
 import { TodayHeader } from "@/components/today/today-header";
 import { WeighInTile } from "@/components/today/weigh-in-tile";
 import { requireAppUser } from "@/lib/auth/session";
-import { weekdayIndex } from "@/lib/dates/iso-date";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { todayPlaceholder } from "@/lib/placeholder/today";
 
@@ -30,10 +33,9 @@ export default async function TodayPage() {
         proteinTarget={todayPlaceholder.proteinTarget}
       />
       <SessionCard session={todayPlaceholder.session} />
-      <HabitWeekGrid
-        habits={todayPlaceholder.habits}
-        todayIndex={weekdayIndex(today)}
-      />
+      <Suspense fallback={<TodayHabitsSkeleton />}>
+        <TodayHabits userId={user.id} today={today} />
+      </Suspense>
       <WeighInTile
         lastKg={todayPlaceholder.weighIn.lastKg}
         goalKg={todayPlaceholder.weighIn.goalKg}

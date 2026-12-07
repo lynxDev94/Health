@@ -27,6 +27,97 @@ export type Database = {
         };
         Relationships: [];
       };
+      habit_logs: {
+        Row: {
+          created_at: string;
+          date: string;
+          habit_id: string;
+          id: string;
+          slip: boolean;
+          user_id: string;
+          value: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          date: string;
+          habit_id: string;
+          id?: string;
+          slip?: boolean;
+          user_id?: string;
+          value?: number | null;
+        };
+        Update: {
+          created_at?: string;
+          date?: string;
+          habit_id?: string;
+          id?: string;
+          slip?: boolean;
+          user_id?: string;
+          value?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "habit_logs_habit_id_fkey";
+            columns: ["habit_id"];
+            isOneToOne: false;
+            referencedRelation: "habits";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      habits: {
+        Row: {
+          archived_at: string | null;
+          challenge_days: number | null;
+          created_at: string;
+          days: number[] | null;
+          frequency: string;
+          id: string;
+          name: string;
+          per_week_target: number | null;
+          start_date: string;
+          step: number | null;
+          target: number | null;
+          type: string;
+          unit: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          challenge_days?: number | null;
+          created_at?: string;
+          days?: number[] | null;
+          frequency?: string;
+          id?: string;
+          name: string;
+          per_week_target?: number | null;
+          start_date: string;
+          step?: number | null;
+          target?: number | null;
+          type: string;
+          unit?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          archived_at?: string | null;
+          challenge_days?: number | null;
+          created_at?: string;
+          days?: number[] | null;
+          frequency?: string;
+          id?: string;
+          name?: string;
+          per_week_target?: number | null;
+          start_date?: string;
+          step?: number | null;
+          target?: number | null;
+          type?: string;
+          unit?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           color_mode: string;
@@ -60,8 +151,16 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      add_habit_amount: {
+        Args: { p_date: string; p_habit_id: string };
+        Returns: number;
+      };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      latest_habit_slips: {
+        Args: { p_today: string };
+        Returns: { date: string; habit_id: string }[];
+      };
     };
     Enums: {
       [_ in never]: never;

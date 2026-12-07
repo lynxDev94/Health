@@ -1,0 +1,65 @@
+-- LOCAL STACK ONLY. Loaded with psql by the CI e2e-db job, after it checks the stack is local.
+-- It is deliberately NOT in config.jsonc's seed paths, so `supabase db reset` and
+-- `supabase db push --include-seed` never load it.
+--
+-- Never load this into production: never paste it into the hosted SQL editor. It creates a
+-- password user, which production must not have (production allows Google sign-in only).
+-- See docs/decisions.md.
+--
+-- The e2e user is a confirmed account whose app metadata lists the "google" provider, so
+-- public.is_allowed() accepts it; it signs in with a password only on the local stack.
+-- Credentials (test values, local only) are mirrored in e2e/test-user.ts.
+
+-- Guard: refuse to run on any database that already has real users.
+do $$
+begin
+  if exists (select 1 from auth.users where id <> '00000000-0000-4000-8000-00000000e2e0') then
+    raise exception 'e2e_seed.sql refused: this database already has users (not a fresh local stack)';
+  end if;
+end $$;
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values (
+  '00000000-0000-0000-0000-000000000000',
+  '00000000-0000-4000-8000-00000000e2e0',
+  'authenticated',
+  'authenticated',
+  'e2e@example.test',
+  extensions.crypt('e2e-local-only-password', extensions.gen_salt('bf')),
+  now(),
+  '{"provider":"email","providers":["email","google"]}',
+  '{"full_name":"E2E Tester"}',
+  now(), now(), '', '', '', ''
+);
+
+insert into auth.identities (
+  id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+) values (
+  gen_random_uuid(),
+  '00000000-0000-4000-8000-00000000e2e0',
+  '00000000-0000-4000-8000-00000000e2e0',
+  '{"sub":"00000000-0000-4000-8000-00000000e2e0","email":"e2e@example.test","email_verified":true}',
+  'email',
+  now(), now(), now()
+);
+
+-- A Google identity too: some GoTrue paths rebuild app_metadata.providers from identities,
+-- and is_allowed() requires "google" there.
+insert into auth.identities (
+  id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+) values (
+  gen_random_uuid(),
+  'e2e-google-sub',
+  '00000000-0000-4000-8000-00000000e2e0',
+  '{"sub":"e2e-google-sub","email":"e2e@example.test","email_verified":true}',
+  'google',
+  now(), now(), now()
+);
+
+insert into public.allowed_emails (email) values ('e2e@example.test');
+
+insert into public.profiles (user_id, display_name, timezone)
+values ('00000000-0000-4000-8000-00000000e2e0', 'E2E Tester', 'UTC');

@@ -29,11 +29,16 @@ const RIGHT_ITEMS: NavItem[] = [
 ];
 
 export function BottomNav() {
-  const pathname = usePathname();
+  return <BottomNavView pathname={usePathname()} />;
+}
+
+/** `pathname` is null while it streams in (dynamic routes), so nothing is active yet. */
+export function BottomNavView({ pathname }: { pathname: string | null }) {
   const isActive = (href: string) =>
-    href === "/"
+    pathname !== null &&
+    (href === "/"
       ? pathname === "/"
-      : pathname === href || pathname.startsWith(`${href}/`);
+      : pathname === href || pathname.startsWith(`${href}/`));
 
   return (
     <nav

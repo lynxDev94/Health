@@ -1,0 +1,32 @@
+import { z } from "zod";
+
+import { isoDateSchema } from "@/lib/dates/iso-date";
+import { addDays, daysBetween } from "@/lib/dates/iso-date-math";
+
+const inputSchema = z.object({
+  startDate: isoDateSchema,
+  slipDates: z.array(isoDateSchema),
+  today: isoDateSchema,
+});
+
+export type AvoidStreakInput = z.input<typeof inputSchema>;
+
+/**
+ * Clean days for an "avoid" habit: days since the last slip (or since the start),
+ * counting today. A slip today means 0. Slips after today are ignored.
+ */
+export function avoidStreak(input: AvoidStreakInput): number {
+  const { startDate, slipDates, today } = inputSchema.parse(input);
+  if (today < startDate) return 0;
+
+  const lastSlip = slipDates
+    .filter((date) => date <= today && date >= startDate)
+    .reduce<string | null>(
+      (latest, date) => (!latest || date > latest ? date : latest),
+      null,
+    );
+
+  if (lastSlip === today) return 0;
+  const cleanFrom = lastSlip ? addDays(lastSlip, 1) : startDate;
+  return daysBetween(cleanFrom, today) + 1;
+}

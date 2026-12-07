@@ -50,3 +50,6 @@ next-env.d.ts
 # supabase cli
 /supabase/.temp/
 /supabase/.branches/
+
+# e2e session state (local Supabase test user)
+/e2e/.auth/

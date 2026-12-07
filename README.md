@@ -8,6 +8,8 @@ See `CLAUDE.md` for the rules, `docs/decisions.md` for the reasons and `docs/des
 
 Phase 0 (foundation): Google login with an email allowlist, theme tokens, the Login / No access / Today shell.
 
+Phase 1 (habits): do / avoid / amount habits with streaks, milestones and challenges, `/habits`, `/habits/new`, edit and archive, and real habit data on Today.
+
 ## Stack
 
 - Next.js 16 (App Router, Cache Components) + TypeScript (strict) + Tailwind v4 + shadcn/ui + next-themes
@@ -34,6 +36,8 @@ Migrations live in `supabase/migrations/`. Apply them with one of:
 - the Supabase SQL editor (paste each file in order), or
 - `npx supabase link --project-ref <ref>` then `npx supabase db push`.
 
+Never use `--include-seed` against the hosted project: `supabase/tests/e2e_seed.sql` (test user) and `supabase/config.jsonc` are for the local CI stack only; also never run `supabase db reset --linked` (see `docs/decisions.md`).
+
 Then add the allowed accounts (see `supabase/seed.example.sql`) in the SQL editor, regenerate types with `npm run db:types`, and check RLS by running `supabase/tests/rls_check.sql` in the SQL editor (it rolls back and leaves no data behind).
 
 ## Scripts
@@ -49,4 +53,4 @@ Then add the allowed accounts (see `supabase/seed.example.sql`) in the SQL edito
 | `npm run test:e2e`                | Playwright smoke tests                                              |
 | `npm run db:types`                | Regenerate `lib/supabase/database.types.ts` from the linked project |
 
-A pre-commit hook runs ESLint and Prettier on staged files; GitHub Actions runs lint, typecheck, format check, unit tests, build and e2e on every push and PR.
+A pre-commit hook runs ESLint and Prettier on staged files; GitHub Actions runs lint, typecheck, format check, unit tests, build and e2e on every push and PR. A second job, `e2e-db`, starts a local Supabase stack, runs the RLS check and the signed-in e2e tests (`E2E_SUPABASE=1 npx playwright test --project=habits`; needs Docker).

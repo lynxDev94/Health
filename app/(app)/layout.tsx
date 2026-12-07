@@ -1,13 +1,23 @@
 import { type ReactNode, Suspense } from "react";
 
 import { ColorModeSync } from "@/components/color-mode-sync";
-import { BottomNav } from "@/components/nav/bottom-nav";
-import { TodaySkeleton } from "@/components/today/today-skeleton";
+import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { requireAppUser } from "@/lib/auth/session";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <Suspense fallback={<AppShell>{<TodaySkeleton />}</AppShell>}>
+    // Neutral fallback: every route below brings its own sized skeleton.
+    <Suspense
+      fallback={
+        <AppShell>
+          <div
+            aria-busy="true"
+            aria-label="Loading"
+            className="h-9 w-1/2 rounded-cell bg-muted"
+          />
+        </AppShell>
+      }
+    >
       <AuthenticatedShell>{children}</AuthenticatedShell>
     </Suspense>
   );
@@ -37,7 +47,9 @@ function AppShell({
       <main className="mx-auto flex max-w-md flex-col gap-3 px-5 pt-5.5 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
-      <BottomNav />
+      <Suspense fallback={<BottomNavView pathname={null} />}>
+        <BottomNav />
+      </Suspense>
     </div>
   );
 }

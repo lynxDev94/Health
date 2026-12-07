@@ -1,7 +1,24 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type Project } from "@playwright/test";
+
+import { AUTH_STATE_PATH } from "./e2e/test-user";
 
 const PORT = 3000;
 const isCI = Boolean(process.env.CI);
+// Signed-in flows need the local Supabase stack (CI e2e-db job); they never run
+// against production.
+const withSupabase = process.env.E2E_SUPABASE === "1";
+
+const mobile = devices["Pixel 7"];
+
+const dbProjects: Project[] = [
+  { name: "setup", testMatch: /auth\.setup\.ts$/, use: { ...mobile } },
+  {
+    name: "habits",
+    testMatch: /\.db\.spec\.ts$/,
+    dependencies: ["setup"],
+    use: { ...mobile, storageState: AUTH_STATE_PATH },
+  },
+];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -17,8 +34,10 @@ export default defineConfig({
     {
       name: "mobile-chromium",
       // Touch, mobile UA and a phone viewport (Chromium engine).
-      use: { ...devices["Pixel 7"] },
+      testIgnore: [/auth\.setup\.ts$/, /\.db\.spec\.ts$/],
+      use: { ...mobile },
     },
+    ...(withSupabase ? dbProjects : []),
   ],
   webServer: {
     command: isCI ? "npm run start" : "npm run dev",

@@ -1,16 +1,5 @@
-// Placeholder data for the Today shell (Phase 0). Replaced by real queries in later phases.
-
-export type HabitDayStatus = "done" | "open";
-
-export type TodayHabit = {
-  id: string;
-  name: string;
-  detail: string;
-  /** Streak text is highlighted with the accent when the habit is on a streak. */
-  onStreak: boolean;
-  /** Monday-first, 7 entries. */
-  week: readonly HabitDayStatus[];
-};
+// Placeholder data for the parts of Today not built yet (food, workouts, weigh-ins).
+// Habits use real data since Phase 1.
 
 export type TodayPlaceholder = {
   sessionsDone: number;
@@ -25,19 +14,8 @@ export type TodayPlaceholder = {
     title: string;
     summary: string;
   };
-  habits: readonly TodayHabit[];
   weighIn: { lastKg: number; goalKg: number };
 };
-
-const EMPTY_WEEK = [
-  "open",
-  "open",
-  "open",
-  "open",
-  "open",
-  "open",
-  "open",
-] as const;
 
 export const todayPlaceholder: TodayPlaceholder = {
   sessionsDone: 3,
@@ -52,28 +30,5 @@ export const todayPlaceholder: TodayPlaceholder = {
     title: "Push day",
     summary: "Bench 3×8 @ 72.5 kg · OHP · Dips · +3",
   },
-  habits: [
-    {
-      id: "no-smoking",
-      name: "No smoking",
-      detail: "23-day streak",
-      onStreak: true,
-      week: ["done", ...EMPTY_WEEK.slice(1)],
-    },
-    {
-      id: "shadowboxing",
-      name: "Shadowboxing",
-      detail: "2× per week",
-      onStreak: false,
-      week: EMPTY_WEEK,
-    },
-    {
-      id: "mobility",
-      name: "Mobility 10 min",
-      detail: "6-day streak",
-      onStreak: false,
-      week: ["done", ...EMPTY_WEEK.slice(1)],
-    },
-  ],
   weighIn: { lastKg: 108.6, goalKg: 90 },
 };

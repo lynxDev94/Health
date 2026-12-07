@@ -1,10 +1,6 @@
 import { type IsoDate, isoWeekNumber, toDayNumber } from "@/lib/dates/iso-date";
 
-const numberFormat = new Intl.NumberFormat("en-US");
-
-export function formatNumber(value: number): string {
-  return numberFormat.format(value);
-}
+export { formatNumber } from "./format-number";
 
 /** "MON 07 DEC" for the Today header. */
 export function formatDayLabel(date: IsoDate): string {

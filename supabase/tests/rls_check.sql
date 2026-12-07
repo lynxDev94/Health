@@ -183,6 +183,158 @@ begin
   end if;
 end $$;
 
+-- 7. Habits: a second allowed user (e5, the "partner") owns a habit; a1 must not
+--    see it, log on it or add to it. Logs must match the habit type.
+insert into auth.users (id, email, aud, role, email_confirmed_at, raw_app_meta_data)
+values ('00000000-0000-4000-8000-0000000000e5', 'rls-partner@example.test', 'authenticated', 'authenticated', now(), '{"provider":"google","providers":["google"]}');
+insert into public.allowed_emails (email) values ('rls-partner@example.test');
+
+insert into public.habits (id, user_id, name, type, frequency, start_date)
+values
+  ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000a1', 'Mobility', 'do', 'daily', current_date),
+  ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-0000000000a1', 'No smoking', 'avoid', 'daily', current_date),
+  ('00000000-0000-4000-8000-00000000f003', '00000000-0000-4000-8000-0000000000a1', 'Old habit', 'do', 'daily', current_date),
+  ('00000000-0000-4000-8000-00000000f009', '00000000-0000-4000-8000-0000000000e5', 'Partner steps', 'do', 'daily', current_date);
+insert into public.habits (id, user_id, name, type, target, step, unit, frequency, start_date)
+values
+  ('00000000-0000-4000-8000-00000000f004', '00000000-0000-4000-8000-0000000000a1', 'Steps', 'amount', 8000, 1000, 'steps', 'daily', current_date),
+  ('00000000-0000-4000-8000-00000000f00a', '00000000-0000-4000-8000-0000000000e5', 'Partner water', 'amount', 8, 1, 'glasses', 'daily', current_date);
+update public.habits set archived_at = now() where id = '00000000-0000-4000-8000-00000000f003';
+insert into public.habit_logs (habit_id, user_id, date)
+values ('00000000-0000-4000-8000-00000000f009', '00000000-0000-4000-8000-0000000000e5', current_date);
+insert into public.habits (id, user_id, name, type, frequency, start_date)
+values ('00000000-0000-4000-8000-00000000f00b', '00000000-0000-4000-8000-0000000000e5', 'Partner no sugar', 'avoid', 'daily', current_date);
+insert into public.habit_logs (habit_id, user_id, date, slip)
+values ('00000000-0000-4000-8000-00000000f00b', '00000000-0000-4000-8000-0000000000e5', current_date, true);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int; v numeric;
+begin
+  select count(*) into n from public.habits;
+  if n <> 4 then raise exception 'FAIL: a1 sees % habits (expected own 4)', n; end if;
+  select count(*) into n from public.habit_logs;
+  if n <> 0 then raise exception 'FAIL: a1 sees % habit logs of another user', n; end if;
+
+  update public.habits set name = 'mine' where id = '00000000-0000-4000-8000-00000000f009';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 renamed the partner''s habit'; end if;
+
+  delete from public.habit_logs where habit_id = '00000000-0000-4000-8000-00000000f009';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s logs'; end if;
+
+  -- Log on another user's habit, in a1's own name.
+  begin
+    insert into public.habit_logs (habit_id, date) values ('00000000-0000-4000-8000-00000000f009', current_date);
+    raise exception 'FAIL: a1 logged on the partner''s habit';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+
+  -- Log in another user's name.
+  begin
+    insert into public.habit_logs (habit_id, user_id, date)
+    values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000e5', current_date);
+    raise exception 'FAIL: a1 logged in the partner''s name';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Type mismatches are refused by the trigger.
+  begin
+    insert into public.habit_logs (habit_id, date, value) values ('00000000-0000-4000-8000-00000000f001', current_date, 5);
+    raise exception 'FAIL: value accepted on a "do" habit';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.habit_logs (habit_id, date) values ('00000000-0000-4000-8000-00000000f002', current_date);
+    raise exception 'FAIL: non-slip log accepted on an "avoid" habit';
+  exception when check_violation then null;
+  end;
+
+  -- Archived habits take no new logs.
+  begin
+    insert into public.habit_logs (habit_id, date) values ('00000000-0000-4000-8000-00000000f003', current_date);
+    raise exception 'FAIL: log accepted on an archived habit';
+  exception when check_violation then null;
+  end;
+
+  -- Type and start date are fixed; habits can't be deleted.
+  begin
+    update public.habits set type = 'avoid' where id = '00000000-0000-4000-8000-00000000f001';
+    raise exception 'FAIL: a1 changed a habit''s type';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.habits;
+    raise exception 'FAIL: a1 can delete habits';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Can't change the partner's log, or create a habit in the partner's name.
+  update public.habit_logs set slip = false where habit_id = '00000000-0000-4000-8000-00000000f009';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 updated the partner''s log'; end if;
+  begin
+    insert into public.habits (user_id, name, type, start_date)
+    values ('00000000-0000-4000-8000-0000000000e5', 'planted', 'do', current_date);
+    raise exception 'FAIL: a1 created a habit for the partner';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- The database sets ids, owners and timestamps, not the client.
+  begin
+    insert into public.habits (name, type, start_date, archived_at)
+    values ('x', 'do', current_date, now());
+    raise exception 'FAIL: a1 set archived_at on insert';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Logs outside the habit's date range are refused.
+  begin
+    insert into public.habit_logs (habit_id, date) values ('00000000-0000-4000-8000-00000000f001', current_date + 30);
+    raise exception 'FAIL: log accepted a month in the future';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.habit_logs (habit_id, date) values ('00000000-0000-4000-8000-00000000f001', current_date - 1);
+    raise exception 'FAIL: log accepted before the habit started';
+  exception when check_violation then null;
+  end;
+
+  -- add_habit_amount adds the habit's own step, twice, on a1's own habit…
+  v := public.add_habit_amount('00000000-0000-4000-8000-00000000f004', current_date);
+  v := public.add_habit_amount('00000000-0000-4000-8000-00000000f004', current_date);
+  if v <> 2000 then raise exception 'FAIL: add_habit_amount gave % (expected 2000)', v; end if;
+
+  -- latest_habit_slips only returns the caller's own slips.
+  select count(*) into n from public.latest_habit_slips(current_date + 1);
+  if n <> 0 then raise exception 'FAIL: latest_habit_slips returned % rows of another user', n; end if;
+
+  -- …but does nothing on the partner's habit or on a non-amount habit.
+  v := public.add_habit_amount('00000000-0000-4000-8000-00000000f00a', current_date);
+  if v is not null then raise exception 'FAIL: add_habit_amount worked on the partner''s habit'; end if;
+  v := public.add_habit_amount('00000000-0000-4000-8000-00000000f001', current_date);
+  if v is not null then raise exception 'FAIL: add_habit_amount worked on a "do" habit'; end if;
+end $$;
+reset role;
+
+-- 8. Outsider (signed in, not allowlisted) sees no habits and cannot create one.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.habits;
+  if n <> 0 then raise exception 'FAIL: outsider sees % habits', n; end if;
+  begin
+    insert into public.habits (name, type, start_date) values ('x', 'do', current_date);
+    raise exception 'FAIL: outsider created a habit';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;
