@@ -1,0 +1,50 @@
+# Design
+
+Chosen direction: **Bold sporty** (dark, orange accent, condensed headings). Mobile-first, 390×844 phone frame.
+
+Source of truth for each screen is the `.dc.html` file in this folder. They are HTML exports from the Claude design canvas; read them for layout, colors, spacing and copy (they reference a `support.js` runtime, so they won't render standalone).
+
+## Screens
+
+| # | Screen | File | Status |
+|---|--------|------|--------|
+| 1 | Today | `01-today.dc.html` | Done |
+| 2 | Add food | — | Next |
+| 3 | Food confirm | — | |
+| 4 | Workout session | — | |
+| 5 | Habits | — | |
+| 6 | Calendar (week / month) | — | |
+| 7 | Swap day | — | |
+| 8 | Trainer chat | — | |
+| 9 | Exercise detail | — | |
+| 10 | Weekly review | — | |
+| 11 | Login + no access | — | |
+| 12 | Onboarding | — | |
+| 13 | Profile / settings | — | |
+
+`explorations/` holds the rejected Today directions (A: rings dark, B: clean bars light) for reference only.
+
+## Design tokens (Bold sporty, default theme)
+
+| Token | Value | Use |
+|-------|-------|-----|
+| background | `#111214` | App background |
+| surface | `#17181B` | Bars, cards on dark |
+| surface-muted | `#1E2023` | Empty habit cells |
+| track | `#2A2C30` | Progress bar track |
+| border | `#26282C` | Dividers |
+| foreground | `#F5F3EF` | Primary text |
+| muted-foreground | `#A3A6AB` | Secondary text |
+| accent | `#FF7A2E` | Primary actions, highlights (theme-switchable) |
+| accent-foreground | `#111214` | Text on accent |
+
+Alternative accent presets: `#C6F25B` (lime), `#FFD23F` (yellow), `#7CC4FF` (blue).
+
+- Fonts: **Barlow Condensed** 700–800 for headings and big numbers (uppercase), **Inter** 400–600 for body.
+- Radius: 22px large cards, 16px buttons and inputs, 8px small cells.
+- Touch targets at least 44px.
+
+## Rules for implementation
+
+- Use theme tokens only (CSS variables via shadcn/Tailwind), never hardcoded colors.
+- Icons: inline stroke SVG (or lucide-react), no emoji.
