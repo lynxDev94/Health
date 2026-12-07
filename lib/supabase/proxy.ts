@@ -61,8 +61,8 @@ async function resolveSession(request: NextRequest): Promise<SessionResult> {
   };
 
   try {
-    const { url, anonKey } = getSupabasePublicEnv();
-    const supabase = createServerClient<Database>(url, anonKey, {
+    const { url, publishableKey } = getSupabasePublicEnv();
+    const supabase = createServerClient<Database>(url, publishableKey, {
       cookies: {
         getAll() {
           return request.cookies.getAll();

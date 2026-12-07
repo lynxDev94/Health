@@ -9,9 +9,9 @@ import { getSupabasePublicEnv } from "./env";
 /** Supabase client for Server Components, Server Actions and Route Handlers. One per request. */
 export async function createClient() {
   const cookieStore = await cookies();
-  const { url, anonKey } = getSupabasePublicEnv();
+  const { url, publishableKey } = getSupabasePublicEnv();
 
-  return createServerClient<Database>(url, anonKey, {
+  return createServerClient<Database>(url, publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
