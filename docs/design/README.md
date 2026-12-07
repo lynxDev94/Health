@@ -9,10 +9,10 @@ Source of truth for each screen is the `.dc.html` file in this folder. They are 
 | # | Screen | File | Status |
 |---|--------|------|--------|
 | 1 | Today | `01-today.dc.html` | Done |
-| 2 | Add food | — | Next |
-| 3 | Food confirm | — | |
-| 4 | Workout session | — | |
-| 5 | Habits | — | |
+| 2 | Add food | `02-add-food.dc.html` | Done |
+| 3 | Food confirm | `03-food-confirm.dc.html` | Done |
+| 4 | Workout session (gym, swap sheet, timed) | `04a-workout-gym.dc.html`, `04b-workout-swap.dc.html`, `04c-workout-timed.dc.html` | Done |
+| 5 | Habits | — | Next |
 | 6 | Calendar (week / month) | — | |
 | 7 | Swap day | — | |
 | 8 | Trainer chat | — | |
