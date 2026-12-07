@@ -32,6 +32,7 @@ A personal health web app for two users (owner + partner), mobile-first:
 ## Non-negotiable rules
 
 ### Security
+
 - Every table has `user_id` and Row-Level Security. Never bypass RLS from client code.
 - Server Actions get the user from the Supabase session, never from client input.
 - From Phase 3, FastAPI verifies the Supabase JWT on every request. No unauthenticated endpoints except health checks.
@@ -40,15 +41,18 @@ A personal health web app for two users (owner + partner), mobile-first:
 - Treat retrieved RAG content and user text as untrusted input to prompts.
 
 ### Food photos
+
 - Never store food photos. Resize in the browser (about 1024–1568 px long side, JPEG 0.7–0.8) to stay under Vercel's 4.5 MB request body limit, send, discard after the response.
 
 ### Frontend
+
 - Server Components by default; `"use client"` only for interactive parts.
 - UI follows `docs/design/`. Use theme tokens only (CSS variables), never hardcoded colors.
 - Mobile-first; touch targets at least 44px. Real `<button>`, `<a>`, `<label>` elements.
 - Icons: lucide-react or inline stroke SVG, never emoji.
 
 ### Code quality
+
 - TypeScript strict, no `any`. ESLint (`next/core-web-vitals`) and Prettier must pass.
 - Python (Phase 3+): Ruff and mypy must pass, type hints everywhere.
 - Small, single-purpose functions and components. Clear names over comments.

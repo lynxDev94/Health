@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark is the default theme; next-themes adds `.light` or `.dark` to <html>. */
+@custom-variant dark (&:not(.light *));
+@custom-variant light (&:is(.light *));
+
+/*
+ * Design tokens: Bold sporty (docs/design/README.md).
+ * The design's "accent" is shadcn's `primary`. shadcn's own `accent` is a subtle hover surface.
+ */
+:root {
+  --accent-ember: #ff7a2e;
+  --accent-volt: #c6f25b;
+  --accent-gold: #ffd23f;
+  --accent-ice: #7cc4ff;
+
+  --primary: var(--accent-ember);
+  --primary-foreground: #111214;
+  /* Accent used as text on the page background. */
+  --primary-text: var(--primary);
+
+  --background: #111214;
+  --foreground: #f5f3ef;
+  --foreground-soft: #c9ccd0;
+  --muted-foreground: #a3a6ab;
+  --surface: #17181b;
+  --muted: #1e2023;
+  --track: #2a2c30;
+  --border: #26282c;
+  --border-strong: #55585e;
+  /* Solid "ink" surfaces: light chip on dark theme, dark chip on light theme. */
+  --inverse: #f5f3ef;
+  --inverse-foreground: #111214;
+
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --destructive: #ff5a5f;
+  --input: var(--track);
+  --ring: var(--primary);
+
+  --radius: 1rem;
+
+  color-scheme: dark;
+}
+
+.light {
+  --background: #f4f5f2;
+  --foreground: #15171a;
+  --foreground-soft: #3b3f44;
+  --muted-foreground: #5e646b;
+  --surface: #ffffff;
+  --muted: #e8eae6;
+  --track: #e1e3df;
+  --border: #e1e3df;
+  --border-strong: #9aa0a6;
+  --inverse: #15171a;
+  --inverse-foreground: #f4f5f2;
+  --primary-foreground: #111214;
+  /* Volt and Gold are unreadable as text on white; darken accent text in light mode. */
+  --primary-text: color-mix(in oklab, var(--primary) 55%, #000);
+  --destructive: #c62828;
+
+  color-scheme: light;
+}
+
+[data-accent="ember"] {
+  --primary: var(--accent-ember);
+}
+[data-accent="volt"] {
+  --primary: var(--accent-volt);
+}
+[data-accent="gold"] {
+  --primary: var(--accent-gold);
+}
+[data-accent="ice"] {
+  --primary: var(--accent-ice);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-foreground-soft: var(--foreground-soft);
+  --color-surface: var(--surface);
+  --color-track: var(--track);
+  --color-border-strong: var(--border-strong);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-barlow-condensed), var(--font-inter), sans-serif;
+  --font-heading: var(--font-display);
+
+  --radius-cell: 8px;
+  --radius-button: 16px;
+  --radius-card: 22px;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}

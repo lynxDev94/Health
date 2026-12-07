@@ -40,3 +40,30 @@ A running log of product and technical decisions, with the reason for each. Newe
 - **Repo visibility:** public during early build, private later. Do not commit the GIF files to the repo.
 - **Build approach:** Claude Code with `CLAUDE.md` + plan mode per feature (not Spec Kit) for now.
 - **Quality:** enforced by tooling (TypeScript strict, ESLint, Prettier, Ruff, mypy, pre-commit, GitHub Actions) plus review agents (code, security, performance) in `.claude/agents/`.
+
+### Phase 0 foundation
+
+- **Single Next.js app at the repo root**, no monorepo. FastAPI joins later under `/api/py/*` in the same Vercel project.
+- **Next.js 16 with Cache Components and Partial Prefetching on** (the `create-next-app` defaults). Anything that reads cookies (the session) renders inside a `<Suspense>` boundary. `requireAppUser()` in `lib/auth/session.ts` is the single data-access entry point for signed-in pages, wrapped in React `cache()` so the layout and page share one check per request.
+- **`proxy.ts`, not `middleware.ts`:** Next 16 renamed it. It is an optimistic check: `getClaims()` verifies the JWT signature and expiry (locally once the project uses asymmetric signing keys) and refreshes an expired session. Real authorization happens in `requireAppUser()` and RLS. Public routes: `/login`, `/no-access`, `/auth/callback`. On public routes with no auth cookie it skips Supabase entirely. Signed-out visits to private routes redirect (303) to `/login?next=<path>`. `next` is carried through OAuth in a 10-minute httpOnly cookie scoped to `/auth/callback`, so the Supabase redirect URL stays a fixed path, and it is validated with `safeNextPath`.
+- **The proxy fails closed:** any error from Supabase (network, misconfiguration, missing env) counts as "no user". Private routes redirect to `/login` and never return a 500. CI relies on this, because it runs without a live Supabase project. It is covered by `lib/supabase/proxy.test.ts`.
+- **Allowlist in four layers:**
+  1. A Supabase **Before User Created** auth hook (`public.hook_before_user_created`) refuses to create accounts for unlisted emails, so strangers never get a session. It must be enabled in the dashboard.
+  2. `/auth/callback` checks the allowlist after the code exchange and signs out refused users.
+  3. `requireAppUser()` re-checks it on every signed-in render. The check returns `allowed | denied | error`. Only `denied` sends the session to `/auth/refused`, a route handler that signs it out (Server Components can't clear cookies). `error` shows a retry screen without signing out, so a transient Supabase failure never logs anyone out.
+  4. RLS: `public.is_allowed()` is AND-ed into every policy. It does **not** trust the JWT `email` claim. It reads the user's row in `auth.users` via `auth.uid()` and requires a confirmed email and a Google identity. It is security definer with an empty `search_path`, so a non-allowlisted session sees no rows even if the app checks are bypassed.
+
+  `allowed_emails` has no grants or policies for app roles at all (the app only calls `is_allowed()`); rows are managed in the SQL editor. Emails are stored lowercase, with a check constraint (no `citext` extension). Supabase Auth must have only the Google provider enabled, with anonymous sign-ins off.
+
+- **Explicit grants only:** a migration removes Supabase's default privileges for `anon`/`authenticated` on new public tables, sequences and functions. Every table grants exactly what it needs; `profiles` allows `update` only on the editable columns. `supabase/tests/rls_check.sql` also asserts that every public table has RLS on and every policy calls `is_allowed()`.
+- **Migrations roll forward only.** Each file carries a commented "undo while building" block.
+- **No-access page shows the refused email** from a 5-minute httpOnly cookie scoped to `/no-access`, not from the URL, so it stays out of logs and history.
+- **Profiles are created in the callback** only after the allowlist passes. There is no `auth.users` trigger, so refused accounts never get a profile row.
+- **Latency:** `requireAppUser()` runs the allowlist check and the profile read in parallel. `(app)/loading.tsx` and the layout fallback show a sized skeleton so navigations paint immediately. The Vercel function region should match the Supabase region (set in Vercel → Settings → Functions).
+- **`profiles.theme`** holds the accent preset (`ember|volt|gold|ice`). The added **`profiles.color_mode`** (`dark|light|system`) holds the mode. The accent is applied with a `data-accent` attribute and the mode with next-themes (`class` strategy, dark default).
+- **`profiles.timezone`** (`text`, default `Europe/Vilnius`). "Today" is computed in the user's zone (`lib/dates/today-in-zone.ts`) before calling `lib/rules`. Rules only ever take `YYYY-MM-DD` strings and never read the clock.
+- **The design's "accent" is shadcn's `primary` token.** shadcn's own `accent` means a subtle hover background. Accent used as text goes through `--primary-text`, which is darkened in light mode so Volt and Gold stay readable on white. Extra tokens taken from the designs: `surface`, `track`, `foreground-soft`, `border-strong`, `inverse`.
+- **Generated DB types:** `npm run db:types` (`supabase gen types typescript --linked`) writes `lib/supabase/database.types.ts`, which is committed. All Supabase clients are typed with `Database`.
+- **No server secrets in Phase 0:** nothing reads `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_JWT_SECRET`. Modules that touch cookies or server-only values import `server-only`.
+- **Security headers** in `next.config.ts` on all routes: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, and a `Permissions-Policy` that allows only the camera (needed later for food photos). A fuller CSP comes later, once third-party origins are known.
+- **`lib/rules/` convention:** pure functions, Zod-validated input, a colocated `*.test.ts` that is the spec for the Phase 3 Python port. First rules: `weeklyStreak`, `percentOf`/`remaining`.
