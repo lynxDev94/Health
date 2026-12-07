@@ -33,5 +33,8 @@ test("create a habit, check it off, and it stays checked after reload", async ({
   await expect(
     page.getByRole("heading", { name: "HABITS THIS WEEK" }),
   ).toBeVisible();
-  await expect(page.getByText(name)).toBeVisible();
+  // Scoped to the section: while it streams in, React can keep a hidden copy in the DOM.
+  await expect(
+    page.getByRole("region", { name: "HABITS THIS WEEK" }).getByText(name),
+  ).toBeVisible();
 });
