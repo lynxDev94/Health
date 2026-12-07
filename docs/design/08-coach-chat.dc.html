@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FF7A2E}a:hover{color:#FFA06A}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111214; color: #F5F3EF; font-family: Inter, system-ui, sans-serif">
+
+<div style="padding: 16px 20px 10px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1E2023">
+<div>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 30px; line-height: 1; font-weight: 800">COACH</h1>
+<div style="font-size: 12px; color: #A3A6AB">Sees your workouts, food, habits and goals</div>
+</div>
+<button aria-label="Chat history" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1E2023; color: #F5F3EF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></button>
+</div>
+
+<div style="padding: 14px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="align-self: flex-end; max-width: 78%; background: #F5F3EF; color: #111214; border-radius: 18px 18px 4px 18px; padding: 10px 14px; font-size: 14px; line-height: 1.4">My shoulder feels tight after this week's pressing. What should I stretch?</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 92%">
+<span style="align-self: flex-start; font-size: 11px; color: #A3A6AB; border: 1px solid #2A2C30; border-radius: 10px; padding: 3px 8px">Checked: last 7 days of workouts</span>
+<div style="font-size: 14px; line-height: 1.5; color: #E6E3DD">Two push days in four days, with overhead press up to 45 kg. Some front-shoulder tightness is normal after that. Do this today and before Saturday's Pull day:</div>
+<div style="background: #17181B; border: 1px solid #2A2C30; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 800">SHOULDER MOBILITY · 10 MIN</span></div>
+<div style="font-size: 13px; color: #C9CCD0; line-height: 1.6">Doorway pec stretch 2 × 45 s<br>Band pull-apart 2 × 15<br>Thread the needle 2 × 8 / side</div>
+<div style="display: flex; gap: 8px">
+<button style="flex: 1; height: 44px; border-radius: 12px; border: 0; background: {{accent}}; color: #111214; font-size: 13px; font-weight: 700">Start now</button>
+<button style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: transparent; color: #F5F3EF; font-size: 13px; font-weight: 600">Add to Saturday</button>
+</div>
+</div>
+<div style="font-size: 12px; color: #A3A6AB">If it turns into sharp pain or doesn't ease within a week, get it checked by a physio.</div>
+</div>
+
+<div style="align-self: flex-end; max-width: 78%; background: #F5F3EF; color: #111214; border-radius: 18px 18px 4px 18px; padding: 10px 14px; font-size: 14px; line-height: 1.4">Am I eating enough protein?</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px; max-width: 92%">
+<span style="align-self: flex-start; font-size: 11px; color: #A3A6AB; border: 1px solid #2A2C30; border-radius: 10px; padding: 3px 8px">Checking: nutrition, last 7 days…</span>
+<div style="font-size: 14px; line-height: 1.5; color: #E6E3DD">Average 142 g a day against your 165 g target. Training days are the gap: <span style="display: inline-block; width: 8px; height: 16px; background: {{accent}}; vertical-align: -3px"></span></div>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 80px; padding: 10px 20px 12px; background: #111214; border-top: 1px solid #1E2023; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 6px; overflow: hidden">
+<button style="height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 12px; font-weight: 600; white-space: nowrap">Plan my week</button>
+<button style="height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 12px; font-weight: 600; white-space: nowrap">Make me a workout</button>
+<button style="height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 12px; font-weight: 600; white-space: nowrap">Review my week</button>
+</div>
+<div style="display: flex; gap: 8px">
+<label style="flex: 1; display: block"><span style="position: absolute; left: -9999px">Message the coach</span><input type="text" placeholder="Ask your coach…" style="width: 100%; box-sizing: border-box; height: 48px; border-radius: 24px; border: 1px solid #2A2C30; background: #17181B; color: #F5F3EF; padding: 0 16px; font-size: 15px"></label>
+<button aria-label="Send" style="width: 48px; height: 48px; border-radius: 24px; border: 0; background: {{accent}}; color: #111214; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+</div>
+</div>
+
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #17181B; border-top: 1px solid #26282C; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center">
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #A3A6AB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg>Today</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #A3A6AB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4h8v-4z"></path></svg>Train</a>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: -26px"><button aria-label="Add food" style="width: 60px; height: 60px; border-radius: 30px; border: 4px solid #111214; background: {{accent}}; color: #111214; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l2-3h8l2 3h3v13H3z"></path><circle cx="12" cy="13" r="4"></circle></svg></button><span style="font-size: 11px; font-weight: 600; color: {{accent}}">Add food</span></div>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #F5F3EF; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>Coach</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #A3A6AB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF7A2E","options":["#FF7A2E","#C6F25B","#FFD23F","#7CC4FF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#FF7A2E' };
+}
+}
+</script>
+</body>
+</html>

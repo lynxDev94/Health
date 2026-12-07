@@ -12,15 +12,16 @@ Source of truth for each screen is the `.dc.html` file in this folder. They are 
 | 2 | Add food | `02-add-food.dc.html` | Done |
 | 3 | Food confirm | `03-food-confirm.dc.html` | Done |
 | 4 | Workout session (gym, swap sheet, timed) | `04a-workout-gym.dc.html`, `04b-workout-swap.dc.html`, `04c-workout-timed.dc.html` | Done |
-| 5 | Habits | — | Next |
-| 6 | Calendar (week / month) | — | |
-| 7 | Swap day | — | |
-| 8 | Trainer chat | — | |
-| 9 | Exercise detail | — | |
-| 10 | Weekly review | — | |
-| 11 | Login + no access | — | |
-| 12 | Onboarding | — | |
-| 13 | Profile / settings | — | |
+| 5 | Habits (list, new habit) | `05a-habits.dc.html`, `05b-habit-new.dc.html` | Done |
+| 6 | Calendar (week / month) | `06a-calendar-week.dc.html`, `06b-calendar-month.dc.html` | Done |
+| 7 | Swap day (choose, coach verdict) | `07a-swap-day.dc.html`, `07b-swap-verdict.dc.html` | Done |
+| 8 | Trainer chat | `08-coach-chat.dc.html` | Done |
+| 9 | Exercise detail | `09-exercise-detail.dc.html` | Done |
+| 10 | Weekly review | `10-weekly-review.dc.html` | Done |
+| 11 | Login + no access | `11a-login.dc.html`, `11b-no-access.dc.html` | Done |
+| 12 | Onboarding (about you, goal, training, look + targets) | `12a`–`12d-onboarding-*.dc.html` | Done |
+| 13 | Profile / settings | `13-settings.dc.html` | Done |
+| 14 | Body & goals (weekly weigh-ins, goal profile) | `14-body-goals.dc.html` | Done |
 
 `explorations/` holds the rejected Today directions (A: rings dark, B: clean bars light) for reference only.
 

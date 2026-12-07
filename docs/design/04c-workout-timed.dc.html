@@ -18,7 +18,7 @@ button{cursor:pointer}
 </style>
 </helmet>
 <div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111214; color: #F5F3EF; font-family: Inter, system-ui, sans-serif">
-<div style="padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 14px">
 
 <div style="display: flex; justify-content: space-between; align-items: center">
 <button aria-label="Minimise workout" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1E2023; color: #F5F3EF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
@@ -35,8 +35,8 @@ button{cursor:pointer}
 <div style="font-size: 13px; color: #A3A6AB">6 rounds × 3:00 · 1:00 rest</div>
 </div>
 
-<div style="position: relative; width: 250px; height: 250px; align-self: center">
-<svg width="250" height="250" viewBox="0 0 250 250" aria-hidden="true"><circle cx="125" cy="125" r="112" fill="none" stroke="#1E2023" stroke-width="14"></circle><circle cx="125" cy="125" r="112" fill="none" stroke="{{accent}}" stroke-width="14" stroke-linecap="round" stroke-dasharray="183 704" transform="rotate(-90 125 125)"></circle></svg>
+<div style="position: relative; width: 220px; height: 220px; align-self: center">
+<svg width="220" height="220" viewBox="0 0 250 250" aria-hidden="true"><circle cx="125" cy="125" r="112" fill="none" stroke="#1E2023" stroke-width="14"></circle><circle cx="125" cy="125" r="112" fill="none" stroke="{{accent}}" stroke-width="14" stroke-linecap="round" stroke-dasharray="183 704" transform="rotate(-90 125 125)"></circle></svg>
 <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px">
 <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.14em; color: {{accent}}">WORK</span>
 <span style="font-family: 'Barlow Condensed', sans-serif; font-size: 80px; line-height: 0.9; font-weight: 800">2:13</span>
@@ -49,8 +49,15 @@ button{cursor:pointer}
 </div>
 
 <div style="background: #17181B; border-radius: 16px; padding: 12px 14px">
-<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #A3A6AB">ROUND FOCUS</div>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #A3A6AB">NOW · COMBO 2 OF 6</span><span style="font-size: 12px; font-weight: 700; color: {{accent}}">Next combo in 0:12</span></div>
 <div style="font-size: 15px; font-weight: 600; margin-top: 4px">Jab, cross, hook, then move out. Keep hands up.</div>
+<div style="height: 4px; border-radius: 2px; background: #2A2C30; margin-top: 10px"><div style="width: 60%; height: 100%; border-radius: 2px; background: {{accent}}"></div></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+<button aria-pressed="true" style="height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: #1E2023; color: #F5F3EF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg>Bell on</button>
+<button aria-pressed="true" style="height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: #1E2023; color: #F5F3EF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Voice calls</button>
+<button style="height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 12px; font-weight: 600">Every 30 s</button>
 </div>
 
 <div style="display: flex; gap: 10px">

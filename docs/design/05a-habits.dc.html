@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Habits</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FF7A2E}a:hover{color:#FFA06A}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111214; color: #F5F3EF; font-family: Inter, system-ui, sans-serif">
+<div style="padding: 18px 20px 100px; display: flex; flex-direction: column; gap: 14px">
+
+<div style="display: flex; justify-content: space-between; align-items: center">
+<div>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: 0.02em">HABITS</h1>
+<div style="font-size: 13px; color: #A3A6AB">Today 3 of 6 done</div>
+</div>
+<button style="height: 44px; padding: 0 16px; border-radius: 22px; border: 0; background: {{accent}}; color: #111214; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New</button>
+</div>
+
+<section style="background: #17181B; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">AVOID · NO SMOKING</span>
+<a href="#" style="font-size: 13px; color: #A3A6AB">Log a slip</a>
+</div>
+<div style="font-family: 'Barlow Condensed', sans-serif; font-size: 54px; line-height: 0.9; font-weight: 800">23 <span style="font-size: 24px; color: {{accent}}">DAYS SMOKE-FREE</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 8px; border-radius: 4px; background: #2A2C30"><div style="width: 77%; height: 100%; border-radius: 4px; background: {{accent}}"></div></div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #A3A6AB"><span>Next milestone: 30 days</span><span>7 to go</span></div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">DAILY</div>
+<div style="background: #17181B; border-radius: 18px; padding: 2px 14px">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid #26282C">
+<button aria-label="Mobility 10 min done" style="width: 32px; height: 32px; border-radius: 10px; border: 0; background: {{accent}}; color: #111214; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></button>
+<div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Mobility 10 min</div><div style="font-size: 12px; color: #A3A6AB">6-day streak</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid #26282C">
+<button aria-label="Mark bed by 23:30 done" style="width: 32px; height: 32px; border-radius: 10px; border: 2px solid #55585E; background: transparent; flex-shrink: 0"></button>
+<div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Bed by 23:30</div><div style="font-size: 12px; color: #A3A6AB">Reminder at 23:00 · best 12 days</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 64px">
+<button aria-label="Add 1,000 steps" style="width: 32px; height: 32px; border-radius: 10px; border: 2px solid #55585E; background: transparent; color: #F5F3EF; flex-shrink: 0; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 5px">
+<div style="display: flex; justify-content: space-between"><span style="font-size: 15px; font-weight: 600">Steps</span><span style="font-size: 13px; color: #A3A6AB">5,240 / 8,000</span></div>
+<div style="height: 6px; border-radius: 3px; background: #2A2C30"><div style="width: 65%; height: 100%; border-radius: 3px; background: #F5F3EF"></div></div>
+</div>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">WEEKLY</div>
+<div style="background: #17181B; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Shadowboxing</div><div style="font-size: 12px; color: #A3A6AB">2× per week · 1 done</div></div>
+<div style="display: flex; gap: 4px"><span style="width: 22px; height: 22px; border-radius: 6px; background: {{accent}}"></span><span style="width: 22px; height: 22px; border-radius: 6px; border: 2px solid #55585E; box-sizing: border-box"></span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; border-top: 1px solid #26282C; padding-top: 12px">
+<div style="flex: 1">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 15px; font-weight: 600">No sugar</span><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; border: 1px solid #55585E; color: #C9CCD0; border-radius: 6px; padding: 2px 6px">SHARED</span></div>
+<div style="font-size: 12px; color: #A3A6AB">Avoid · you 9 days · partner 11 days</div>
+</div>
+<div style="display: flex"><span style="width: 28px; height: 28px; border-radius: 14px; background: #F5F3EF; color: #111214; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #17181B">R</span><span style="width: 28px; height: 28px; border-radius: 14px; background: {{accent}}; color: #111214; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-left: -8px; border: 2px solid #17181B">P</span></div>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">LAST 5 WEEKS</span>
+<a href="#" style="font-size: 13px">Calendar</a>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px">
+<span style="height: 16px; border-radius: 4px; background: #5C3A22"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: #1E2023"></span><span style="height: 16px; border-radius: 4px; background: #5C3A22"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span>
+<span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: #5C3A22"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span>
+<span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span>
+<span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span><span style="height: 16px; border-radius: 4px; background: {{accent}}"></span>
+<span style="height: 16px; border-radius: 4px; background: #A4501F"></span><span style="height: 16px; border-radius: 4px; border: 2px dashed #55585E; box-sizing: border-box"></span><span style="height: 16px; border-radius: 4px; background: #1E2023"></span><span style="height: 16px; border-radius: 4px; background: #1E2023"></span><span style="height: 16px; border-radius: 4px; background: #1E2023"></span><span style="height: 16px; border-radius: 4px; background: #1E2023"></span><span style="height: 16px; border-radius: 4px; background: #1E2023"></span>
+</div>
+<div style="font-size: 11px; color: #A3A6AB">Brighter = more habits done that day</div>
+</section>
+</div>
+
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #17181B; border-top: 1px solid #26282C; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center">
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #F5F3EF; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg>Today</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #A3A6AB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 10v4h8v-4z"></path></svg>Train</a>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: -26px"><button aria-label="Add food" style="width: 60px; height: 60px; border-radius: 30px; border: 4px solid #111214; background: {{accent}}; color: #111214; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3l2-3h8l2 3h3v13H3z"></path><circle cx="12" cy="13" r="4"></circle></svg></button><span style="font-size: 11px; font-weight: 600; color: {{accent}}">Add food</span></div>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #A3A6AB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>Coach</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; text-decoration: none; color: #A3A6AB"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF7A2E","options":["#FF7A2E","#C6F25B","#FFD23F","#7CC4FF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#FF7A2E' };
+}
+}
+</script>
+</body>
+</html>

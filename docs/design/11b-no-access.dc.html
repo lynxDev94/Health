@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>No access</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FF7A2E}a:hover{color:#FFA06A}
+button,input,textarea{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111214; color: #F5F3EF; font-family: Inter, system-ui, sans-serif">
+<div style="height: 100%; box-sizing: border-box; padding: 60px 24px 40px; display: flex; flex-direction: column; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<span style="width: 56px; height: 56px; border-radius: 16px; background: #1E2023; color: #F5F3EF; display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></span>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 60px; line-height: 0.9; font-weight: 800">NOT ON<br>THE <span style="color: {{accent}}">LIST</span></h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #C9CCD0">This app is private. The account you signed in with doesn't have access.</p>
+<div style="background: #17181B; border-radius: 14px; padding: 12px 14px; font-size: 14px; color: #C9CCD0">Signed in as <b style="color: #F5F3EF">someone@gmail.com</b></div>
+</div>
+<button style="height: 56px; border-radius: 16px; border: 1px solid #2A2C30; background: transparent; color: #F5F3EF; font-size: 16px; font-weight: 700">Use another account</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF7A2E","options":["#FF7A2E","#C6F25B","#FFD23F","#7CC4FF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#FF7A2E' };
+}
+}
+</script>
+</body>
+</html>

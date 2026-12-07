@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New habit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FF7A2E}a:hover{color:#FFA06A}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111214; color: #F5F3EF; font-family: Inter, system-ui, sans-serif">
+<div style="padding: 18px 20px 110px; display: flex; flex-direction: column; gap: 18px">
+
+<div style="display: flex; justify-content: space-between; align-items: center">
+<button aria-label="Close" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #1E2023; color: #F5F3EF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 28px; font-weight: 800; letter-spacing: 0.04em">NEW HABIT</h1>
+<span style="width: 44px"></span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="habit-name" style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">NAME</label>
+<input id="habit-name" type="text" value="No energy drinks" style="height: 52px; border-radius: 14px; border: 1px solid #2A2C30; background: #17181B; color: #F5F3EF; padding: 0 14px; font-size: 16px">
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">TYPE</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button style="height: 88px; border-radius: 16px; border: 1px solid #2A2C30; background: #17181B; color: #F5F3EF; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 12px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Do it</span><span style="font-size: 11px; color: #A3A6AB">Check off</span></span></button>
+<button style="height: 88px; border-radius: 16px; border: 2px solid {{accent}}; background: #1E2023; color: #F5F3EF; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 12px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{accent}}" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M6 6l12 12"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Avoid</span><span style="font-size: 11px; color: #A3A6AB">Streak unless slip</span></span></button>
+<button style="height: 88px; border-radius: 16px; border: 1px solid #2A2C30; background: #17181B; color: #F5F3EF; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 12px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Amount</span><span style="font-size: 11px; color: #A3A6AB">Steps, water…</span></span></button>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">HOW OFTEN</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+<button style="height: 44px; border-radius: 22px; border: 0; background: #F5F3EF; color: #111214; font-size: 13px; font-weight: 700">Every day</button>
+<button style="height: 44px; border-radius: 22px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600">× per week</button>
+<button style="height: 44px; border-radius: 22px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600">Set days</button>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">CHALLENGE LENGTH (OPTIONAL)</span>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<button style="height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600">None</button>
+<button style="height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600">7 days</button>
+<button style="height: 44px; border-radius: 12px; border: 0; background: {{accent}}; color: #111214; font-size: 13px; font-weight: 700">30 days</button>
+<button style="height: 44px; border-radius: 12px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600">90 days</button>
+</div>
+</div>
+
+<div style="background: #17181B; border-radius: 18px; padding: 2px 14px">
+<label style="display: flex; align-items: center; gap: 12px; min-height: 60px; border-bottom: 1px solid #26282C">
+<span style="flex: 1"><span style="display: block; font-size: 15px; font-weight: 600">Daily check-in reminder</span><span style="font-size: 12px; color: #A3A6AB">21:00 · "Still clean today?"</span></span>
+<input type="checkbox" checked style="width: 22px; height: 22px; accent-color: #FF7A2E">
+</label>
+<label style="display: flex; align-items: center; gap: 12px; min-height: 60px">
+<span style="flex: 1"><span style="display: block; font-size: 15px; font-weight: 600">Share with partner</span><span style="font-size: 12px; color: #A3A6AB">You both see each other's streak</span></span>
+<input type="checkbox" style="width: 22px; height: 22px; accent-color: #FF7A2E">
+</label>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 20px 22px; background: #17181B; border-top: 1px solid #26282C">
+<button style="width: 100%; height: 54px; border-radius: 16px; border: 0; background: {{accent}}; color: #111214; font-family: 'Barlow Condensed', sans-serif; font-size: 22px; font-weight: 800; letter-spacing: 0.04em">CREATE HABIT</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF7A2E","options":["#FF7A2E","#C6F25B","#FFD23F","#7CC4FF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#FF7A2E' };
+}
+}
+</script>
+</body>
+</html>
