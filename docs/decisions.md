@@ -94,3 +94,9 @@ A running log of product and technical decisions, with the reason for each. Newe
   - Supabase Branching and the Supabase GitHub integration must stay **off** for this project: both would apply this repo's local config (and any seed) automatically.
 - **Avoid streaks are uncapped:** they need only the start date and the latest slip, which `latest_habit_slips(p_today)` (security invoker, one row per habit, partial index on slips) returns however old it is. A no-smoking streak keeps counting past any log window.
 - **Known limits (follow-ups):** do/amount streaks and "best" streaks are computed from the last 400 days of logs (paged past PostgREST's 1000-row cap), so they can't show more than about 400 days. Moving streak stats into a SQL function would remove the limit and shrink each request. Taps re-render only the current page (`refresh()`); create, edit and archive revalidate the whole app.
+
+### Hosting region: Frankfurt (2026-12-08)
+
+- **Supabase runs in `eu-central-1` (Frankfurt)** as project `supabase-purple-umbrella` (created through the Vercel Marketplace). The earlier `us-east-1` project was deleted. **Vercel functions run in `fra1`** (Settings → Functions; the Hobby plan allows one region), so functions and the database sit in the same region.
+- **Why:** latency from Vilnius, where both users are (Frankfurt is much closer than us-east-1, and every page makes several database round trips), and EU data residency for personal health data.
+- **Moving the project** was: new Supabase project in the target region, `vercel env pull`, all migrations with `supabase db push --remote=<db url>` (no seed), `rls_check.sql`, `npm run db:types`, then dashboard setup: Site URL and the two `/auth/callback` redirect URLs, Email provider off (Google only, anonymous sign-ins off), the Before User Created hook on `public.hook_before_user_created`, the allowlist rows, and the Vercel function region. Then redeploy.

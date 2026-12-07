@@ -159,7 +159,10 @@ export type Database = {
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
       latest_habit_slips: {
         Args: { p_today: string };
-        Returns: { date: string; habit_id: string }[];
+        Returns: {
+          date: string;
+          habit_id: string;
+        }[];
       };
     };
     Enums: {
