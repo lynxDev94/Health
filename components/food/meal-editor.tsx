@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, Plus } from "lucide-react";
+import { CircleAlert, Info, Plus } from "lucide-react";
 import { useId, useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
@@ -36,6 +36,8 @@ type MealEditorProps = {
   kcalLeft: number | null;
   proteinLeft: number | null;
   savedName: string | null;
+  /** the AI scan the items came from; stored with the meal */
+  foodScanId?: string | null;
 };
 
 let nextKey = 0;
@@ -84,6 +86,7 @@ export function MealEditor(props: MealEditorProps) {
           barcode,
         })),
         saveAs: save ? saveName : null,
+        foodScanId: props.foodScanId ?? null,
       }),
     );
 
@@ -121,7 +124,12 @@ export function MealEditor(props: MealEditorProps) {
                 key={item.key}
                 item={item}
                 onDone={(change) =>
-                  update(item.key, { ...change, editing: false })
+                  // Checked by the user: the "rough guess" tag goes.
+                  update(item.key, {
+                    ...change,
+                    editing: false,
+                    confidence: undefined,
+                  })
                 }
                 onRemove={() => remove(item.key)}
               />
@@ -259,6 +267,12 @@ function ItemRow({
     <li className="flex min-h-16.5 items-center gap-2.5 border-b border-border py-2 last:border-b-0">
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-semibold">{item.name}</div>
+        {item.confidence === "low" ? (
+          <div className="flex items-center gap-1 text-xs font-semibold text-primary-text">
+            <CircleAlert size={14} aria-hidden="true" />
+            Check this: rough guess
+          </div>
+        ) : null}
         <div className="text-xs text-muted-foreground">
           {formatNumber(Math.round(totals.kcal))} kcal ·{" "}
           {Math.round(totals.protein)} g protein

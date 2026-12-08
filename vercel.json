@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "regions": ["fra1"],
+      "excludeFiles": "{backend/tests/**,evals/**,e2e/**,supabase/**,docs/**,node_modules/**,.next/**,public/**,test-results/**,.venv/**}"
+    }
+  }
+}

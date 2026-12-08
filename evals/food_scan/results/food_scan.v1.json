@@ -1,0 +1,67 @@
+{
+  "prompt_version": "food_scan.v1",
+  "model": "claude-haiku-5-5",
+  "summary": {
+    "cases": 4,
+    "failed": 0,
+    "median_kcal_error": 0.001,
+    "median_protein_error": 0.002,
+    "kcal_within_20": 1.0,
+    "input_tokens": 11155,
+    "output_tokens": 1286
+  },
+  "results": [
+    {
+      "id": "text-eggs-rye",
+      "kind": "text",
+      "expected_kcal": 295,
+      "expected_protein_g": 16.5,
+      "kcal": 294.4,
+      "protein_g": 16.4,
+      "kcal_error": 0.002,
+      "protein_error": 0.003,
+      "error_code": null,
+      "input_tokens": 2788,
+      "output_tokens": 258
+    },
+    {
+      "id": "text-oats-milk-banana",
+      "kind": "text",
+      "expected_kcal": 470,
+      "expected_protein_g": 19.8,
+      "kcal": 474.4,
+      "protein_g": 20.0,
+      "kcal_error": 0.009,
+      "protein_error": 0.012,
+      "error_code": null,
+      "input_tokens": 2791,
+      "output_tokens": 616
+    },
+    {
+      "id": "text-chicken-rice-oil",
+      "kind": "text",
+      "expected_kcal": 770,
+      "expected_protein_g": 68.8,
+      "kcal": 769.9,
+      "protein_g": 68.8,
+      "kcal_error": 0.0,
+      "protein_error": 0.001,
+      "error_code": null,
+      "input_tokens": 2790,
+      "output_tokens": 239
+    },
+    {
+      "id": "text-whey-milk",
+      "kind": "text",
+      "expected_kcal": 276,
+      "expected_protein_g": 33.9,
+      "kcal": 276.0,
+      "protein_g": 33.9,
+      "kcal_error": 0.0,
+      "protein_error": 0.0,
+      "error_code": null,
+      "input_tokens": 2786,
+      "output_tokens": 173
+    }
+  ]
+}

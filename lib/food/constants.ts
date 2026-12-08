@@ -18,9 +18,20 @@ export const MEAL_TYPE_SHORT: Record<MealType, string> = {
   dinner: "Dinner",
 };
 
-/** Sources the app writes in Phase 3a (photo, label and text arrive with the AI). */
-export const LOGGABLE_SOURCES = ["manual", "barcode", "saved"] as const;
+/** Sources the confirm screen logs. photo, label and text come from the AI scan. */
+export const LOGGABLE_SOURCES = [
+  "manual",
+  "barcode",
+  "saved",
+  "photo",
+  "label",
+  "text",
+] as const;
 export type LoggableSource = (typeof LOGGABLE_SOURCES)[number];
+
+/** Sources whose items come from the AI scan; a photo or typed text is an estimate. */
+export const SCAN_SOURCES = ["photo", "label", "text"] as const;
+export const ESTIMATED_SOURCES: readonly LoggableSource[] = ["photo", "text"];
 
 /** How far back a meal can be logged (local days). */
 export const BACKLOG_DAYS = 30;
@@ -63,4 +74,6 @@ export type DraftItem = {
   grams: number;
   per100: Macros;
   barcode: string | null;
+  /** set on items from the AI scan */
+  confidence?: "high" | "medium" | "low";
 };

@@ -14,6 +14,7 @@ import {
   type MealType,
   type SavedMeal,
 } from "@/lib/food/constants";
+import { handOffScanText } from "@/lib/food/scan/handoff";
 import { formatNumber } from "@/lib/format-number";
 import { logSavedMeal } from "@/app/(app)/food/actions";
 
@@ -26,8 +27,6 @@ type AddFoodProps = {
   saved: SavedMeal[];
 };
 
-const COMING_SOON_ID = "add-food-coming-soon";
-
 export function AddFood({
   date,
   today,
@@ -38,6 +37,7 @@ export function AddFood({
 }: AddFoodProps) {
   const router = useRouter();
   const [mealType, setMealType] = useState<MealType>(initialMeal);
+  const [described, setDescribed] = useState("");
   const query = `date=${date}&meal=${mealType}`;
   const isEarlier = date !== today && date !== yesterday;
 
@@ -110,11 +110,9 @@ export function AddFood({
         </div>
       </fieldset>
 
-      <button
-        type="button"
-        disabled
-        aria-describedby={COMING_SOON_ID}
-        className="flex h-37.5 flex-col items-start justify-between rounded-[22px] bg-primary p-5 text-left text-primary-foreground disabled:opacity-55"
+      <Link
+        href={`/food/new/scan?kind=photo&${query}`}
+        className="flex h-37.5 flex-col items-start justify-between rounded-[22px] bg-primary p-5 text-left text-primary-foreground"
       >
         <span className="flex size-13 items-center justify-center rounded-2xl bg-background text-primary-text">
           <CameraIcon size={28} />
@@ -127,7 +125,7 @@ export function AddFood({
             Snap a photo, we estimate kcal and protein
           </span>
         </span>
-      </button>
+      </Link>
 
       <div className="grid grid-cols-3 gap-2.5">
         <Tile
@@ -135,7 +133,11 @@ export function AddFood({
           label="Barcode"
           icon={<BarcodeIcon />}
         />
-        <Tile label="Label" icon={<LabelIcon />} />
+        <Tile
+          href={`/food/new/scan?kind=label&${query}`}
+          label="Label"
+          icon={<LabelIcon />}
+        />
         <Tile
           href={`/food/new/confirm?source=manual&${query}`}
           label="Manual"
@@ -143,7 +145,16 @@ export function AddFood({
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <form
+        className="flex flex-col gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = described.trim();
+          if (!text) return;
+          handOffScanText(text);
+          router.push(`/food/new/scan?kind=text&${query}`);
+        }}
+      >
         <label
           htmlFor="describe"
           className="text-xs font-semibold tracking-[0.08em] text-muted-foreground"
@@ -153,16 +164,21 @@ export function AddFood({
         <div className="flex gap-2">
           <input
             id="describe"
-            disabled
-            aria-describedby={COMING_SOON_ID}
+            value={described}
+            maxLength={500}
+            onChange={(event) => setDescribed(event.target.value)}
             placeholder="2 eggs, rye bread, coffee with milk"
-            className="h-12.5 min-w-0 flex-1 rounded-[14px] border border-track bg-surface px-3.5 text-[15px] disabled:opacity-55"
+            className="h-12.5 min-w-0 flex-1 rounded-[14px] border border-track bg-surface px-3.5 text-[15px]"
           />
+          <button
+            type="submit"
+            disabled={!described.trim()}
+            className="h-12.5 rounded-[14px] bg-inverse px-4 text-sm font-bold text-inverse-foreground disabled:opacity-50"
+          >
+            Estimate
+          </button>
         </div>
-        <p id={COMING_SOON_ID} className="text-xs text-muted-foreground">
-          Photo, label and typed estimates are coming soon.
-        </p>
-      </div>
+      </form>
 
       <SavedMeals saved={saved} date={date} mealType={mealType} />
     </>
@@ -182,26 +198,15 @@ function Tile({
   label,
   icon,
 }: {
-  href?: string;
+  href: string;
   label: string;
   icon: React.ReactNode;
 }) {
-  const className =
-    "flex h-22 flex-col items-center justify-center gap-2 rounded-[18px] border border-track bg-surface text-[13px] font-semibold text-foreground";
-  if (!href)
-    return (
-      <button
-        type="button"
-        disabled
-        aria-describedby={COMING_SOON_ID}
-        className={`${className} disabled:opacity-55`}
-      >
-        {icon}
-        {label}
-      </button>
-    );
   return (
-    <Link href={href} className={className}>
+    <Link
+      href={href}
+      className="flex h-22 flex-col items-center justify-center gap-2 rounded-[18px] border border-track bg-surface text-[13px] font-semibold text-foreground"
+    >
       {icon}
       {label}
     </Link>

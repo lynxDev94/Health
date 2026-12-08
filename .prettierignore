@@ -6,3 +6,7 @@ test-results
 docs/design
 .claude
 supabase/.temp
+.venv
+# Prompt files are versioned inputs to the model: keep them byte-for-byte as written.
+prompts
+evals/food_scan/results

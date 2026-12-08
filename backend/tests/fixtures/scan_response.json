@@ -1,0 +1,26 @@
+{
+  "scan_id": "00000000-0000-4000-8000-00000000f001",
+  "kind": "photo",
+  "prompt_version": "food_scan.v1",
+  "items": [
+    {
+      "name": "Chicken breast, grilled",
+      "grams": 150.0,
+      "per100": { "kcal": 165.0, "protein": 31.0, "carbs": 0.0, "fat": 3.6 },
+      "confidence": "medium"
+    },
+    {
+      "name": "White rice, cooked",
+      "grams": 200.0,
+      "per100": { "kcal": 130.0, "protein": 2.7, "carbs": 28.0, "fat": 0.3 },
+      "confidence": "high"
+    },
+    {
+      "name": "Olive oil",
+      "grams": 10.0,
+      "per100": { "kcal": 884.0, "protein": 0.0, "carbs": 0.0, "fat": 100.0 },
+      "confidence": "low"
+    }
+  ],
+  "note": "Oil amount is a guess."
+}

@@ -5,6 +5,7 @@
   "scripts": {
     "predev": "node scripts/copy-zxing-wasm.mjs",
     "dev": "next dev",
+    "dev:py": "uv run --env-file .env.local uvicorn api.index:app --reload --port 8000",
     "prebuild": "node scripts/copy-zxing-wasm.mjs",
     "build": "next build",
     "start": "next start",

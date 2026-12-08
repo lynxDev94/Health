@@ -1,0 +1,75 @@
+{
+  "about": "Labelled food-scan cases. expected = weighed totals for the whole meal. Text cases use the amounts in the text and standard per-100 g values; photo and label cases need a photo in images/ and weighed grams (fill in expected, then the case runs).",
+  "cases": [
+    {
+      "id": "text-eggs-rye",
+      "kind": "text",
+      "text": "2 large eggs scrambled with 5 g butter, 1 slice of rye bread (40 g)",
+      "expected": { "kcal": 295, "protein_g": 16.5 },
+      "notes": "eggs 100 g edible, butter 5 g, rye 40 g"
+    },
+    {
+      "id": "text-oats-milk-banana",
+      "kind": "text",
+      "text": "Oatmeal: 60 g oats cooked in 250 ml 2.5% milk, with one medium banana",
+      "expected": { "kcal": 470, "protein_g": 19.8 },
+      "notes": "oats 60 g dry, milk 250 g, banana 120 g edible"
+    },
+    {
+      "id": "text-chicken-rice-oil",
+      "kind": "text",
+      "text": "200 g grilled chicken breast, 250 g cooked white rice, 1 tablespoon olive oil",
+      "expected": { "kcal": 770, "protein_g": 68.8 },
+      "notes": "oil 13 g"
+    },
+    {
+      "id": "text-whey-milk",
+      "kind": "text",
+      "text": "protein shake, 1 scoop whey (30 g) with 300 ml milk 2.5%",
+      "expected": { "kcal": 276, "protein_g": 33.9 },
+      "notes": "milk 300 g"
+    },
+    {
+      "id": "photo-mixed-plate",
+      "kind": "photo",
+      "image": "mixed-plate.jpg",
+      "expected": null,
+      "notes": "Mixed plate, e.g. chicken + rice + salad + dressing. Weigh each part."
+    },
+    {
+      "id": "label-packaged",
+      "kind": "label",
+      "image": "label.jpg",
+      "expected": null,
+      "notes": "Nutrition label photo. Expected = label values for the grams you set (package or serving weight on the label)."
+    },
+    {
+      "id": "photo-bowl-soup",
+      "kind": "photo",
+      "image": "bowl.jpg",
+      "expected": null,
+      "notes": "A bowl: soup, stew or porridge. Weigh the bowl contents."
+    },
+    {
+      "id": "photo-breakfast",
+      "kind": "photo",
+      "image": "breakfast.jpg",
+      "expected": null,
+      "notes": "A typical breakfast, e.g. eggs + bread + cheese."
+    },
+    {
+      "id": "photo-snack",
+      "kind": "photo",
+      "image": "snack.jpg",
+      "expected": null,
+      "notes": "A snack, e.g. skyr with berries or a sandwich."
+    },
+    {
+      "id": "photo-packaged-item",
+      "kind": "photo",
+      "image": "packaged.jpg",
+      "expected": null,
+      "notes": "A packaged food photographed from the front (no label visible)."
+    }
+  ]
+}

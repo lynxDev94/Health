@@ -8,6 +8,7 @@ import {
   MAX_ITEMS,
   MEAL_TYPES,
   SAVED_NAME_MAX,
+  SCAN_SOURCES,
 } from "./constants";
 
 export const BARCODE_PATTERN = /^\d{8,14}$/;
@@ -28,22 +29,31 @@ export const draftItemSchema = z.object({
 
 export const mealTypeSchema = z.enum(MEAL_TYPES);
 
-export const logMealSchema = z.object({
-  date: isoDateSchema,
-  mealType: mealTypeSchema,
-  source: z.enum(LOGGABLE_SOURCES),
-  items: z
-    .array(draftItemSchema)
-    .min(1, "Add at least one item.")
-    .max(MAX_ITEMS, `At most ${MAX_ITEMS} items.`),
-  /** set to also save the meal for one-tap logging */
-  saveAs: z
-    .string()
-    .trim()
-    .min(1, "Name the saved meal.")
-    .max(SAVED_NAME_MAX)
-    .nullable(),
-});
+export const logMealSchema = z
+  .object({
+    date: isoDateSchema,
+    mealType: mealTypeSchema,
+    source: z.enum(LOGGABLE_SOURCES),
+    items: z
+      .array(draftItemSchema)
+      .min(1, "Add at least one item.")
+      .max(MAX_ITEMS, `At most ${MAX_ITEMS} items.`),
+    /** set to also save the meal for one-tap logging */
+    saveAs: z
+      .string()
+      .trim()
+      .min(1, "Name the saved meal.")
+      .max(SAVED_NAME_MAX)
+      .nullable(),
+    /** the AI scan the items came from (photo, label, text) */
+    foodScanId: z.uuid().nullable().optional(),
+  })
+  .refine(
+    (meal) =>
+      !meal.foodScanId ||
+      (SCAN_SOURCES as readonly string[]).includes(meal.source),
+    { message: "Only scanned meals link to a scan.", path: ["foodScanId"] },
+  );
 
 export type LogMealInput = z.input<typeof logMealSchema>;
 

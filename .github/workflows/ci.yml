@@ -49,6 +49,23 @@ jobs:
           path: playwright-report
           retention-days: 7
 
+  # FastAPI backend (backend/, api/index.py): lint, types and tests. No network, no real model.
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - run: uv run pytest
+
   # Signed-in flows and the RLS check against a throwaway local Supabase stack.
   # The stack (migrations + supabase/tests/e2e_seed.sql test user) lives only inside this job;
   # it never touches the production project and uses no secrets.

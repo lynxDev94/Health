@@ -1071,6 +1071,113 @@ begin
 end $$;
 reset role;
 
+-- 16. Food scans (Phase 3b): the partner (e5) has a scan; a1 can't see or change it, can't
+--     link it to a meal, and can't delete or backdate its own scans (the limit counts them).
+insert into public.food_scans (id, user_id, kind, prompt_version, model, status)
+values ('00000000-0000-4000-8000-00000000d001', '00000000-0000-4000-8000-0000000000e5',
+  'photo', 'food_scan.v1', 'test-model', 'ok');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  n int;
+  own_scan uuid;
+  first_scan uuid;
+  old_timezone text;
+begin
+  select count(*) into n from public.food_scans;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner scans', n; end if;
+
+  update public.food_scans set status = 'failed' where id = '00000000-0000-4000-8000-00000000d001';
+  begin
+    perform public.finish_food_scan('00000000-0000-4000-8000-00000000d001', 'failed', null, null,
+      0, 0, 0, 0, 0);
+    raise exception 'FAIL: a1 finished the partner''s scan';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.log_meal(current_date, 'lunch', null, 'photo', true,
+      '[{"name":"X","grams":100,"kcal_per_100g":100,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]',
+      '00000000-0000-4000-8000-00000000d001');
+    raise exception 'FAIL: a1 linked a meal to the partner''s scan';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Own scans: the limit counts every started scan; HS429 once it is reached.
+  first_scan := public.start_food_scan('photo', 'food_scan.v1', 'test-model', 2);
+  own_scan := public.start_food_scan('text', 'food_scan.v1', 'test-model', 2);
+  begin
+    perform public.start_food_scan('label', 'food_scan.v1', 'test-model', 2);
+    raise exception 'FAIL: a third scan passed a limit of 2';
+  exception when sqlstate 'HS429' then null;
+  end;
+
+  -- The window is the last 24 hours, so moving the profile to another time zone (a new
+  -- calendar day) doesn't open a fresh allowance, and the scan time can't be backdated.
+  select timezone into old_timezone from public.profiles
+  where user_id = '00000000-0000-4000-8000-0000000000a1';
+  update public.profiles set timezone = 'Pacific/Kiritimati'
+  where user_id = '00000000-0000-4000-8000-0000000000a1';
+  begin
+    perform public.start_food_scan('label', 'food_scan.v1', 'test-model', 2);
+    raise exception 'FAIL: a time zone change reset the scan limit';
+  exception when sqlstate 'HS429' then null;
+  end;
+  update public.profiles set timezone = old_timezone
+  where user_id = '00000000-0000-4000-8000-0000000000a1';
+  begin
+    update public.food_scans set created_at = now() - interval '2 days' where id = first_scan;
+    raise exception 'FAIL: a1 backdated a scan';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- A started scan can't be linked; a finished ok one can, once finished it stays finished.
+  begin
+    perform public.log_meal(current_date, 'lunch', null, 'photo', true,
+      '[{"name":"X","grams":100,"kcal_per_100g":100,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]',
+      own_scan);
+    raise exception 'FAIL: a meal linked to an unfinished scan';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.finish_food_scan(own_scan, 'ok', null, '[]', 10, 20, 0, 0, 1500);
+  perform public.log_meal(current_date, 'lunch', null, 'text', true,
+    '[{"name":"X","grams":100,"kcal_per_100g":100,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]',
+    own_scan);
+  begin
+    perform public.finish_food_scan(own_scan, 'failed', 'x', null, 0, 0, 0, 0, 0);
+    raise exception 'FAIL: a finished scan was finished again';
+  exception when no_data_found then null;
+  end;
+
+  begin
+    delete from public.food_scans where id = first_scan;
+    raise exception 'FAIL: a1 deleted a scan';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+do $$
+declare s text;
+begin
+  select status into s from public.food_scans where id = '00000000-0000-4000-8000-00000000d001';
+  if s <> 'ok' then raise exception 'FAIL: the partner''s scan changed to %', s; end if;
+end $$;
+
+-- 17. Outsider can't start a scan.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+begin
+  begin
+    perform public.start_food_scan('photo', 'food_scan.v1', 'test-model', 30);
+    raise exception 'FAIL: outsider started a scan';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

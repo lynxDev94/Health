@@ -17,7 +17,7 @@ A personal health web app for two users (owner + partner), mobile-first:
 
 - **Frontend + data (all phases):** Next.js (App Router), TypeScript (strict), Tailwind CSS, shadcn/ui, next-themes. Data reads and writes go through Server Components and Server Actions straight to Supabase.
 - **Database / auth:** Supabase (provisioned via the Vercel Marketplace): Postgres, pgvector, Auth (Google login + email allowlist), Row-Level Security, Storage.
-- **Python backend (from Phase 3):** FastAPI as Vercel Python functions under `/api/py/*`. Not present before Phase 3; do not add it earlier.
+- **Python backend (from Phase 3):** FastAPI as a Vercel Python function under `/api/py/*`. Code in `backend/` (entry `api/index.py`), Python 3.13 managed with uv (`pyproject.toml` + `uv.lock`). Local dev: `npm run dev` plus `npm run dev:py` (Next rewrites `/api/py/*` to :8000). Do not add `app/api/*` routes (the root `api/` folder can shadow them).
 - **AI (from Phase 3):** plain Anthropic SDK for single-call features, LangGraph for the coach agent, Voyage AI embeddings. Details in "AI engineering" below.
 - **Exercise data:** free-exercise-db (public domain) as the base, GIF animations from the exercises-dataset (© Gym visual)
 - **Food data:** Open Food Facts for barcodes
@@ -66,7 +66,7 @@ A personal health web app for two users (owner + partner), mobile-first:
 - **Structured outputs, always validated.** Every model output that becomes data is parsed into a Pydantic model. On failure: one retry with the validation error, then a clear error. Never store unvalidated output. Workout generation and swaps may only use exercise IDs that exist in the database.
 - **Numbers in code, words from Claude.** Targets, load, progression and checks come from tested functions; Claude explains and suggests.
 - **Coach reads user data through tools** (SQL-backed, scoped to the current user), not RAG. RAG is only for curated training knowledge (methodology, mobility, drills), with source metadata, and answers cite sources.
-- **Prompts are versioned files** in `prompts/` (e.g. `food_scan.v1.md`). Store the prompt version with each AI result.
+- **Prompts are versioned files** in `prompts/` (e.g. `food_scan.v1.md`), with front matter pinning model, effort and max_tokens. Never edit a released version's behaviour in place: add `vN+1` and run the evals. Store the prompt version with each AI result.
 - **Evals:** `evals/` holds a food-scan set (real meals with weighed portions) and a coach set (questions with expected behavior). Run them before merging AI changes; report accuracy against the previous version.
 - **Tracing:** log model, prompt version, tokens, cost, latency and outcome for every call (Langfuse or LangSmith).
 - **Cost and latency:** Haiku for scans and short tasks, Sonnet for the coach and generation; `max_tokens` and timeouts on every call; prompt caching for long stable prompts and the profile block; streaming for chat.

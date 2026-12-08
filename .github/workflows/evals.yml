@@ -1,0 +1,48 @@
+name: Evals
+
+# Calls the real model, so it runs only when something that changes its answers changes.
+on:
+  push:
+    paths:
+      - "prompts/**"
+      - "evals/**"
+      - "backend/food_scan/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  food-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - name: Food-scan eval (scores against the committed baseline)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the ANTHROPIC_API_KEY repository secret to run evals."
+            exit 1
+          fi
+          uv run python -m evals.food_scan.run
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: food-scan-eval
+          path: evals/food_scan/results
+          retention-days: 30
