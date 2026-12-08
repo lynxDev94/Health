@@ -75,3 +75,6 @@ export const FINISH_TIME_ERRORS = {
   "end-before-start": "The end time must be after the start.",
   "end-in-future": "The end time can't be in the future.",
 } as const;
+
+/** A session logged without the timer (a class done without the app): 1 min to 6 h. */
+export const MANUAL_MAX_MINUTES = 360;

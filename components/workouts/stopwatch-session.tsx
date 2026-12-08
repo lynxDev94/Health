@@ -14,6 +14,8 @@ import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
 import { isYouTubeVideoUrl } from "@/lib/workouts/youtube";
 
 import { FinishForm } from "./finish-form";
+import { ManualLogForm } from "./manual-log-form";
+import { SetupActions } from "./setup-actions";
 import { useWakeLock } from "./use-wake-lock";
 import { WorkoutsSkeleton } from "./workouts-skeleton";
 
@@ -46,6 +48,7 @@ export function StopwatchSession({
   const setUrl = (next: string) => setWatch({ ...watch, url: next });
   const [now, setNow] = useState(() => Date.now());
   const [finishing, setFinishing] = useState(false);
+  const [manual, setManual] = useState(false);
   const running = watch.startedAt !== null;
   useWakeLock(running);
 
@@ -62,6 +65,22 @@ export function StopwatchSession({
     (watch.startedAt !== null ? Math.max(0, now - watch.startedAt) : 0);
   const validUrl = isYouTubeVideoUrl(url);
   const [linkError, setLinkError] = useState<string | null>(null);
+
+  /** The link to save ("" for none), or why it can't be saved. */
+  function checkLink():
+    { ok: true; url: string } | { ok: false; error: string } {
+    const hasText = url.trim() !== "";
+    if ((linkRequired || hasText) && !validUrl) {
+      return {
+        ok: false,
+        error:
+          linkRequired && !hasText
+            ? "Add the YouTube link for this class."
+            : "That isn't a YouTube video link (youtube.com/watch… or youtu.be/…).",
+      };
+    }
+    return { ok: true, url: validUrl ? url.trim() : "" };
+  }
 
   function toggle() {
     const at = Date.now();
@@ -132,17 +151,19 @@ export function StopwatchSession({
         </a>
       ) : null}
 
-      <div className="flex flex-col items-center gap-1 py-4">
-        <span className="text-xs font-bold tracking-[0.14em] text-primary-text">
-          {running ? "RUNNING" : elapsedMs > 0 ? "PAUSED" : "READY"}
-        </span>
-        <span
-          role="timer"
-          className="font-display text-[80px] leading-[0.9] font-extrabold tabular-nums"
-        >
-          {formatClock(elapsedMs / 1000)}
-        </span>
-      </div>
+      {manual ? null : (
+        <div className="flex flex-col items-center gap-1 py-4">
+          <span className="text-xs font-bold tracking-[0.14em] text-primary-text">
+            {running ? "RUNNING" : elapsedMs > 0 ? "PAUSED" : "READY"}
+          </span>
+          <span
+            role="timer"
+            className="font-display text-[80px] leading-[0.9] font-extrabold tabular-nums"
+          >
+            {formatClock(elapsedMs / 1000)}
+          </span>
+        </div>
+      )}
 
       {finishing ? (
         <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
@@ -156,35 +177,50 @@ export function StopwatchSession({
             }}
           />
         </section>
+      ) : manual ? (
+        <ManualLogForm
+          sessionId={sessionId}
+          youtubeLink={() => {
+            const link = checkLink();
+            // Also flag the field itself, which sits above the form.
+            if (!link.ok) setLinkError(link.error);
+            return link;
+          }}
+          onCancel={() => setManual(false)}
+        />
       ) : (
-        <div className="flex gap-2.5">
-          <button
-            type="button"
-            onClick={toggle}
-            className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
-          >
-            {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const hasText = url.trim() !== "";
-              if ((linkRequired || hasText) && !validUrl) {
-                setLinkError(
-                  linkRequired && !hasText
-                    ? "Add the YouTube link for this class."
-                    : "That isn't a YouTube video link (youtube.com/watch… or youtu.be/…).",
-                );
-                return;
-              }
-              if (running) toggle();
-              setFinishing(true);
-            }}
-            className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
-          >
-            Finish
-          </button>
-        </div>
+        <>
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={toggle}
+              className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+            >
+              {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const link = checkLink();
+                if (!link.ok) {
+                  setLinkError(link.error);
+                  return;
+                }
+                if (running) toggle();
+                setFinishing(true);
+              }}
+              className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
+            >
+              Finish
+            </button>
+          </div>
+          {!running && elapsedMs === 0 ? (
+            <SetupActions
+              sessionId={sessionId}
+              onLogManually={() => setManual(true)}
+            />
+          ) : null}
+        </>
       )}
     </div>
   );

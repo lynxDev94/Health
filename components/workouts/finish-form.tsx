@@ -3,7 +3,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 
-import { discardSession, finishSession } from "@/app/(app)/train/actions";
+import { finishSession } from "@/app/(app)/train/actions";
 import {
   MAX_SESSION_SECONDS,
   finishTimes,
@@ -24,6 +24,7 @@ import {
 import type { FinishInput } from "@/lib/workouts/schema";
 
 import { RpePicker } from "./rpe-picker";
+import { useDiscardSession } from "./use-discard-session";
 
 type FinishFormProps = {
   sessionId: string;
@@ -66,7 +67,10 @@ export function FinishForm({
   const [rpe, setRpe] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [saving, startTransition] = useTransition();
+  const { discard, discarding } = useDiscardSession(sessionId, setError);
+  // Finish and discard exclude each other: never both in flight.
+  const pending = saving || discarding;
 
   const confirmedEndMs = confirmEnd ? fromLocalInputValue(endValue) : undefined;
   const times = finishTimes({
@@ -108,15 +112,6 @@ export function FinishForm({
         setConfirmEnd(true);
       }
       setError(result.error);
-    });
-  }
-
-  function discard() {
-    if (!window.confirm("Discard this workout? Its sets will be deleted."))
-      return;
-    startTransition(async () => {
-      const result = await callAction(() => discardSession(sessionId));
-      if (!result.ok) setError(result.error);
     });
   }
 
@@ -168,15 +163,15 @@ export function FinishForm({
         disabled={pending}
         className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
       >
-        {pending ? "SAVING…" : "FINISH WORKOUT"}
+        {saving ? "SAVING…" : "FINISH WORKOUT"}
       </button>
       <button
         type="button"
         onClick={discard}
         disabled={pending}
-        className="h-11 text-sm font-semibold text-muted-foreground"
+        className="h-11 text-sm font-semibold text-muted-foreground disabled:opacity-60"
       >
-        Discard workout
+        {discarding ? "Discarding…" : "Discard workout"}
       </button>
     </div>
   );
