@@ -7,13 +7,36 @@ import { E2E_USER } from "./test-user";
 // Every setting changed here is put back in `finally`, even when an assertion fails,
 // so retries and later tests start from the seed.
 
+const radio = (page: Page, name: string) =>
+  page.getByRole("radio", { name, exact: true });
+
+/** The settings server action posts back to /settings; wait for it before reloading. */
+const settingsSaved = (page: Page) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/settings",
+  );
+
+/** Taps the radio's label, as a user does (the input itself is visually hidden). */
+async function pick(page: Page, name: string) {
+  if (await radio(page, name).isChecked()) return;
+  const saved = settingsSaved(page);
+  await page
+    .locator("label")
+    .filter({ has: radio(page, name) })
+    .click();
+  await saved;
+  await expect(radio(page, name)).toBeChecked();
+}
+
 async function restoreSeedLook(page: Page) {
   await page.goto("/settings");
-  await page.getByRole("radio", { name: "Ember theme" }).check();
-  await page.getByRole("radio", { name: "Dark" }).check();
+  await pick(page, "Ember theme");
+  await pick(page, "Dark");
   await page.reload();
-  await expect(page.getByRole("radio", { name: "Ember theme" })).toBeChecked();
-  await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+  await expect(radio(page, "Ember theme")).toBeChecked();
+  await expect(radio(page, "Dark")).toBeChecked();
 }
 
 test("open Settings from Today and change the theme", async ({ page }) => {
@@ -23,17 +46,14 @@ test("open Settings from Today and change the theme", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText(E2E_USER.email);
 
   try {
-    const volt = page.getByRole("radio", { name: "Volt theme" });
-    await volt.check();
-    await expect(volt).toBeChecked();
-
-    await page.getByRole("radio", { name: "Light" }).check();
+    await pick(page, "Volt theme");
+    await pick(page, "Light");
     await expect(page.locator("html")).toHaveClass(/\blight\b/);
 
     // Saved on the profile: still there after a reload.
     await page.reload();
-    await expect(volt).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
+    await expect(radio(page, "Volt theme")).toBeChecked();
+    await expect(radio(page, "Light")).toBeChecked();
     await expect(page.locator("html")).toHaveClass(/\blight\b/);
   } finally {
     await restoreSeedLook(page);
@@ -41,20 +61,27 @@ test("open Settings from Today and change the theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 });
 
+async function selectZone(page: Page, zone: string) {
+  const saved = settingsSaved(page);
+  await page.getByRole("combobox", { name: "Time zone" }).selectOption(zone);
+  await saved;
+}
+
 test("change the time zone", async ({ page }) => {
   await page.goto("/settings");
   const zone = page.getByRole("combobox", { name: "Time zone" });
   const saved = await zone.inputValue();
-  // Same offset as the seeded Vilnius, so other tests' "today" can't shift meanwhile.
-  const other = saved === "Europe/Riga" ? "Europe/Tallinn" : "Europe/Riga";
+  // UTC+0 all year, like the seeded UTC, so other tests' "today" can't shift meanwhile.
+  const other =
+    saved === "Africa/Abidjan" ? "Atlantic/Reykjavik" : "Africa/Abidjan";
 
   try {
-    await zone.selectOption(other);
+    await selectZone(page, other);
     await page.reload();
     await expect(zone).toHaveValue(other);
   } finally {
     await page.goto("/settings");
-    await zone.selectOption(saved);
+    if ((await zone.inputValue()) !== saved) await selectZone(page, saved);
     await page.reload();
     await expect(zone).toHaveValue(saved);
   }
