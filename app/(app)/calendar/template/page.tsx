@@ -38,7 +38,7 @@ export default async function TemplatePage({
   ]);
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center gap-2">
         <BackLink href="/calendar" label="Back to calendar" />
         <h1 className="font-display text-[30px] leading-none font-extrabold">

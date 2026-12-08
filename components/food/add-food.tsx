@@ -128,7 +128,7 @@ export function AddFood({
       </Link>
 
       <form
-        className="flex flex-col gap-2.5 rounded-[22px] bg-surface p-4"
+        className="flex flex-col gap-2.5 rounded-[22px] border-2 border-primary bg-surface p-4"
         onSubmit={(event) => {
           event.preventDefault();
           const text = described.trim();

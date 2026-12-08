@@ -90,11 +90,11 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
     }),
   ).toHaveAttribute("aria-pressed", "true");
 
-  // Finish with RPE 7.
+  // Finish with effort 7.
   await page.getByRole("button", { name: "Finish", exact: true }).click();
   // Scoped to the sheet: the page has its own FINISH WORKOUT button behind it.
   const finishSheet = page.getByRole("dialog", { name: "Finish workout" });
-  await finishSheet.getByRole("button", { name: "RPE 7" }).click();
+  await finishSheet.getByRole("button", { name: "7 of 10" }).click();
   await finishSheet.getByRole("button", { name: "FINISH WORKOUT" }).click();
 
   await expect(page).toHaveURL(/\/$/);
@@ -113,7 +113,7 @@ test("log a boxing class without the timer", async ({ page }) => {
   await page.getByRole("button", { name: "Log without timer" }).click();
   const form = page.getByRole("region", { name: "Log without timer" });
   await form.getByLabel("Duration (minutes)").fill("45");
-  await form.getByRole("button", { name: "RPE 6" }).click();
+  await form.getByRole("button", { name: "6 of 10" }).click();
   await expect(form.getByText("6 × 45 min = load 270")).toBeVisible();
   await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
 

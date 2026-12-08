@@ -61,7 +61,7 @@ export function ProgramPicker({
   return (
     <section
       aria-label="Program"
-      className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-3.5"
+      className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-4"
     >
       <label className="flex flex-col gap-1.5">
         <span className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground">

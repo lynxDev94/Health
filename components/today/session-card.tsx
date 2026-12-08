@@ -3,7 +3,8 @@ import Link from "next/link";
 import { StartPlannedButton } from "@/components/calendar/start-planned-button";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import type { PlannedRow } from "@/lib/planning/queries";
-import { getTodayWeek } from "@/lib/planning/today";
+import { getTodayWeek, getWeekNeedsSetup } from "@/lib/planning/today";
+import { getGoalProfile } from "@/lib/profile/queries";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
@@ -21,11 +22,15 @@ export async function TodaySession({
   userId: string;
   today: IsoDate;
 }) {
-  const [active, todays, week] = await Promise.all([
+  // The profile is already loaded for the calorie card (React cache): no extra query.
+  const [active, todays, week, needsSetup, profile] = await Promise.all([
     getActiveSession(userId),
     getSessionsOn(userId, today),
     getTodayWeek(today),
+    getWeekNeedsSetup(today),
+    getGoalProfile(userId),
   ]);
+  const setup = needsSetup ? { trainingDays: profile.trainingDays } : undefined;
   const finished = todays.filter((s) => s.ended_at !== null);
   const warning = active ? forgottenSessionWarning(active.started_at) : null;
   const planned = week.planned.find((row) => row.date === today) ?? null;
@@ -35,6 +40,7 @@ export async function TodaySession({
       finished={finished}
       warning={warning}
       planned={planned}
+      setup={setup}
     />
   );
 }
@@ -55,6 +61,8 @@ type SessionCardProps = {
   /** shown instead of the summary for a session left running */
   warning: string | null;
   planned: PlannedRow | null;
+  /** set when the weekly template has no training days yet */
+  setup?: { trainingDays: number | null };
 };
 
 /** "Bench press 3×8 · Overhead press · Dips · +3" */
@@ -85,6 +93,7 @@ function content({
   finished,
   warning,
   planned,
+  setup,
 }: SessionCardProps): Content {
   if (active) {
     return {
@@ -114,8 +123,24 @@ function content({
     return {
       eyebrow: `Today · done · ${Math.round(minutes)} min`,
       title: finished.map((s) => SESSION_LABELS[s.type]).join(" + "),
-      summary: `${finished.length === 1 && latest.rpe !== null ? `RPE ${latest.rpe} · ` : ""}load ${load}`,
+      summary: `${finished.length === 1 && latest.rpe !== null ? `Effort ${latest.rpe}/10 · ` : ""}training load ${load}`,
       action: { kind: "link", href: "/train", label: "Start another" },
+      swapHref: null,
+    };
+  }
+  if (setup) {
+    const days = setup.trainingDays;
+    return {
+      eyebrow: "This week · nothing planned",
+      title: "Set up your week",
+      summary: days
+        ? `Pick your ${days} training days, then Today shows each session.`
+        : "Pick your training days, then Today shows each session.",
+      action: {
+        kind: "link",
+        href: "/calendar/template",
+        label: "Plan my week",
+      },
       swapHref: null,
     };
   }

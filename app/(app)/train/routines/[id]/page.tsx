@@ -21,7 +21,7 @@ export default async function RoutinePage({
   if (!routine) notFound();
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center gap-2">
         <BackLink href="/train/routines" label="Back to routines" />
         <h1 className="truncate font-display text-[30px] leading-none font-extrabold uppercase">

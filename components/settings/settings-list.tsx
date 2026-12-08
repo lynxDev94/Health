@@ -13,7 +13,7 @@ export function SettingsGroup({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
+    <section aria-labelledby={id} className="flex flex-col gap-2.5">
       <h2
         id={id}
         className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
@@ -53,12 +53,11 @@ export function SettingsLink({
       prefetch={prefetch}
       className="flex min-h-13 items-center gap-3 text-foreground"
     >
-      <span className="flex-1 text-[15px]">{label}</span>
-      {summary ? (
-        <span className="truncate text-[13px] text-muted-foreground">
-          {summary}
-        </span>
-      ) : null}
+      <span className="shrink-0 text-[15px] whitespace-nowrap">{label}</span>
+      {/* Always rendered so the chevron stays right-aligned without a summary. */}
+      <span className="min-w-0 flex-1 truncate text-right text-[13px] text-muted-foreground">
+        {summary}
+      </span>
       <ChevronRight
         size={16}
         strokeWidth={2.2}

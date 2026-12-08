@@ -79,7 +79,7 @@ export default async function CalendarMonthPage({
       : null;
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <CalendarHeader view="month" />
       <PeriodNav
         unit="month"
@@ -98,7 +98,7 @@ export default async function CalendarMonthPage({
           value={String(counts.done)}
           suffix={`of ${counts.planned} planned`}
         />
-        <StatTile label="LOAD" value={String(load)} suffix="RPE × min" />
+        <StatTile label="LOAD" value={String(load)} suffix="minutes × effort" />
         <StatTile
           label="HABITS"
           value={habitShare === null ? "–" : `${habitShare}%`}

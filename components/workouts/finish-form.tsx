@@ -11,6 +11,7 @@ import {
   isLongSession,
 } from "@/lib/rules/workouts/finish-time";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
+import { loadText } from "@/lib/workouts/effort";
 import { callAction } from "@/lib/workouts/call-action";
 import {
   FINISH_TIME_ERRORS,
@@ -42,7 +43,7 @@ const SET_TIME = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
-/** RPE, notes, load preview, then finish (or discard the session). */
+/** How hard (RPE), notes, load preview, then finish (or discard the session). */
 export function FinishForm({
   sessionId,
   startedAt,
@@ -84,7 +85,7 @@ export function FinishForm({
 
   function finish() {
     if (rpe === null) {
-      setError("Pick how hard it was (RPE 1–10).");
+      setError("Pick how hard it was (1–10).");
       return;
     }
     if (!times.ok) {
@@ -137,8 +138,8 @@ export function FinishForm({
       <RpePicker value={rpe} onChange={setRpe} />
       <p className="text-xs text-muted-foreground">
         {rpe === null
-          ? `${minutes} min · pick an RPE to see the session load`
-          : `${rpe} × ${minutes} min = load ${sessionLoad({ rpe, durationSeconds })}`}
+          ? `${minutes} min · pick how hard it was to see the training load`
+          : loadText(sessionLoad({ rpe, durationSeconds }), minutes, rpe)}
       </p>
       <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-foreground-soft">
         Notes (optional)
@@ -195,7 +196,7 @@ function EndTimeField({
   return (
     <section
       aria-labelledby="end-time-heading"
-      className="flex flex-col gap-2 rounded-2xl bg-surface p-3.5"
+      className="flex flex-col gap-2 rounded-2xl bg-surface p-4"
     >
       <h3
         id="end-time-heading"

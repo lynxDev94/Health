@@ -5,6 +5,7 @@
 - [x] **`Date.now()` prerender check:** production logs show "Next.js encountered the unstable value `Date.now()` while prerendering" on `/`, coming from Supabase session loading. Find out whether it affects rendering and move the read behind a dynamic boundary if needed.
 - [ ] **Log out of all devices** (security review L3): Log out ends only this device's session; add a second button that signs out everywhere (lost phone).
 - [ ] **Settings rows from design 13 not built yet:** Reminders (weigh-in day, habits time), Shared with (partner), Export my data (CSV), Coach knowledge (Phase 4 RAG documents).
+- [ ] **Email code sign-in for the Home Screen app** (only if needed): if Google sign-in from the iOS Home Screen app keeps landing in a separate window, add Supabase email one-time codes typed into the app (needs the email template to show `{{ .Token }}` and SMTP), still behind the allowlist.
 - [ ] **Step sync from iPhone and Android:** fill the steps amount habit automatically from Apple Health / Google Health Connect instead of tapping "+".
 
 ## Workouts follow-ups (Phase 2a review, Medium)
@@ -18,7 +19,8 @@
 
 ## Planning follow-ups (Phase 2b)
 
-- [ ] **Coach text on the swap verdict** (Phase 4): fill `CoachNoteSlot` from the swap verdict data; "CHECK PLAN" becomes "CHECK WITH COACH".
+- [ ] **Coach text on the swap** (Phase 4): the plan-check screen is gone (UI polish, 2026-12-08); add the coach note inside the opened swap option, from the same verdict data.
+- [ ] **Fill the weekly template from the training days:** onboarding sets targets only, so Today asks the user to "Set up your week"; a suggested template (e.g. 5 days → 3 strength, 2 conditioning) would save that step.
 - [ ] **Ask coach to plan** and the **weekly review banner** on the calendar (Phase 4).
 - [ ] **Month tiles for protein and weight:** food logging and weigh-ins exist now (Phase 3a); add them to the month view.
 - [ ] **Edit a single planned day** (type, minutes, note) without going through a swap.

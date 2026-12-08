@@ -5,7 +5,7 @@ import type {
 } from "@/lib/rules/planning/swap-verdict";
 import { LOAD_HIGH, LOAD_LOW } from "@/lib/rules/planning/swap-verdict";
 
-import { FAMILY_LABELS } from "./constants";
+import { MUSCLE_GROUP_LABELS } from "./constants";
 import { weekdayName } from "./view-model";
 
 export type CheckLine = {
@@ -28,17 +28,17 @@ export function checkLines(result: SwapResult): CheckLine[] {
   return [
     {
       key: "load",
-      label: "Weekly load",
-      detail: `${load.projected} / ${load.target} · ${loadWord}`,
+      label: "Training load",
+      detail: `${load.projected} of ${load.target} · ${loadWord}`,
       status: load.status,
     },
     {
       key: "patterns",
-      label: "Patterns",
+      label: "Muscle groups",
       detail:
         patterns.short.length === 0
-          ? "every family hits its target"
-          : `short on ${patterns.short.map((f) => FAMILY_LABELS[f].toLowerCase()).join(", ")}`,
+          ? "every group hits its target"
+          : `short on ${patterns.short.map((f) => MUSCLE_GROUP_LABELS[f].toLowerCase()).join(", ")}`,
       status: patterns.status,
     },
     {
@@ -46,11 +46,11 @@ export function checkLines(result: SwapResult): CheckLine[] {
       label: "Recovery",
       detail:
         recovery.issues.length === 0
-          ? "no family twice within 48 h"
+          ? "no muscle group twice within 48 h"
           : recovery.issues
               .map(
                 (issue) =>
-                  `${FAMILY_LABELS[issue.family]} within 48 h of ${weekdayName(issue.date)}${issue.withDone ? " (already done)" : ""}`,
+                  `${MUSCLE_GROUP_LABELS[issue.family]} within 48 h of ${weekdayName(issue.date)}${issue.withDone ? " (already done)" : ""}`,
               )
               .join("; "),
       status: recovery.status,
@@ -59,7 +59,7 @@ export function checkLines(result: SwapResult): CheckLine[] {
 }
 
 export function changeText(change: LightenChange): string {
-  return `${weekdayName(change.date)}: train ${FAMILY_LABELS[change.family].toLowerCase()} lighter, at about ${change.intensityPct} %. The rest of that day stays.`;
+  return `${weekdayName(change.date)}: train ${MUSCLE_GROUP_LABELS[change.family].toLowerCase()} lighter, at about ${change.intensityPct} %. The rest of that day stays.`;
 }
 
 /** One-line summary under the verdict title. */

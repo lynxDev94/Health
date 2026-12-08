@@ -57,7 +57,7 @@ export default async function ExercisePage({
     `https://www.youtube.com/results?search_query=${encodeURIComponent(`${exercise.name} exercise form`)}`;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between gap-2">
         <BackButton fallback="/train" />
         <h1 className="text-center font-display text-[28px] leading-none font-extrabold tracking-[0.04em] uppercase">
@@ -154,7 +154,7 @@ export default async function ExercisePage({
 
       <section
         aria-labelledby="progress"
-        className="flex flex-col gap-2 rounded-[18px] bg-surface p-3.5"
+        className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
       >
         <div className="flex items-baseline justify-between">
           <h2

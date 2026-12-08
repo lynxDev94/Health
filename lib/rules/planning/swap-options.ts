@@ -45,7 +45,8 @@ const LOW_ENERGY_FIRST: readonly string[] = [
  * What a planned day can be swapped for: the user's routines, the timer types, moving
  * the session to the next free day this week, and rest. The reason filters and orders
  * them: no gym when the gym is busy or training at home, easy options first on low
- * energy.
+ * energy. The swap screen no longer asks why (UI polish, 2026-12-08) and passes null;
+ * reasons stay for the coach (Phase 4), which may ask instead.
  */
 export function swapOptions(input: {
   routines: readonly RoutineOption[];

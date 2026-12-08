@@ -16,7 +16,7 @@ export default async function RoutinesPage() {
   await requireAppUser();
   const routines = await getRoutines(await createClient());
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center gap-2">
         <BackLink href="/train" label="Back to train" />
         <h1 className="font-display text-[30px] leading-none font-extrabold">
@@ -56,7 +56,7 @@ export default async function RoutinesPage() {
           ))}
         </ul>
       ) : (
-        <p className="rounded-[18px] bg-surface p-3.5 text-sm text-foreground-soft">
+        <p className="rounded-[18px] bg-surface p-4 text-sm text-foreground-soft">
           A routine is a saved list of exercises with sets, reps and rest. Plan
           it on a weekday, and starting it pre-fills your target weights.
         </p>

@@ -104,7 +104,7 @@ export function StatTile({
   suffix: string;
 }) {
   return (
-    <div className="rounded-[18px] bg-surface p-3.5">
+    <div className="rounded-[18px] bg-surface p-4">
       <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
         {label}
       </p>

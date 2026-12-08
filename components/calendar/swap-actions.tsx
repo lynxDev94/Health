@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import { applySwap } from "@/app/(app)/calendar/actions";
 import type { SwapInput } from "@/lib/planning/schema";
 import type { Verdict } from "@/lib/rules/planning/swap-verdict";
@@ -13,13 +11,11 @@ export function SwapActions({
   input,
   verdict,
   changeDay,
-  backHref,
 }: {
   input: Omit<SwapInput, "withChange">;
   verdict: Verdict;
   /** weekday the suggested change applies to */
   changeDay: string | null;
-  backHref: string;
 }) {
   const { pending, error, run } = useAction();
   const apply = (withChange: boolean) =>
@@ -65,19 +61,14 @@ export function SwapActions({
           APPLY SWAP
         </button>
       ) : (
-        <>
-          <Link href={backHref} className={secondary}>
-            Back
-          </Link>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => apply(false)}
-            className={secondary}
-          >
-            Swap anyway
-          </button>
-        </>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => apply(false)}
+          className={secondary}
+        >
+          Swap anyway
+        </button>
       )}
     </div>
   );

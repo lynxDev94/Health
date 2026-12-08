@@ -57,7 +57,7 @@ export default async function EditBodyPage() {
     },
   ];
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <ScreenHeader title="Edit goals" href="/body" />
       <ul className="rounded-[18px] bg-surface px-3.5 py-0.5">
         {rows.map((row) => (

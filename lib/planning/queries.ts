@@ -368,14 +368,37 @@ export async function getFinishedRange(
     durationSeconds: row.duration_seconds,
     plannedSessionId: row.planned_session_id,
     routineId: row.routine_id,
-    load:
-      row.rpe !== null && row.duration_seconds !== null
-        ? sessionLoad({ rpe: row.rpe, durationSeconds: row.duration_seconds })
-        : 0,
+    load: rowLoad(row),
     families: familiesOf(
       row.session_exercises
         .filter((e) => e.sets.some((s) => s.done))
         .map((e) => e.exercise.movement_pattern),
     ),
   }));
+}
+
+/** Total training load (minutes × effort) of the finished sessions in a date range. */
+export async function getLoadInRange(
+  supabase: Supabase,
+  from: IsoDate,
+  to: IsoDate,
+): Promise<number> {
+  const { data, error } = await supabase
+    .from("workout_sessions")
+    .select("rpe, duration_seconds")
+    .not("ended_at", "is", null)
+    .gte("date", from)
+    .lte("date", to);
+  if (error) throw new Error("Could not load the training load.");
+  return (data ?? []).reduce((sum, row) => sum + rowLoad(row), 0);
+}
+
+/** A finished session's load (minutes × effort); 0 while effort or length is missing. */
+function rowLoad(row: {
+  rpe: number | null;
+  duration_seconds: number | null;
+}): number {
+  return row.rpe !== null && row.duration_seconds !== null
+    ? sessionLoad({ rpe: row.rpe, durationSeconds: row.duration_seconds })
+    : 0;
 }

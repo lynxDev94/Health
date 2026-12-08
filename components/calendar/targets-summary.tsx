@@ -1,61 +1,111 @@
-import { Check } from "lucide-react";
+import { Check, Info } from "lucide-react";
 
-import { FAMILY_LABELS } from "@/lib/planning/constants";
+import { MUSCLE_GROUP_LABELS } from "@/lib/planning/constants";
+import { loadStatusText } from "@/lib/planning/load-text";
+import type { LoadStatus } from "@/lib/rules/planning/load-status";
 import { FAMILIES } from "@/lib/rules/planning/types";
-import type { WeeklyProgress } from "@/lib/rules/planning/weekly-progress";
+import type {
+  Count,
+  WeeklyProgress,
+} from "@/lib/rules/planning/weekly-progress";
 import { cn } from "@/lib/utils";
 
-/** Done this week vs the targets, and which families the plan covers. */
-export function TargetsSummary({ progress }: { progress: WeeklyProgress }) {
-  const stats = [
-    { label: "STRENGTH", count: progress.sessions.strength },
-    { label: "CONDITIONING", count: progress.sessions.conditioning },
-    { label: "MOBILITY", count: progress.sessions.mobility },
-    { label: "LOAD", count: progress.load },
+/** Done this week vs the targets, the training load, and the muscle groups covered. */
+export function TargetsSummary({
+  progress,
+  load,
+}: {
+  progress: WeeklyProgress;
+  load: LoadStatus;
+}) {
+  const sessions = [
+    { label: "Strength sessions", count: progress.sessions.strength },
+    { label: "Conditioning sessions", count: progress.sessions.conditioning },
+    { label: "Mobility sessions", count: progress.sessions.mobility },
   ];
   return (
     <section
       aria-label="Weekly targets"
-      className="grid grid-cols-2 gap-2.5 rounded-[18px] bg-surface p-3.5"
+      className="flex flex-col gap-5 rounded-[18px] bg-surface p-4"
     >
-      {stats.map(({ label, count }) => (
-        <div key={label}>
-          <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
-            {label}
-          </p>
-          <p className="font-display text-[28px] leading-tight font-extrabold">
-            {count.done}
-            <span className="text-base text-muted-foreground">
-              /{count.target}
-            </span>
-          </p>
-        </div>
-      ))}
-      <div className="col-span-full flex flex-wrap gap-1.5 text-xs text-foreground-soft">
-        <span className="rounded-[10px] border border-track px-2 py-1">
-          Plan covers
-        </span>
-        {FAMILIES.map((family) => {
-          const f = progress.families[family];
-          const covered = f.projected >= f.target;
-          return (
-            <span
+      <ul className="flex flex-col gap-2.5">
+        {sessions.map(({ label, count }) => (
+          <Row key={label} label={label} count={count} />
+        ))}
+      </ul>
+
+      <details className="group -my-1 border-y border-border py-1">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-sm [&::-webkit-details-marker]:hidden">
+          <span className="shrink-0 font-semibold whitespace-nowrap">
+            Training load
+          </span>
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-right font-semibold",
+              load.level === "high" && "text-warning",
+              load.level === "low" && "text-muted-foreground",
+            )}
+          >
+            {loadStatusText(load)}
+          </span>
+          <Info
+            size={16}
+            aria-label="What is training load?"
+            className="shrink-0 text-muted-foreground"
+          />
+        </summary>
+        <p className="pb-2 text-[13px] text-muted-foreground">
+          Each session counts its minutes × how hard it felt (1–10), added up
+          over the week, with the rest of this week&apos;s plan included. High
+          or low means more than 20% above or below last week (or your target
+          when last week is empty). So far: {progress.load.done}, with the plan{" "}
+          {progress.load.projected}.
+        </p>
+      </details>
+
+      <div className="flex flex-col gap-2.5">
+        <h3 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
+          MUSCLE GROUPS THIS WEEK
+        </h3>
+        <ul className="flex flex-col gap-2.5">
+          {FAMILIES.map((family) => (
+            <Row
               key={family}
-              className={cn(
-                "flex items-center gap-1 rounded-[10px] bg-muted px-2 py-1",
-                covered && "text-foreground",
-              )}
-            >
-              {FAMILY_LABELS[family]} ×{f.projected}
-              {covered ? (
-                <Check size={12} strokeWidth={3} aria-label="covered" />
-              ) : (
-                <span className="text-muted-foreground">/{f.target}</span>
-              )}
-            </span>
-          );
-        })}
+              label={MUSCLE_GROUP_LABELS[family]}
+              count={progress.families[family]}
+            />
+          ))}
+        </ul>
       </div>
     </section>
+  );
+}
+
+/** "Legs (hinge)          0 of 2 · +1 planned ✓" */
+function Row({ label, count }: { label: string; count: Count }) {
+  const planned = count.projected - count.done;
+  const covered = count.target > 0 && count.projected >= count.target;
+  return (
+    <li className="flex items-center gap-3 text-sm">
+      <span className="shrink-0 whitespace-nowrap">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-right">
+        <b className="font-semibold">
+          {count.done} of {count.target}
+        </b>
+        {planned > 0 ? (
+          <span className="text-muted-foreground"> · +{planned} planned</span>
+        ) : null}
+      </span>
+      {covered ? (
+        <Check
+          size={14}
+          strokeWidth={3}
+          aria-label="covered by the plan"
+          className="shrink-0"
+        />
+      ) : (
+        <span aria-hidden="true" className="w-3.5 shrink-0" />
+      )}
+    </li>
   );
 }

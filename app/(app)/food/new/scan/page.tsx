@@ -38,7 +38,7 @@ export default async function ScanPage({
   ]);
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <ScreenHeader
         title={TITLES[kind]}
         href={`/food/new?date=${date}&meal=${mealType}`}

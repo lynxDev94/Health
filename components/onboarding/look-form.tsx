@@ -111,7 +111,7 @@ function TargetsCard({ targets }: { targets: StartingTargets }) {
   return (
     <section
       aria-labelledby="starting-targets"
-      className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-3.5"
+      className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-4"
     >
       <h2
         id="starting-targets"

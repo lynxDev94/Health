@@ -18,7 +18,7 @@ export default async function BarcodePage({
   const meal = mealTypeSchema.catch("snack").parse(params.meal);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <ScreenHeader
         title="Barcode"
         href={`/food/new?date=${date}&meal=${meal}`}

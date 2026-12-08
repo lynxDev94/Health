@@ -21,7 +21,7 @@ export function CheckinCard({
   return (
     <section
       aria-labelledby="checkin-title"
-      className="flex flex-col gap-2.5 rounded-[18px] border-2 border-primary bg-surface p-3.5"
+      className="flex flex-col gap-2.5 rounded-[18px] border-2 border-primary bg-surface p-4"
     >
       <h2
         id="checkin-title"

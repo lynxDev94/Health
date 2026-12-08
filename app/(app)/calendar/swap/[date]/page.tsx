@@ -7,14 +7,15 @@ import { requireAppUser } from "@/lib/auth/session";
 import { isoDateSchema } from "@/lib/dates/iso-date";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { getRoutines } from "@/lib/planning/queries";
+import { parseSwapOption, swapOptionKey } from "@/lib/planning/schema";
 import {
-  parseSwapOption,
-  swapOptionKey,
-  swapReasonSchema,
-} from "@/lib/planning/schema";
-import { lastPlannedDate, nextRestDay } from "@/lib/planning/swap";
+  SWAP_PROBLEMS,
+  buildSwapRows,
+  lastPlannedDate,
+  loadSwapContext,
+} from "@/lib/planning/swap";
+import { closestSwapMinutes } from "@/lib/planning/swap-rows";
 import { planLabel, weekdayName } from "@/lib/planning/view-model";
-import { loadWeek } from "@/lib/planning/week";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Swap day · Health" };
@@ -35,23 +36,31 @@ export default async function SwapDayPage({
   }
 
   const supabase = await createClient();
-  const [week, routines] = await Promise.all([
-    loadWeek(supabase, date, today),
+  const [loaded, routines] = await Promise.all([
+    loadSwapContext(supabase, date, today),
     getRoutines(supabase),
   ]);
-  const day = week.planned.find((row) => row.date === date);
-  if (!day) notFound();
-  const moveTo = nextRestDay(week.planned, date, today);
+  if (!loaded.ok) {
+    if (loaded.problem === "no-plan") notFound();
+    return (
+      <SwapProblemScreen date={date} message={SWAP_PROBLEMS[loaded.problem]} />
+    );
+  }
+  const { context } = loaded;
+  const { week, day } = context;
 
   const query = await searchParams;
   const option = parseSwapOption(
     typeof query.option === "string" ? query.option : undefined,
   );
-  const reason = swapReasonSchema.safeParse(query.reason);
-  const minutes = Number(query.minutes);
+  const minutesParam = Number(query.minutes);
+  const rows = buildSwapRows(
+    context,
+    routines.map((r) => ({ ...r, exerciseCount: r.exercises.length })),
+  );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center gap-2">
         <BackLink
           href={`/calendar?week=${week.weekStart}`}
@@ -61,7 +70,7 @@ export default async function SwapDayPage({
           Swap {weekdayName(date)}
         </h1>
       </header>
-      <section aria-label="Planned" className="rounded-[18px] bg-surface p-3.5">
+      <section aria-label="Planned" className="rounded-[18px] bg-surface p-4">
         <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
           PLANNED
         </p>
@@ -74,30 +83,38 @@ export default async function SwapDayPage({
       </section>
       <SwapChooser
         date={date}
-        routines={routines.map((r) => ({
-          id: r.id,
-          name: r.name,
-          type: r.type,
-          families: r.families,
-          exerciseCount: r.exercises.length,
-        }))}
-        plannedRoutineId={day.routineId}
-        plannedMinutes={day.minutes}
-        isRestDay={day.type === null}
-        moveTo={
-          moveTo
-            ? { date: moveTo.date, weekday: weekdayName(moveTo.date) }
-            : null
-        }
+        rows={rows}
         initial={{
           option: option ? swapOptionKey(option) : null,
-          reason: reason.success ? reason.data : null,
-          minutes:
-            Number.isInteger(minutes) && minutes >= 5 && minutes <= 300
-              ? minutes
-              : null,
+          minutes: closestSwapMinutes(
+            Number.isInteger(minutesParam) && minutesParam > 0
+              ? minutesParam
+              : day.minutes,
+          ),
         }}
       />
+    </div>
+  );
+}
+
+function SwapProblemScreen({
+  date,
+  message,
+}: {
+  date: string;
+  message: string;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex items-center gap-2">
+        <BackLink href={`/calendar?week=${date}`} label="Back to calendar" />
+        <h1 className="font-display text-[30px] leading-none font-extrabold uppercase">
+          Can&apos;t swap
+        </h1>
+      </header>
+      <p role="alert" className="text-sm">
+        {message}
+      </p>
     </div>
   );
 }

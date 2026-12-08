@@ -32,7 +32,7 @@ export function RestTimer({ endsAt, onChange, onFinished }: RestTimerProps) {
   return (
     <section
       aria-label="Rest timer"
-      className="flex items-center gap-3 rounded-[18px] bg-surface p-3.5"
+      className="flex items-center gap-3 rounded-[18px] bg-surface p-4"
     >
       <div className="flex-1">
         <div className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">
