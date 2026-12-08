@@ -45,16 +45,23 @@ describe("logMealSchema", () => {
     ).toBe(false);
   });
 
-  it("links only scanned meals to a scan", () => {
+  it("links only scanned or estimated meals to a scan", () => {
     const scanId = "00000000-0000-4000-8000-00000000f001";
     expect(
       logMealSchema.safeParse({ ...meal, source: "photo", foodScanId: scanId })
         .success,
     ).toBe(true);
+    // A manual item filled in with "Estimate".
     expect(
       logMealSchema.safeParse({ ...meal, source: "manual", foodScanId: scanId })
         .success,
-    ).toBe(false);
+    ).toBe(true);
+    for (const source of ["barcode", "saved"] as const) {
+      expect(
+        logMealSchema.safeParse({ ...meal, source, foodScanId: scanId })
+          .success,
+      ).toBe(false);
+    }
     expect(
       logMealSchema.safeParse({ ...meal, source: "text", foodScanId: "x" })
         .success,
