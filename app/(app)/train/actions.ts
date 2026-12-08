@@ -9,12 +9,14 @@ import { resolveExerciseMedia } from "@/lib/exercises/media";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_TARGET_SETS,
+  FINISH_TIME_ERRORS,
   MAX_EXERCISES_PER_SESSION,
   MAX_SETS_PER_EXERCISE,
   SESSION_MODES,
   TIMED_DEFAULTS,
   type SessionType,
 } from "@/lib/workouts/constants";
+import { finishTimes } from "@/lib/rules/workouts/finish-time";
 import { nextTarget } from "@/lib/rules/workouts/progression";
 import {
   getExerciseHistory,
@@ -370,7 +372,7 @@ export async function finishSession(input: FinishInput): Promise<ActionResult> {
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
   }
-  const { sessionId, rpe, notes, activeSeconds, timed, youtubeUrl } =
+  const { sessionId, rpe, notes, activeSeconds, endedAt, timed, youtubeUrl } =
     parsed.data;
 
   const { data: session } = await supabase
@@ -386,22 +388,19 @@ export async function finishSession(input: FinishInput): Promise<ActionResult> {
     return { ok: false, error: "Add the YouTube link for this class." };
   }
 
-  // started_at is the database clock: never end before it, even with clock skew.
-  const endedAt = new Date(
-    Math.max(Date.now(), Date.parse(session.started_at)),
-  );
-  const wallClock = Math.max(
-    0,
-    Math.round((endedAt.getTime() - Date.parse(session.started_at)) / 1000),
-  );
-  // The timer's active time excludes pauses, but can never exceed the wall clock.
-  const duration = Math.min(activeSeconds ?? wallClock, wallClock, 86_400);
+  const times = finishTimes({
+    startedAtMs: Date.parse(session.started_at),
+    nowMs: Date.now(),
+    activeSeconds,
+    confirmedEndMs: endedAt === undefined ? undefined : Date.parse(endedAt),
+  });
+  if (!times.ok) return { ok: false, error: FINISH_TIME_ERRORS[times.reason] };
 
   const { error } = await supabase
     .from("workout_sessions")
     .update({
-      ended_at: endedAt.toISOString(),
-      duration_seconds: duration,
+      ended_at: new Date(times.endedAtMs).toISOString(),
+      duration_seconds: times.durationSeconds,
       rpe,
       notes: notes || null,
       ...(timed

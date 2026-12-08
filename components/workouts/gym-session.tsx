@@ -26,6 +26,8 @@ import {
   NOTE_MAX,
 } from "@/lib/workouts/constants";
 import { formatKg } from "@/lib/workouts/format";
+import { parseRestState } from "@/lib/workouts/timer-state";
+import { useStoredTimer } from "@/lib/workouts/use-stored-timer";
 import type { ExerciseView } from "@/lib/workouts/view-model";
 
 import { ElapsedClock } from "./elapsed-clock";
@@ -47,6 +49,8 @@ type GymSessionProps = {
   sessionId: string;
   title: string;
   startedAt: string;
+  /** when the latest completed set was added, epoch ms (end-time hint for a forgotten session) */
+  lastSetAt: number | null;
   exercises: GymExercise[];
 };
 
@@ -63,11 +67,17 @@ export function GymSession({
   sessionId,
   title,
   startedAt,
+  lastSetAt,
   exercises,
 }: GymSessionProps) {
   const [current, setCurrent] = useState(() => firstUnfinished(exercises));
   const [sheet, setSheet] = useState<OpenSheet>(null);
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [rest, setRest] = useStoredTimer(sessionId, parseRestState);
+  const restEndsAt = rest?.endsAt ?? null;
+  const setRestEndsAt = useCallback(
+    (endsAt: number | null) => setRest(endsAt === null ? null : { endsAt }),
+    [setRest],
+  );
   const sounds = useRef<Sounds | null>(null);
   const [seenCount, setSeenCount] = useState(exercises.length);
 
@@ -85,12 +95,12 @@ export function GymSession({
     sounds.current ??= createSounds();
     sounds.current.unlock();
     setRestEndsAt(Date.now() + DEFAULT_REST_SECONDS * 1000);
-  }, []);
+  }, [setRestEndsAt]);
 
   const finishRest = useCallback(() => {
     sounds.current?.restEnd();
     setRestEndsAt(null);
-  }, []);
+  }, [setRestEndsAt]);
 
   const closeSheet = useCallback(() => setSheet(null), []);
   const isLast = index >= exercises.length - 1;
@@ -223,24 +233,14 @@ export function GymSession({
         onClose={closeSheet}
         title="Finish workout"
       >
-        <FinishFromStart sessionId={sessionId} startedAt={startedAt} />
+        <FinishForm
+          sessionId={sessionId}
+          startedAt={startedAt}
+          lastSetMs={lastSetAt ?? undefined}
+        />
       </Sheet>
     </div>
   );
-}
-
-/** Duration is read once when the sheet opens, for the load preview. */
-function FinishFromStart({
-  sessionId,
-  startedAt,
-}: {
-  sessionId: string;
-  startedAt: string;
-}) {
-  const [seconds] = useState(() =>
-    Math.max(0, Math.round((Date.now() - Date.parse(startedAt)) / 1000)),
-  );
-  return <FinishForm sessionId={sessionId} durationSeconds={seconds} />;
 }
 
 type CurrentExerciseProps = {

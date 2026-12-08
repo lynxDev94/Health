@@ -54,7 +54,7 @@ Then add the allowed accounts (see `supabase/seed.example.sql`) in the SQL edito
 | `npm test`                        | Vitest (unit tests, `lib/**`)                                       |
 | `npm run test:e2e`                | Playwright smoke tests                                              |
 | `npm run db:types`                | Regenerate `lib/supabase/database.types.ts` from the linked project |
-| `npm run exercises:generate`      | Regenerate the exercise data migration from the pinned sources      |
+| `npm run exercises:generate`      | Write a new migration with exercises changed in the pinned sources  |
 | `npm run exercises:import-media`  | Upload exercise GIFs/thumbnails to the private bucket (local only)  |
 
 A pre-commit hook runs ESLint and Prettier on staged files; GitHub Actions runs lint, typecheck, format check, unit tests, build and e2e on every push and PR. A second job, `e2e-db`, starts a local Supabase stack, runs the RLS check and the signed-in e2e tests (`E2E_SUPABASE=1 npx playwright test --project=db`; needs Docker).

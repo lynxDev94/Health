@@ -5,33 +5,46 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { formatClock } from "@/lib/workouts/format";
+import {
+  STORED_URL_MAX,
+  type StopwatchState,
+  parseStopwatchState,
+} from "@/lib/workouts/timer-state";
+import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
 import { isYouTubeVideoUrl } from "@/lib/workouts/youtube";
 
 import { FinishForm } from "./finish-form";
 import { useWakeLock } from "./use-wake-lock";
+import { WorkoutsSkeleton } from "./workouts-skeleton";
 
 type StopwatchSessionProps = {
   sessionId: string;
   title: string;
+  startedAt: string;
   youtubeUrl: string | null;
   linkRequired: boolean;
 };
 
-type Watch = { startedAt: number | null; accumulatedMs: number };
+type Watch = StopwatchState;
 
 /** YouTube classes and mobility: a link plus a stopwatch, then RPE. */
 export function StopwatchSession({
   sessionId,
   title,
+  startedAt,
   youtubeUrl,
   linkRequired,
 }: StopwatchSessionProps) {
-  const [url, setUrl] = useState(youtubeUrl ?? "");
-  const [watch, setWatch] = useState<Watch>({
+  const [stored, setWatch] = useStoredTimer(sessionId, parseStopwatchState);
+  const hydrated = useHydrated();
+  const watch: Watch = stored ?? {
     startedAt: null,
     accumulatedMs: 0,
-  });
-  const [now, setNow] = useState(0);
+    url: youtubeUrl ?? "",
+  };
+  const url = watch.url;
+  const setUrl = (next: string) => setWatch({ ...watch, url: next });
+  const [now, setNow] = useState(() => Date.now());
   const [finishing, setFinishing] = useState(false);
   const running = watch.startedAt !== null;
   useWakeLock(running);
@@ -53,15 +66,18 @@ export function StopwatchSession({
   function toggle() {
     const at = Date.now();
     setNow(at);
-    setWatch((w) =>
-      w.startedAt === null
-        ? { ...w, startedAt: at }
+    setWatch(
+      watch.startedAt === null
+        ? { ...watch, startedAt: at }
         : {
+            ...watch,
             startedAt: null,
-            accumulatedMs: w.accumulatedMs + (at - w.startedAt),
+            accumulatedMs: watch.accumulatedMs + (at - watch.startedAt),
           },
     );
   }
+
+  if (!hydrated) return <WorkoutsSkeleton label="Loading workout" />;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -84,6 +100,7 @@ export function StopwatchSession({
         <input
           type="url"
           inputMode="url"
+          maxLength={STORED_URL_MAX}
           value={url}
           onChange={(e) => {
             setUrl(e.target.value);
@@ -131,7 +148,7 @@ export function StopwatchSession({
         <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
           <FinishForm
             sessionId={sessionId}
-            durationSeconds={Math.round(elapsedMs / 1000)}
+            startedAt={startedAt}
             extra={{
               activeSeconds:
                 elapsedMs > 0 ? Math.round(elapsedMs / 1000) : undefined,

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
 import { StartSession } from "@/components/workouts/start-session";
 import { requireAppUser } from "@/lib/auth/session";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS, SESSION_TYPES } from "@/lib/workouts/constants";
+import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
 import { getActiveSession, getRecentSessions } from "@/lib/workouts/queries";
 
 export const metadata: Metadata = { title: "Train · Health" };
@@ -15,6 +17,7 @@ export default async function TrainPage() {
     getActiveSession(user.id),
     getRecentSessions(user.id, 8),
   ]);
+  const forgotten = active ? forgottenSessionWarning(active.started_at) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -36,6 +39,16 @@ export default async function TrainPage() {
           <p className="text-sm font-medium">
             Started {formatTime(active.started_at, user.timezone)}
           </p>
+          {forgotten ? (
+            <p className="flex items-start gap-1.5 text-sm font-semibold">
+              <TriangleAlert
+                size={16}
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              {forgotten}
+            </p>
+          ) : null}
           <Link
             href={`/train/${active.id}`}
             className="flex h-13 items-center justify-center rounded-button bg-primary-foreground text-base font-semibold text-primary"

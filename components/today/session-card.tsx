@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS } from "@/lib/workouts/constants";
+import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
 import {
   type SessionRow,
   getActiveSession,
@@ -22,7 +23,8 @@ export async function TodaySession({
     getSessionsOn(userId, today),
   ]);
   const finished = todays.filter((s) => s.ended_at !== null);
-  return <SessionCard active={active} finished={finished} />;
+  const warning = active ? forgottenSessionWarning(active.started_at) : null;
+  return <SessionCard active={active} finished={finished} warning={warning} />;
 }
 
 export function TodaySessionSkeleton() {
@@ -35,9 +37,14 @@ export function TodaySessionSkeleton() {
   );
 }
 
-type SessionCardProps = { active: SessionRow | null; finished: SessionRow[] };
+type SessionCardProps = {
+  active: SessionRow | null;
+  finished: SessionRow[];
+  /** shown instead of the summary for a session left running */
+  warning: string | null;
+};
 
-export function SessionCard({ active, finished }: SessionCardProps) {
+export function SessionCard({ active, finished, warning }: SessionCardProps) {
   const latest = finished[0];
   const minutes =
     finished.reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0) / 60;
@@ -54,7 +61,7 @@ export function SessionCard({ active, finished }: SessionCardProps) {
     ? {
         eyebrow: "Today · in progress",
         title: SESSION_LABELS[active.type],
-        summary: "Pick up where you left off.",
+        summary: warning ?? "Pick up where you left off.",
         href: `/train/${active.id}`,
         action: "Resume workout",
       }

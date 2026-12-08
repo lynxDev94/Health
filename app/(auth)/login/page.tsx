@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { BrandTile } from "@/components/brand-tile";
 import { DumbbellIcon, UserIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { ForgetStoredTimer } from "@/components/workouts/forget-stored-timer";
 import { safeNextPath } from "@/lib/auth/safe-next-path";
 
 import { signInWithGoogle } from "./actions";
@@ -15,6 +16,7 @@ type SearchParams = PageProps<"/login">["searchParams"];
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <>
+      <ForgetStoredTimer />
       <div className="flex flex-col gap-4">
         <BrandTile>
           <DumbbellIcon size={30} strokeWidth={2.4} />

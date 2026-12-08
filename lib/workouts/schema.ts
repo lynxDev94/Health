@@ -52,6 +52,8 @@ export const finishSchema = z.object({
   notes: z.string().trim().max(SESSION_NOTES_MAX).optional(),
   /** active seconds measured by the timer; the server caps it at wall-clock time */
   activeSeconds: z.number().int().min(0).max(86_400).optional(),
+  /** end time the user confirmed for a session left open over 4 hours */
+  endedAt: z.iso.datetime({ offset: true }).optional(),
   timed: timedConfigSchema.optional(),
   youtubeUrl: z.union([youtubeUrlSchema, z.literal("")]).optional(),
 });

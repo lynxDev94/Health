@@ -12,7 +12,11 @@ import {
   SESSION_MODES,
   TIMED_DEFAULTS,
 } from "@/lib/workouts/constants";
-import { getHistories, getSession } from "@/lib/workouts/queries";
+import {
+  type SessionExerciseRow,
+  getHistories,
+  getSession,
+} from "@/lib/workouts/queries";
 import { uuidSchema } from "@/lib/workouts/schema";
 import { buildExerciseView } from "@/lib/workouts/view-model";
 
@@ -42,6 +46,7 @@ export default async function WorkoutPage({
       <TimedSession
         sessionId={session.id}
         title={title}
+        startedAt={session.started_at}
         combos={session.type === "boxing"}
         initial={{
           rounds: session.rounds ?? defaults.rounds,
@@ -56,6 +61,7 @@ export default async function WorkoutPage({
       <StopwatchSession
         sessionId={session.id}
         title={title}
+        startedAt={session.started_at}
         youtubeUrl={session.youtube_url}
         linkRequired={session.type === "youtube"}
       />
@@ -111,7 +117,16 @@ export default async function WorkoutPage({
       sessionId={session.id}
       title={title}
       startedAt={session.started_at}
+      lastSetAt={lastSetAt(exercises)}
       exercises={views}
     />
   );
+}
+
+/** When the newest completed set was added, epoch ms (null when none is done). */
+function lastSetAt(exercises: SessionExerciseRow[]): number | null {
+  const times = exercises.flatMap((e) =>
+    e.sets.filter((s) => s.done).map((s) => Date.parse(s.created_at)),
+  );
+  return times.length > 0 ? Math.max(...times) : null;
 }

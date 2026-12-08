@@ -52,6 +52,7 @@ export type SetRow = {
   weight_kg: number | null;
   reps: number | null;
   done: boolean;
+  created_at: string;
 };
 
 export type SessionExerciseRow = {
@@ -93,7 +94,7 @@ export async function getSession(
     supabase
       .from("session_exercises")
       .select(
-        `id, position, note, target_sets, target_reps, exercise:exercises!inner(${EXERCISE_COLUMNS}), sets(id, set_number, weight_kg, reps, done)`,
+        `id, position, note, target_sets, target_reps, exercise:exercises!inner(${EXERCISE_COLUMNS}), sets(id, set_number, weight_kg, reps, done, created_at)`,
       )
       .eq("user_id", userId)
       .eq("session_id", sessionId)
