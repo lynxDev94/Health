@@ -44,6 +44,11 @@ function escapeRegExp(text: string) {
 async function discardActiveSession(page: Page) {
   await page.goto("/train");
   const resume = page.getByRole("link", { name: "Resume workout" });
+  // Wait for Train to show either an open workout or the start tiles: isVisible()
+  // doesn't wait, and a slow render would skip the discard.
+  await expect(
+    resume.or(page.getByRole("link", { name: /^Follow-along/ })).first(),
+  ).toBeVisible();
   if (!(await resume.isVisible())) return;
   await resume.click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);

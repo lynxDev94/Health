@@ -22,7 +22,10 @@ const TEST_VIDEO = "Test video abcdefghijk";
 async function removeTestVideo(page: Page) {
   await page.goto("/train/follow-along");
   const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
-  await expect(page.getByText(/^\d+ VIDEOS?$/)).toBeVisible();
+  // The streamed page can leave a hidden copy of the heading.
+  await expect(
+    page.getByText(/^\d+ VIDEOS?$/).filter({ visible: true }),
+  ).toBeVisible();
   if (!(await card.isVisible())) return;
   page.once("dialog", (dialog) => void dialog.accept());
   await card.getByRole("button", { name: `Remove ${TEST_VIDEO}` }).click();
@@ -33,6 +36,11 @@ async function removeTestVideo(page: Page) {
 async function discardActiveSession(page: Page) {
   await page.goto("/train");
   const resume = page.getByRole("link", { name: "Resume workout" });
+  // Wait for Train to show either an open workout or the start tiles: isVisible()
+  // doesn't wait, and a slow render would skip the discard.
+  await expect(
+    resume.or(page.getByRole("link", { name: /^Follow-along/ })).first(),
+  ).toBeVisible();
   if (!(await resume.isVisible())) return;
   await resume.click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
@@ -53,6 +61,8 @@ async function discardActiveSession(page: Page) {
 }
 
 test("filter the library by type and length", async ({ page }) => {
+  // An open workout hides Train's start tiles.
+  await discardActiveSession(page);
   await blockYouTube(page);
   await removeTestVideo(page);
   await page.goto("/train");
