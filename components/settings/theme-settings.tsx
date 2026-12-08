@@ -94,7 +94,8 @@ export function ThemeSettings({
                 key={value}
                 data-accent={value}
                 className={cn(
-                  "size-11 cursor-pointer rounded-full bg-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
+                  // Centres the sr-only radio inside the swatch (its static position).
+                  "flex size-11 cursor-pointer items-center justify-center rounded-full bg-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
                   look.accent === value && "border-3 border-foreground",
                 )}
               >
