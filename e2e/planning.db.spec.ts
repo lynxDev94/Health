@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { deleteFollowAlongSessions } from "./db-cleanup";
+
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // The seed gives the test user an active program with a session on every weekday
 // (supabase/tests/e2e_seed.sql). The profile's time zone is UTC.
@@ -129,10 +131,12 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
   await expect(page).toHaveURL(/\/train$/);
 });
 
-test("swap today for a follow-along and pick a video of that length", async ({
+test("try a follow-along, discard it, log another: the planned day is done once", async ({
   page,
 }) => {
   await discardActiveSession(page);
+  // A retry starts clean: a finished follow-along today would block the swap.
+  await deleteFollowAlongSessions();
   await page.route(
     /^https:\/\/(www\.youtube\.com|www\.youtube-nocookie\.com|i\.ytimg\.com)\//,
     (route) => route.abort(),
@@ -151,11 +155,42 @@ test("swap today for a follow-along and pick a video of that length", async ({
   await card.getByRole("button", { name: "Start workout" }).click();
   await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
 
-  await page.getByRole("button", { name: /20 Min Rest Day Mobility/ }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "Discard workout" }).click();
+  // Video A: opening it starts no workout, and Discard leaves nothing behind.
+  await page.getByRole("link", { name: /20 Min Rest Day Mobility/ }).click();
+  await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
+  await expect(
+    page.getByRole("heading", { name: /20 Min Rest Day Mobility/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(page).toHaveURL(/\/train$/);
+  await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
+    0,
+  );
+
+  // The day is still planned: video B, logged with Done.
+  await page.goto("/");
+  await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
+  await card.getByRole("button", { name: "Start workout" }).click();
+  await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
+  await page.getByRole("link", { name: /Yoga For Lower Back Pain/ }).click();
+  await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
+  await page.getByRole("button", { name: "DONE" }).click();
+  await expect(page.getByText("How long did you follow along?")).toBeVisible();
+  await expect(page.getByLabel("Duration (minutes)")).toHaveValue("16");
+  await page.getByRole("button", { name: "5 of 10" }).click();
+  await page.getByRole("button", { name: "SAVE WORKOUT" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  // Done once: one follow-along, no workout left open.
+  await expect(card.getByText("Today · done · 16 min")).toBeVisible();
+  await expect(card.getByText("Follow-along", { exact: true })).toBeVisible();
+  await page.goto("/train");
+  await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
+    0,
+  );
+
+  // Today must stay swappable for the routine test below.
+  await deleteFollowAlongSessions();
 });
 
 test("a routine pre-fills its target weight from the last session", async ({
