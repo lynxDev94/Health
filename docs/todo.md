@@ -22,6 +22,7 @@
 - [ ] **Coach text on the swap** (Phase 4): the plan-check screen is gone (UI polish, 2026-12-08); add the coach note inside the opened swap option, from the same verdict data.
 - [ ] **Fill the weekly template from the training days:** onboarding sets targets only, so Today asks the user to "Set up your week"; a suggested template (e.g. 5 days → 3 strength, 2 conditioning) would save that step.
 - [ ] **Ask coach to plan** and the **weekly review banner** on the calendar (Phase 4).
+- [ ] **Coach builds boxing sessions** (Phase 4) from `lib/rules/boxing` (combo ids only, validated like exercise ids); store the boxing level on the profile then, instead of the device.
 - [ ] **Month tiles for protein and weight:** food logging and weigh-ins exist now (Phase 3a); add them to the month view.
 - [ ] **Edit a single planned day** (type, minutes, note) without going through a swap.
 - [ ] **Habits on Monday:** ticking yesterday only works when yesterday is in this week's grid; add a way to tick last Sunday.

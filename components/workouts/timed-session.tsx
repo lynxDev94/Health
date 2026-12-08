@@ -12,7 +12,20 @@ import {
 } from "@/lib/rules/workouts/timer";
 import { cn } from "@/lib/utils";
 import { type Sounds, createSounds } from "@/lib/workouts/audio";
-import { COMBO_INTERVALS, comboAt } from "@/lib/workouts/combos";
+import {
+  callCueKey,
+  callIndexAt,
+  untilNextCallMs,
+} from "@/lib/rules/boxing/cues";
+import {
+  type CallPace,
+  type SessionPlan,
+  callAt,
+  sessionPlan,
+  spokenCall,
+} from "@/lib/rules/boxing/select";
+import { themeById } from "@/lib/rules/boxing/themes";
+import { useBoxingPrefs } from "@/lib/workouts/boxing-prefs";
 import type { TimedDefaults } from "@/lib/workouts/constants";
 import { formatClock, formatCountdown } from "@/lib/workouts/format";
 import {
@@ -22,6 +35,12 @@ import {
 } from "@/lib/workouts/timer-state";
 import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
 
+import {
+  BoxingSetup,
+  CallCard,
+  NextRoundCard,
+  PaceButton,
+} from "./boxing-calls";
 import { FinishForm } from "./finish-form";
 import { ManualLogForm } from "./manual-log-form";
 import { SetupActions } from "./setup-actions";
@@ -41,6 +60,8 @@ type Run = IntervalRun;
 
 const RING_RADIUS = 112;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+/** The bell rings about 1.5 s; the round's theme is spoken as it fades. */
+const THEME_AFTER_BELL_MS = 1200;
 
 export function TimedSession({
   sessionId,
@@ -64,12 +85,27 @@ export function TimedSession({
   const [manual, setManual] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [bellOn, setBellOn] = useState(true);
-  const [voiceOn, setVoiceOn] = useState(false);
-  const [comboEvery, setComboEvery] = useState<number>(30);
+  // Combo calls are the point of a boxing round, so the voice starts on there.
+  const [voiceOn, setVoiceOn] = useState(combos);
+  const [boxing, setBoxing] = useBoxingPrefs();
   const sounds = useRef<Sounds | null>(null);
   const playedCues = useRef(new Set<string>());
 
   const schedule = useMemo(() => buildSchedule(config), [config]);
+  const { level, pace } = boxing;
+  const plan = useMemo(
+    () =>
+      combos
+        ? sessionPlan({
+            level,
+            pace,
+            rounds: config.rounds,
+            workSeconds: config.workSeconds,
+            seed: sessionId,
+          })
+        : null,
+    [combos, level, pace, config.rounds, config.workSeconds, sessionId],
+  );
 
   const rawElapsedMs =
     run.status === "running"
@@ -103,13 +139,17 @@ export function TimedSession({
     finished: status === "done" && run.status === "running",
     bellOn,
     voiceOn,
-    combos,
-    comboEvery,
+    plan,
+    pace,
     sounds,
     played: playedCues,
   });
 
+  // Leaving the screen mid-call shouldn't leave the voice talking.
+  useEffect(() => () => sounds.current?.stop(), []);
+
   function finishEarly() {
+    sounds.current?.stop();
     sounds.current?.bell();
     setRun({ status: "done", activeMs: elapsedMs });
   }
@@ -123,7 +163,7 @@ export function TimedSession({
 
   /** After a reload: sound back on, without replaying cues already due. */
   function resumeSound() {
-    for (const key of dueCueKeys(schedule, elapsedMs, comboEvery)) {
+    for (const key of dueCueKeys(schedule, elapsedMs, pace)) {
       playedCues.current.add(key);
     }
     enableSound();
@@ -140,6 +180,7 @@ export function TimedSession({
   function togglePause() {
     if (run.status !== "running") return;
     const at = Date.now();
+    if (run.pausedAt === null) sounds.current?.stop();
     setRun(
       run.pausedAt === null
         ? { ...run, pausedAt: at }
@@ -157,10 +198,22 @@ export function TimedSession({
   const phaseLength = phase ? phase.endMs - phase.startMs : 1;
   const progress =
     phase && !state.done ? 1 - state.remainingMs / phaseLength : 1;
-  const comboIndex =
-    phase?.kind === "work"
-      ? Math.floor((elapsedMs - phase.startMs) / (comboEvery * 1000))
-      : -1;
+  const call =
+    plan && phase?.kind === "work"
+      ? callAt(plan, phase.round, callIndexAt(phase.startMs, elapsedMs, pace))
+      : null;
+  const untilNextMs =
+    call && plan && phase
+      ? untilNextCallMs({
+          plan,
+          round: phase.round,
+          phaseStartMs: phase.startMs,
+          elapsedMs,
+          pace,
+        })
+      : null;
+  const nextTheme =
+    plan && phase?.kind === "rest" ? plan.themes[phase.round] : undefined;
   const roundsDone =
     status === "done"
       ? config.rounds
@@ -284,17 +337,26 @@ export function TimedSession({
             ))}
           </div>
 
-          {combos && status === "running" && phase?.kind === "work" ? (
-            <ComboCard
-              index={comboIndex}
-              phase={phase}
-              elapsedMs={elapsedMs}
-              every={comboEvery}
+          {status === "running" && call ? (
+            <CallCard
+              call={call}
+              untilNextMs={untilNextMs}
+              paceMs={pace * 1000}
             />
+          ) : null}
+          {status === "running" && nextTheme ? (
+            <NextRoundCard name={themeById(nextTheme).name} />
           ) : null}
 
           {run.status === "setup" ? (
             <TimerSettings config={config} onChange={setConfig} />
+          ) : null}
+          {run.status === "setup" && plan ? (
+            <BoxingSetup
+              level={level}
+              onLevel={(next) => setBoxing({ level: next, pace })}
+              plan={plan}
+            />
           ) : null}
 
           {status !== "done" ? (
@@ -310,26 +372,18 @@ export function TimedSession({
                 <>
                   <ToggleButton
                     pressed={voiceOn}
-                    onClick={() => setVoiceOn((v) => !v)}
+                    onClick={() => {
+                      if (voiceOn) sounds.current?.stop();
+                      setVoiceOn(!voiceOn);
+                    }}
                     icon={<Mic size={16} aria-hidden="true" />}
                   >
                     Voice calls
                   </ToggleButton>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setComboEvery(
-                        COMBO_INTERVALS[
-                          (COMBO_INTERVALS.indexOf(comboEvery as 15) + 1) %
-                            COMBO_INTERVALS.length
-                        ] ?? 30,
-                      )
-                    }
-                    aria-label={`Combo every ${comboEvery} seconds. Change`}
-                    className="h-11 rounded-xl border border-track text-xs font-semibold text-foreground-soft"
-                  >
-                    Every {comboEvery} s
-                  </button>
+                  <PaceButton
+                    pace={pace}
+                    onChange={(next) => setBoxing({ level, pace: next })}
+                  />
                 </>
               ) : null}
             </div>
@@ -393,44 +447,6 @@ export function TimedSession({
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function ComboCard({
-  index,
-  phase,
-  elapsedMs,
-  every,
-}: {
-  index: number;
-  phase: Phase;
-  elapsedMs: number;
-  every: number;
-}) {
-  const combo = comboAt(index + (phase.round - 1) * 7);
-  const intoCombo = (elapsedMs - phase.startMs) % (every * 1000);
-  const nextIn = every * 1000 - intoCombo;
-  const showNext = phase.endMs - elapsedMs > nextIn;
-  return (
-    <div className="rounded-2xl bg-surface px-3.5 py-3">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">
-          NOW · {combo.call.toUpperCase()}
-        </span>
-        {showNext ? (
-          <span className="text-xs font-bold text-primary-text">
-            Next combo in {formatCountdown(nextIn)}
-          </span>
-        ) : null}
-      </div>
-      <p className="mt-1 text-[15px] font-semibold">{combo.cue}</p>
-      <div className="mt-2.5 h-1 rounded-full bg-track">
-        <div
-          className="h-full rounded-full bg-primary"
-          style={{ width: `${(intoCombo / (every * 1000)) * 100}%` }}
-        />
-      </div>
     </div>
   );
 }
@@ -546,14 +562,18 @@ type CueInput = {
   finished: boolean;
   bellOn: boolean;
   voiceOn: boolean;
-  combos: boolean;
-  comboEvery: number;
+  /** boxing only: the round themes and combos to call */
+  plan: SessionPlan | null;
+  pace: CallPace;
   sounds: React.RefObject<Sounds | null>;
   /** cue keys already played (or skipped) */
   played: React.RefObject<Set<string>>;
 };
 
-/** Plays each cue once: bell at phase changes, 10 s warning, combo chime and call. */
+/**
+ * Plays each cue once: bell at phase changes, 10 s warning, and in boxing rounds the
+ * theme at the bell then a combo every pace (spoken, or a chime with the voice off).
+ */
 function useCues({
   schedule,
   elapsedMs,
@@ -561,8 +581,8 @@ function useCues({
   finished,
   bellOn,
   voiceOn,
-  combos,
-  comboEvery,
+  plan,
+  pace,
   sounds,
   played,
 }: CueInput) {
@@ -582,14 +602,27 @@ function useCues({
     };
     if (state.index > 0 && bellOn) once(`phase-${state.index}`, () => s.bell());
     if (state.warning && bellOn) once(`warn-${state.index}`, () => s.warning());
-    if (combos && state.phase.kind === "work") {
-      const n = Math.floor(
-        (elapsedMs - state.phase.startMs) / (comboEvery * 1000),
-      );
-      once(`combo-${state.index}-${n}`, () => {
-        if (n > 0) s.chime();
-        if (voiceOn) s.speak(comboAt(n + (state.phase.round - 1) * 7).call);
-      });
+    if (plan && state.phase.kind === "work") {
+      const { round } = state.phase;
+      const n = callIndexAt(state.phase.startMs, elapsedMs, pace);
+      const call = callAt(plan, round, n);
+      if (call) {
+        once(callCueKey(state.index, n, pace), () => {
+          if (call.kind === "theme") {
+            // Said after the bell has rung out, not over it.
+            if (voiceOn) {
+              s.speak(
+                `Round ${round}. ${call.theme.spoken}`,
+                bellOn ? THEME_AFTER_BELL_MS : 0,
+              );
+            }
+          } else if (voiceOn) {
+            s.speak(spokenCall(call.combo));
+          } else {
+            s.chime();
+          }
+        });
+      }
     }
   }, [
     schedule,
@@ -598,8 +631,8 @@ function useCues({
     finished,
     bellOn,
     voiceOn,
-    combos,
-    comboEvery,
+    plan,
+    pace,
     sounds,
     played,
   ]);
@@ -609,17 +642,15 @@ function useCues({
 function dueCueKeys(
   schedule: Phase[],
   elapsedMs: number,
-  comboEvery: number,
+  pace: CallPace,
 ): string[] {
   const state = stateAt(schedule, elapsedMs);
   if (state.done) return ["end"];
   const keys = [`phase-${state.index}`];
   if (state.warning) keys.push(`warn-${state.index}`);
   if (state.phase.kind === "work") {
-    const n = Math.floor(
-      (elapsedMs - state.phase.startMs) / (comboEvery * 1000),
-    );
-    keys.push(`combo-${state.index}-${n}`);
+    const n = callIndexAt(state.phase.startMs, elapsedMs, pace);
+    keys.push(callCueKey(state.index, n, pace));
   }
   return keys;
 }

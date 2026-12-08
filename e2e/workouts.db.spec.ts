@@ -113,6 +113,30 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
   await expect(card.getByRole("heading", { name: "Gym" })).toBeVisible();
 });
 
+test("boxing setup plans round themes by level", async ({ page }) => {
+  await discardActiveSession(page);
+
+  await page.goto("/train");
+  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+
+  // The timer setup plans a theme per round by level: a warm-up first, free mix last.
+  const levels = page.getByRole("group", { name: "Boxing level" });
+  await levels.getByRole("button", { name: "Intermediate" }).click();
+  await expect(
+    levels.getByRole("button", { name: "Intermediate" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const themes = page
+    .getByRole("list", { name: "Round themes" })
+    .getByRole("listitem");
+  await expect(themes.first()).toContainText("1-2");
+  await expect(themes.last()).toContainText("Free mix");
+  await levels.getByRole("button", { name: "Beginner" }).click();
+  await expect(themes.first()).toContainText("Jab only");
+
+  await discardActiveSession(page);
+});
+
 test("log a boxing class without the timer", async ({ page }) => {
   await discardActiveSession(page);
 
