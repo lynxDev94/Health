@@ -31,15 +31,19 @@ test("log a manual meal and see it on Today and in the food log", async ({
   await page.getByLabel("KCAL", { exact: true }).fill("500");
   await page.getByLabel("PROTEIN G").fill("20");
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByText(name)).toBeVisible();
-  await expect(page.getByText("500 KCAL", { exact: true })).toBeVisible();
+  // Role-based or scoped to <main>: streaming and the previous screen can leave hidden
+  // copies of the same text in the DOM (docs/decisions.md).
+  const main = page.getByRole("main");
+  await expect(main.getByText(name)).toBeVisible();
+  await expect(main.getByText("500 KCAL", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "SAVE TO LOG" }).click();
   await expect(page).toHaveURL(/\/food\?date=/);
-  await expect(page.getByText(name)).toBeVisible();
+  const logged = page.getByRole("button", { name: `${name} 250 g` });
+  await expect(logged).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(name)).toBeVisible();
+  await expect(logged).toBeVisible();
 
   expect(await eatenToday(page)).toBe(before + 500);
 });
