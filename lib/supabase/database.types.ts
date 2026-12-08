@@ -204,40 +204,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      meals: {
-        Row: {
-          created_at: string;
-          date: string;
-          estimated: boolean;
-          id: string;
-          meal_type: string;
-          name: string | null;
-          source: string;
-          user_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          created_at?: string;
-          date: string;
-          estimated?: boolean;
-          id?: string;
-          meal_type: string;
-          name?: string | null;
-          source: string;
-          user_id?: string;
-        };
-        Update: {
-          created_at?: string;
-          date?: string;
-          estimated?: boolean;
-          id?: string;
-          meal_type?: string;
-          name?: string | null;
-          source?: string;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       meal_items: {
         Row: {
           barcode: string | null;
@@ -303,6 +269,40 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      meals: {
+        Row: {
+          created_at: string;
+          date: string;
+          estimated: boolean;
+          id: string;
+          meal_type: string;
+          name: string | null;
+          source: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          date: string;
+          estimated?: boolean;
+          id?: string;
+          meal_type: string;
+          name?: string | null;
+          source: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          date?: string;
+          estimated?: boolean;
+          id?: string;
+          meal_type?: string;
+          name?: string | null;
+          source?: string;
+          user_id?: string;
+        };
+        Relationships: [];
       };
       planned_sessions: {
         Row: {
@@ -564,28 +564,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      saved_meals: {
-        Row: {
-          created_at: string;
-          id: string;
-          name: string;
-          user_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          created_at?: string;
-          id?: string;
-          name: string;
-          user_id?: string;
-        };
-        Update: {
-          created_at?: string;
-          id?: string;
-          name?: string;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       saved_meal_items: {
         Row: {
           barcode: string | null;
@@ -642,6 +620,28 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      saved_meals: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          user_id?: string;
+        };
+        Relationships: [];
       };
       session_exercises: {
         Row: {
