@@ -1,6 +1,6 @@
 # To do
 
-- [ ] **Settings page** (design 13): log out, theme switcher (accent preset and light/dark/system, saved in `profiles.theme` / `profiles.color_mode`).
+- [ ] **Settings page** (design 13): log out, a link to Body & goals (today only the Today header avatar leads there), theme switcher (accent preset and light/dark/system, saved in `profiles.theme` / `profiles.color_mode`).
 - [ ] **Desktop login layout:** the login and no-access screens are phone-only today; give them a proper wide-screen layout.
 - [ ] **`Date.now()` prerender check:** production logs show "Next.js encountered the unstable value `Date.now()` while prerendering" on `/`, coming from Supabase session loading. Find out whether it affects rendering and move the read behind a dynamic boundary if needed.
 - [ ] **Step sync from iPhone and Android:** fill the steps amount habit automatically from Apple Health / Google Health Connect instead of tapping "+".
@@ -18,7 +18,7 @@
 
 - [ ] **Coach text on the swap verdict** (Phase 4): fill `CoachNoteSlot` from the swap verdict data; "CHECK PLAN" becomes "CHECK WITH COACH".
 - [ ] **Ask coach to plan** and the **weekly review banner** on the calendar (Phase 4).
-- [ ] **Month tiles for protein and weight** once food logging (Phase 3) and weigh-ins exist.
+- [ ] **Month tiles for protein and weight:** food logging and weigh-ins exist now (Phase 3a); add them to the month view.
 - [ ] **Edit a single planned day** (type, minutes, note) without going through a swap.
 - [ ] **Habits on Monday:** ticking yesterday only works when yesterday is in this week's grid; add a way to tick last Sunday.
 - [ ] **Typed planning queries** (code review M5): drop the `as unknown as` casts in `lib/planning/queries.ts` and `today.ts` now that `database.types.ts` covers the tables, and parse enum-like columns (`type`, `status`, `source`, `lighten_family`) with guards instead of casts.
@@ -27,3 +27,11 @@
 - [ ] **Smaller perf items** (perf L1, L3–L6): template-page round trips, FK indexes on `routine_id` columns, writes during GET renders (ensurePlan), `regenerateFromToday` round trips, `getFinishedRange` payload.
 - [ ] **Rule test gaps** (code review): swapVerdict (rest → session, `load = 0`, done + fixable conflict, over 115 %), weeklyProgress (zero family targets, two sessions on one day), missedDay (Sunday→Monday), plannedRowsForWeek (rest day with a routine), `nextRestDay` (move it to `lib/rules/planning`).
 - [ ] **`logMissed` start time:** the session gets `started_at = now()` while `date` is the missed day.
+
+## Food and body follow-ups (Phase 3a review)
+
+- [ ] **Split the large components** (code review M6): `MealEditor` (totals header, add-item button, save-as-meal block, save footer) and `BodyPage` (weight, weigh-ins, goals and history sections; move the target-line maths into `lib/body`).
+- [ ] **Confirm screen streams the barcode lookup** (perf M3): render the header at once and the editor in Suspense, so a slow Open Food Facts answer (up to 5 s) doesn't blank the page; consider a 3 s timeout.
+- [ ] **Optimistic intake strip** (perf H1 rest): after a one-tap saved meal, lower "kcal left" on Add food before the refresh arrives.
+- [ ] **Per-day meal cap** (security L3): limit meals per user per day in the date-window trigger.
+- [ ] **Fewer reads on Today** (perf L7, L9, L10): reuse the session's profile row for the goal fields, a SQL day-totals query instead of full meal rows, narrower revalidation than `revalidatePath("/", "layout")`.
