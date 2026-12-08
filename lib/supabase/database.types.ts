@@ -1087,15 +1087,6 @@ export type Database = {
         };
         Returns: undefined;
       };
-      start_food_scan: {
-        Args: {
-          p_daily_limit: number;
-          p_kind: string;
-          p_model: string;
-          p_prompt_version: string;
-        };
-        Returns: string;
-      };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
       latest_habit_slips: {
@@ -1142,6 +1133,15 @@ export type Database = {
       set_active_program: {
         Args: { p_program_id: string };
         Returns: undefined;
+      };
+      start_food_scan: {
+        Args: {
+          p_daily_limit: number;
+          p_kind: string;
+          p_model: string;
+          p_prompt_version: string;
+        };
+        Returns: string;
       };
     };
     Enums: {
