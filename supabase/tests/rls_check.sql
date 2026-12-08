@@ -686,6 +686,9 @@ begin
   end;
 
   -- The plan functions write one transaction each and only reach the caller's rows.
+  -- (Today's row was deleted above: plan today again.)
+  insert into public.planned_sessions (date, program_id, type, minutes)
+  values (current_date, own_program, 'gym', 50) returning id into own_planned;
   insert into public.planned_sessions (date, program_id, type)
   values (current_date + 2, own_program, null) returning id into rest_day;
   insert into public.planned_sessions (date, program_id, type, minutes)
