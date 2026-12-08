@@ -72,6 +72,8 @@ export type ExerciseView = {
   suggested: { weightKg: number | null; reps: number | null };
   /** "3 × 10 · 45 kg" for the up-next list */
   plan: string;
+  /** sets planned (the plan's count, or more if more were logged) */
+  targetSets: number;
   /** rest between sets, null for the default */
   restSeconds: number | null;
   sets: SetView[];
@@ -132,6 +134,7 @@ export function buildExerciseView(
     target,
     suggested,
     plan: plan(input, target),
+    targetSets: Math.max(sets.length, input.targetSets ?? DEFAULT_TARGET_SETS),
     restSeconds: input.restSeconds ?? null,
     sets,
     doneSets: sets.filter((s) => s.done).length,

@@ -4,6 +4,7 @@ import { ChevronDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { Column, Columns } from "@/components/layout/columns";
 import { formatClock } from "@/lib/workouts/format";
 import {
   STORED_URL_MAX,
@@ -114,114 +115,120 @@ export function StopwatchSession({
         <span className="w-11" />
       </header>
 
-      <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-foreground-soft">
-        YouTube link{linkRequired ? "" : " (optional)"}
-        <input
-          type="url"
-          inputMode="url"
-          maxLength={STORED_URL_MAX}
-          value={url}
-          onChange={(e) => {
-            setUrl(e.target.value);
-            setLinkError(null);
-          }}
-          aria-invalid={linkError !== null}
-          aria-describedby="youtube-link-error"
-          placeholder="https://youtu.be/…"
-          className="h-12 rounded-button border border-track bg-background px-3 text-base font-normal text-foreground focus:border-primary focus:outline-none"
-        />
-      </label>
-      <p
-        id="youtube-link-error"
-        role="status"
-        aria-live="polite"
-        className="text-sm text-destructive empty:hidden"
-      >
-        {linkError ?? ""}
-      </p>
-      {validUrl ? (
-        <a
-          href={url.trim()}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-track text-sm font-semibold"
-        >
-          <ExternalLink size={16} aria-hidden="true" />
-          Open video
-        </a>
-      ) : null}
-
-      {manual ? null : (
-        <div className="flex flex-col items-center gap-1 py-4">
-          <span className="text-xs font-bold tracking-[0.14em] text-primary-text">
-            {running ? "RUNNING" : elapsedMs > 0 ? "PAUSED" : "READY"}
-          </span>
-          <span
-            role="timer"
-            className="font-display text-[80px] leading-[0.9] font-extrabold tabular-nums"
-          >
-            {formatClock(elapsedMs / 1000)}
-          </span>
-        </div>
-      )}
-
-      {finishing ? (
-        <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
-          <FinishForm
-            sessionId={sessionId}
-            startedAt={startedAt}
-            extra={{
-              activeSeconds:
-                elapsedMs > 0 ? Math.round(elapsedMs / 1000) : undefined,
-              youtubeUrl: validUrl ? url.trim() : "",
-            }}
-          />
-        </section>
-      ) : manual ? (
-        <ManualLogForm
-          sessionId={sessionId}
-          youtubeLink={() => {
-            const link = checkLink();
-            // Also flag the field itself, which sits above the form.
-            if (!link.ok) setLinkError(link.error);
-            return link;
-          }}
-          onCancel={() => setManual(false)}
-        />
-      ) : (
-        <>
-          <div className="flex gap-2.5">
-            <button
-              type="button"
-              onClick={toggle}
-              className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
-            >
-              {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const link = checkLink();
-                if (!link.ok) {
-                  setLinkError(link.error);
-                  return;
-                }
-                if (running) toggle();
-                setFinishing(true);
+      {/* lg up: link and clock on the left, controls or the finish form on the right. */}
+      <Columns className="lg:gap-10">
+        <Column className="lg:gap-3.5">
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-foreground-soft">
+            YouTube link{linkRequired ? "" : " (optional)"}
+            <input
+              type="url"
+              inputMode="url"
+              maxLength={STORED_URL_MAX}
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setLinkError(null);
               }}
-              className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
-            >
-              Finish
-            </button>
-          </div>
-          {!running && elapsedMs === 0 ? (
-            <SetupActions
-              sessionId={sessionId}
-              onLogManually={() => setManual(true)}
+              aria-invalid={linkError !== null}
+              aria-describedby="youtube-link-error"
+              placeholder="https://youtu.be/…"
+              className="h-12 rounded-button border border-track bg-background px-3 text-base font-normal text-foreground focus:border-primary focus:outline-none"
             />
+          </label>
+          <p
+            id="youtube-link-error"
+            role="status"
+            aria-live="polite"
+            className="text-sm text-destructive empty:hidden"
+          >
+            {linkError ?? ""}
+          </p>
+          {validUrl ? (
+            <a
+              href={url.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-track text-sm font-semibold"
+            >
+              <ExternalLink size={16} aria-hidden="true" />
+              Open video
+            </a>
           ) : null}
-        </>
-      )}
+
+          {manual ? null : (
+            <div className="flex flex-col items-center gap-1 py-4">
+              <span className="text-xs font-bold tracking-[0.14em] text-primary-text">
+                {running ? "RUNNING" : elapsedMs > 0 ? "PAUSED" : "READY"}
+              </span>
+              <span
+                role="timer"
+                className="font-display text-[80px] leading-[0.9] font-extrabold tabular-nums md:text-[104px] lg:text-[136px]"
+              >
+                {formatClock(elapsedMs / 1000)}
+              </span>
+            </div>
+          )}
+        </Column>
+        <Column className="lg:gap-3.5">
+          {finishing ? (
+            <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
+              <FinishForm
+                sessionId={sessionId}
+                startedAt={startedAt}
+                extra={{
+                  activeSeconds:
+                    elapsedMs > 0 ? Math.round(elapsedMs / 1000) : undefined,
+                  youtubeUrl: validUrl ? url.trim() : "",
+                }}
+              />
+            </section>
+          ) : manual ? (
+            <ManualLogForm
+              sessionId={sessionId}
+              youtubeLink={() => {
+                const link = checkLink();
+                // Also flag the field itself, which sits above the form.
+                if (!link.ok) setLinkError(link.error);
+                return link;
+              }}
+              onCancel={() => setManual(false)}
+            />
+          ) : (
+            <>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+                >
+                  {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const link = checkLink();
+                    if (!link.ok) {
+                      setLinkError(link.error);
+                      return;
+                    }
+                    if (running) toggle();
+                    setFinishing(true);
+                  }}
+                  className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
+                >
+                  Finish
+                </button>
+              </div>
+              {!running && elapsedMs === 0 ? (
+                <SetupActions
+                  sessionId={sessionId}
+                  onLogManually={() => setManual(true)}
+                />
+              ) : null}
+            </>
+          )}
+        </Column>
+      </Columns>
     </div>
   );
 }

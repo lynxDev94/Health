@@ -64,7 +64,7 @@ export function SwapChooser({ date, rows, initial }: SwapChooserProps) {
         <legend className="mb-2 text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
           TIME I HAVE
         </legend>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5 lg:max-w-xl">
           {SWAP_MINUTES.map((m) => (
             <button
               key={m}
@@ -88,7 +88,7 @@ export function SwapChooser({ date, rows, initial }: SwapChooserProps) {
         <legend className="mb-2 text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
           INSTEAD, DO
         </legend>
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3">
           {rows.map((row) => (
             <OptionRow
               key={row.key}
@@ -126,7 +126,7 @@ function OptionRow({
     <li
       className={cn(
         "rounded-2xl border bg-surface",
-        open ? "border-primary" : "border-track",
+        open ? "border-primary lg:col-span-2" : "border-track",
       )}
     >
       <label className="flex min-h-16 cursor-pointer flex-col gap-1 p-4 has-[:focus-visible]:rounded-2xl has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">

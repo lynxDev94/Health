@@ -18,6 +18,7 @@ import {
   saveExerciseNote,
 } from "@/app/(app)/train/actions";
 import { SwapIcon } from "@/components/icons";
+import { Column, Columns } from "@/components/layout/columns";
 import { cn } from "@/lib/utils";
 import { type Sounds, createSounds } from "@/lib/workouts/audio";
 import { callAction } from "@/lib/workouts/call-action";
@@ -32,6 +33,7 @@ import { useStoredTimer } from "@/lib/workouts/use-stored-timer";
 import type { ExerciseView } from "@/lib/workouts/view-model";
 
 import { ElapsedClock } from "./elapsed-clock";
+import { ExerciseList } from "./exercise-list";
 import { ExerciseSearch } from "./exercise-search";
 import { ExerciseThumb } from "./exercise-thumb";
 import { FinishForm } from "./finish-form";
@@ -43,6 +45,8 @@ import { SwapPicker } from "./swap-picker";
 
 export type GymExercise = ExerciseView & {
   thumbSrc: string | null;
+  /** the GIF (or still) shown large from lg up */
+  mediaSrc: string | null;
   attribution: string | null;
 };
 
@@ -138,81 +142,96 @@ export function GymSession({
         </button>
       </header>
 
-      {exercises.length > 1 ? (
-        <nav aria-label="Exercises" className="flex gap-1">
-          {exercises.map((e, i) => (
+      {/* lg up: the exercise list on the left, the current exercise on the right. */}
+      <Columns className="lg:grid-cols-[20rem_minmax(0,1fr)]">
+        {/* lg only: a plain element, since Column is `contents` on phones. */}
+        <div className="hidden lg:sticky lg:top-8 lg:flex lg:min-w-0 lg:flex-col">
+          <ExerciseList
+            exercises={exercises}
+            index={index}
+            onSelect={setCurrent}
+          />
+        </div>
+        <Column className="lg:gap-3.5">
+          {exercises.length > 1 ? (
+            <nav aria-label="Exercises" className="flex gap-1 lg:hidden">
+              {exercises.map((e, i) => (
+                <button
+                  key={e.sessionExerciseId}
+                  type="button"
+                  onClick={() => setCurrent(i)}
+                  aria-label={`Exercise ${i + 1}: ${e.name}`}
+                  aria-current={i === index ? "step" : undefined}
+                  className="flex h-6 flex-1 items-center"
+                >
+                  <span
+                    className={cn(
+                      "h-1 w-full rounded-full",
+                      i === index
+                        ? "bg-primary"
+                        : e.doneSets > 0 && i < index
+                          ? "bg-foreground"
+                          : "bg-track",
+                    )}
+                  />
+                </button>
+              ))}
+            </nav>
+          ) : null}
+
+          {exercise ? (
+            <CurrentExercise
+              // A swap keeps the slot id but changes the exercise: start fresh.
+              key={`${exercise.sessionExerciseId}-${exercise.exerciseId}`}
+              exercise={exercise}
+              onSwap={() => setSheet("swap")}
+              onSetCompleted={startRest}
+            />
+          ) : (
+            <section className="flex flex-col items-center gap-3 rounded-card bg-surface px-5 py-8 text-center">
+              <p className="font-display text-3xl font-extrabold uppercase">
+                Empty session
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Add your first exercise to start logging sets.
+              </p>
+            </section>
+          )}
+
+          {restEndsAt !== null ? (
+            <RestTimer
+              endsAt={restEndsAt}
+              onChange={setRestEndsAt}
+              onFinished={finishRest}
+            />
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setSheet("add")}
+            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong text-[13px] font-semibold text-foreground-soft"
+          >
+            <Plus size={16} aria-hidden="true" />
+            Add exercise
+          </button>
+
+          <UpNext exercises={exercises.slice(index + 1)} />
+
+          {exercises.length > 0 ? (
             <button
-              key={e.sessionExerciseId}
               type="button"
-              onClick={() => setCurrent(i)}
-              aria-label={`Exercise ${i + 1}: ${e.name}`}
-              aria-current={i === index ? "step" : undefined}
-              className="flex h-6 flex-1 items-center"
+              onClick={() =>
+                isLast ? setSheet("finish") : setCurrent(index + 1)
+              }
+              className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
             >
-              <span
-                className={cn(
-                  "h-1 w-full rounded-full",
-                  i === index
-                    ? "bg-primary"
-                    : e.doneSets > 0 && i < index
-                      ? "bg-foreground"
-                      : "bg-track",
-                )}
-              />
+              {isLast ? "FINISH WORKOUT" : "NEXT EXERCISE"}
             </button>
-          ))}
-        </nav>
-      ) : null}
+          ) : null}
 
-      {exercise ? (
-        <CurrentExercise
-          // A swap keeps the slot id but changes the exercise: start fresh.
-          key={`${exercise.sessionExerciseId}-${exercise.exerciseId}`}
-          exercise={exercise}
-          onSwap={() => setSheet("swap")}
-          onSetCompleted={startRest}
-        />
-      ) : (
-        <section className="flex flex-col items-center gap-3 rounded-card bg-surface px-5 py-8 text-center">
-          <p className="font-display text-3xl font-extrabold uppercase">
-            Empty session
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Add your first exercise to start logging sets.
-          </p>
-        </section>
-      )}
-
-      {restEndsAt !== null ? (
-        <RestTimer
-          endsAt={restEndsAt}
-          onChange={setRestEndsAt}
-          onFinished={finishRest}
-        />
-      ) : null}
-
-      <button
-        type="button"
-        onClick={() => setSheet("add")}
-        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong text-[13px] font-semibold text-foreground-soft"
-      >
-        <Plus size={16} aria-hidden="true" />
-        Add exercise
-      </button>
-
-      <UpNext exercises={exercises.slice(index + 1)} />
-
-      {exercises.length > 0 ? (
-        <button
-          type="button"
-          onClick={() => (isLast ? setSheet("finish") : setCurrent(index + 1))}
-          className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
-        >
-          {isLast ? "FINISH WORKOUT" : "NEXT EXERCISE"}
-        </button>
-      ) : null}
-
-      <MediaCredits attributions={exercises.map((e) => e.attribution)} />
+          <MediaCredits attributions={exercises.map((e) => e.attribution)} />
+        </Column>
+      </Columns>
 
       <Sheet open={sheet === "add"} onClose={closeSheet} title="Add exercise">
         <ExerciseSearch
@@ -331,20 +350,21 @@ function CurrentExercise({
             <Link
               href={`/exercises/${exercise.slug}`}
               aria-label={`How to do ${exercise.name}`}
-              className="relative flex size-16 shrink-0"
+              className="relative flex size-16 shrink-0 lg:size-44"
             >
               <ExerciseThumb
                 src={exercise.thumbSrc}
-                className="size-16 rounded-[14px]"
+                wideSrc={exercise.mediaSrc}
+                className="size-16 rounded-[14px] lg:size-44 lg:rounded-[18px] lg:[&_img]:object-contain"
               />
-              <span className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground">
+              <span className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground lg:hidden">
                 <Play size={10} fill="currentColor" aria-hidden="true" />
               </span>
             </Link>
             <div className="min-w-0">
               <h2
                 id="current-exercise"
-                className="font-display text-[34px] leading-[0.95] font-extrabold uppercase"
+                className="font-display text-[34px] leading-[0.95] font-extrabold uppercase lg:text-[44px]"
               >
                 {exercise.name}
               </h2>
@@ -492,8 +512,12 @@ function CurrentExercise({
 
 function UpNext({ exercises }: { exercises: GymExercise[] }) {
   if (exercises.length === 0) return null;
+  // lg up the exercise list shows what's next.
   return (
-    <section aria-labelledby="up-next" className="flex flex-col gap-1.5">
+    <section
+      aria-labelledby="up-next"
+      className="flex flex-col gap-1.5 lg:hidden"
+    >
       <h2
         id="up-next"
         className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground"

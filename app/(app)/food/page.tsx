@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ScreenHeader } from "@/components/food/close-link";
 import { MealCard } from "@/components/food/meal-card";
 import { NotFullyLoggedToggle } from "@/components/food/not-fully-logged-toggle";
+import { Column, Columns } from "@/components/layout/columns";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
@@ -72,83 +73,90 @@ export default async function FoodLogPage({
     <div className="flex flex-col gap-6">
       <ScreenHeader title="Food log" href="/" />
 
-      {notice ? (
-        <p
-          role="status"
-          className="rounded-[14px] bg-surface px-3.5 py-3 text-sm"
-        >
-          {notice}
-        </p>
-      ) : null}
+      <Columns>
+        <Column className="lg:sticky lg:top-8">
+          {notice ? (
+            <p
+              role="status"
+              className="rounded-[14px] bg-surface px-3.5 py-3 text-sm"
+            >
+              {notice}
+            </p>
+          ) : null}
 
-      <nav aria-label="Day" className="flex items-center justify-between">
-        <Link
-          href={`/food?date=${previous}`}
-          aria-label="Previous day"
-          className="flex size-11 items-center justify-center rounded-full bg-muted"
-        >
-          <ChevronLeft size={20} aria-hidden="true" />
-        </Link>
-        <h2 className="font-display text-[22px] font-bold tracking-[0.04em] uppercase">
-          <time dateTime={date}>{dayLabel(date, today)}</time>
-        </h2>
-        {date < today ? (
-          <Link
-            href={`/food?date=${next}`}
-            aria-label="Next day"
-            className="flex size-11 items-center justify-center rounded-full bg-muted"
-          >
-            <ChevronRight size={20} aria-hidden="true" />
-          </Link>
-        ) : (
-          <span className="size-11" aria-hidden="true" />
-        )}
-      </nav>
+          <nav aria-label="Day" className="flex items-center justify-between">
+            <Link
+              href={`/food?date=${previous}`}
+              aria-label="Previous day"
+              className="flex size-11 items-center justify-center rounded-full bg-muted"
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+            </Link>
+            <h2 className="font-display text-[22px] font-bold tracking-[0.04em] uppercase">
+              <time dateTime={date}>{dayLabel(date, today)}</time>
+            </h2>
+            {date < today ? (
+              <Link
+                href={`/food?date=${next}`}
+                aria-label="Next day"
+                className="flex size-11 items-center justify-center rounded-full bg-muted"
+              >
+                <ChevronRight size={20} aria-hidden="true" />
+              </Link>
+            ) : (
+              <span className="size-11" aria-hidden="true" />
+            )}
+          </nav>
 
-      <section aria-label="Day totals" className="grid grid-cols-2 gap-3">
-        <Total
-          label="Eaten"
-          value={`${formatNumber(Math.round(eaten.kcal))}${targets ? ` / ${formatNumber(targets.kcal)}` : ""}`}
-          percent={targets ? percentOf(eaten.kcal, targets.kcal) : 0}
-          tone="foreground"
-        />
-        <Total
-          label="Protein"
-          value={`${Math.round(eaten.protein)}${targets ? ` / ${targets.proteinG}` : ""} g`}
-          percent={targets ? percentOf(eaten.protein, targets.proteinG) : 0}
-          tone="primary"
-        />
-      </section>
-      <p className="text-[13px] text-muted-foreground">
-        {average.daysCounted > 0 && average.kcal !== null
-          ? `7-day average: ${formatNumber(average.kcal)} kcal · ${average.protein} g protein over ${average.daysCounted} logged ${average.daysCounted === 1 ? "day" : "days"}.`
-          : "No fully logged days in the last 7 yet."}
-      </p>
+          <section aria-label="Day totals" className="grid grid-cols-2 gap-3">
+            <Total
+              label="Eaten"
+              value={`${formatNumber(Math.round(eaten.kcal))}${targets ? ` / ${formatNumber(targets.kcal)}` : ""}`}
+              percent={targets ? percentOf(eaten.kcal, targets.kcal) : 0}
+              tone="foreground"
+            />
+            <Total
+              label="Protein"
+              value={`${Math.round(eaten.protein)}${targets ? ` / ${targets.proteinG}` : ""} g`}
+              percent={targets ? percentOf(eaten.protein, targets.proteinG) : 0}
+              tone="primary"
+            />
+          </section>
+          <p className="text-[13px] text-muted-foreground">
+            {average.daysCounted > 0 && average.kcal !== null
+              ? `7-day average: ${formatNumber(average.kcal)} kcal · ${average.protein} g protein over ${average.daysCounted} logged ${average.daysCounted === 1 ? "day" : "days"}.`
+              : "No fully logged days in the last 7 yet."}
+          </p>
 
-      {editable ? (
-        <Link
-          href={`/food/new?date=${date}`}
-          className="flex h-12 items-center justify-center gap-2 rounded-button bg-primary font-semibold text-primary-foreground"
-        >
-          <Plus size={18} aria-hidden="true" />
-          Add food
-          {date === today ? "" : ` to ${dayLabel(date, today).toLowerCase()}`}
-        </Link>
-      ) : null}
+          {editable ? (
+            <Link
+              href={`/food/new?date=${date}`}
+              className="flex h-12 items-center justify-center gap-2 rounded-button bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus size={18} aria-hidden="true" />
+              Add food
+              {date === today
+                ? ""
+                : ` to ${dayLabel(date, today).toLowerCase()}`}
+            </Link>
+          ) : null}
+        </Column>
+        <Column>
+          {meals.length === 0 ? (
+            <p className="rounded-[18px] bg-surface px-3.5 py-4 text-sm text-muted-foreground">
+              Nothing logged for this day.
+            </p>
+          ) : (
+            meals.map((meal) => (
+              <MealCard key={meal.id} meal={meal} editable={editable} />
+            ))
+          )}
 
-      {meals.length === 0 ? (
-        <p className="rounded-[18px] bg-surface px-3.5 py-4 text-sm text-muted-foreground">
-          Nothing logged for this day.
-        </p>
-      ) : (
-        meals.map((meal) => (
-          <MealCard key={meal.id} meal={meal} editable={editable} />
-        ))
-      )}
-
-      {editable ? (
-        <NotFullyLoggedToggle date={date} checked={notFullyLogged} />
-      ) : null}
+          {editable ? (
+            <NotFullyLoggedToggle date={date} checked={notFullyLogged} />
+          ) : null}
+        </Column>
+      </Columns>
     </div>
   );
 }

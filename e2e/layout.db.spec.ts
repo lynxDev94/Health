@@ -1,8 +1,22 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Page, type TestInfo, expect, test } from "@playwright/test";
 
-// The narrowest phone we design for (iPhone SE / mini): nothing may scroll sideways and
-// labels stay on one line (values truncate instead).
-test.use({ viewport: { width: 375, height: 812 } });
+import { discardActiveSession } from "./active-session";
+
+/**
+ * Every main screen at four sizes: the narrowest phone (iPhone SE / mini), iPad
+ * portrait and landscape (touch) and a desktop (mouse). Nothing may scroll sideways,
+ * and from md up the sidebar replaces the bottom nav and the content uses the width.
+ * Each screen is saved as `<size>.png` in test-results/ (uploaded by CI) for a visual
+ * check. The tablet sizes set hasTouch, but Chromium still reports a fine pointer, so
+ * they render hover styles like a desktop (harmless for these shots).
+ */
+const VIEWPORTS = [
+  { name: "375", width: 375, height: 812, kind: "phone" },
+  { name: "820x1180", width: 820, height: 1180, kind: "tablet" },
+  { name: "1180x820", width: 1180, height: 820, kind: "tablet" },
+  { name: "1440x900", width: 1440, height: 900, kind: "desktop" },
+] as const;
+type Viewport = (typeof VIEWPORTS)[number];
 
 const SCREENS = [
   "/",
@@ -10,12 +24,35 @@ const SCREENS = [
   "/calendar/month",
   "/calendar/template",
   "/habits",
+  "/habits/new",
   "/train",
+  "/train/routines",
   "/food",
   "/food/new",
   "/body",
   "/settings",
+  "/coach",
+  "/exercises/barbell-bench-press",
+  "/train/follow-along",
 ] as const;
+
+const MD = 768;
+const LG = 1024;
+
+/** Phones keep the device emulation of the db project (Pixel 7); larger sizes don't. */
+function applyViewport(viewport: Viewport) {
+  const { width, height, kind } = viewport;
+  if (kind === "phone") {
+    test.use({ viewport: { width, height } });
+    return;
+  }
+  test.use({
+    viewport: { width, height },
+    isMobile: false,
+    hasTouch: kind === "tablet",
+    deviceScaleFactor: 1,
+  });
+}
 
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -24,60 +61,158 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** Lines an inline element's text takes up. */
-async function lineCount(page: Page, selector: string): Promise<number[]> {
-  return page
-    .locator(selector)
-    .evaluateAll((elements) =>
-      elements.map((el) => el.getClientRects().length),
-    );
+async function screenshot(page: Page, testInfo: TestInfo, name: string) {
+  // Written to test-results/ (uploaded by CI).
+  const file = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path: file, fullPage: true });
+  await testInfo.attach(name, { path: file, contentType: "image/png" });
 }
 
-for (const path of SCREENS) {
-  test(`${path} fits 375px`, async ({ page }, testInfo) => {
-    await page.goto(path);
-    await page.waitForLoadState("networkidle");
-    await expectNoSidewaysScroll(page);
-    // Written to test-results/ (uploaded by CI) for a visual check of every screen.
-    const file = testInfo.outputPath("375.png");
-    await page.screenshot({ path: file, fullPage: true });
-    await testInfo.attach("375px", { path: file, contentType: "image/png" });
+/** md up: one visible "Main" nav (the sidebar), on the left, with 44px targets. */
+async function expectSidebar(page: Page, viewport: Viewport) {
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav).toHaveCount(1);
+  const box = await nav.boundingBox();
+  if (!box) throw new Error("Sidebar has no box");
+  expect(box?.x).toBe(0);
+  expect(box?.height).toBe(viewport.height);
+  expect(box?.width ?? 0).toBeLessThan(viewport.width >= LG ? 260 : 100);
+  for (const link of await nav.getByRole("link").all()) {
+    const target = await link.boundingBox();
+    expect(target?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(target?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  // Not a phone column in the middle of the page.
+  const main = await page.locator("main").boundingBox();
+  const room = viewport.width - (box?.width ?? 0);
+  expect(main?.width ?? 0).toBeGreaterThanOrEqual(room * 0.6);
+}
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`${viewport.name}`, () => {
+    applyViewport(viewport);
+
+    for (const path of SCREENS) {
+      test(`${path} fits ${viewport.name}`, async ({ page }, testInfo) => {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await expectNoSidewaysScroll(page);
+        if (viewport.width >= MD) await expectSidebar(page, viewport);
+        await screenshot(page, testInfo, viewport.name);
+      });
+    }
+
+    if (viewport.width >= LG) {
+      test("Today has two columns", async ({ page }) => {
+        await page.goto("/");
+        const calories = page.getByRole("region", {
+          name: "Calories and protein",
+        });
+        const week = page.getByRole("region", { name: "Week progress" });
+        await expect(week).toBeVisible();
+        const left = await calories.boundingBox();
+        const right = await week.boundingBox();
+        expect(right?.x ?? 0).toBeGreaterThan(
+          (left?.x ?? 0) + (left?.width ?? 0),
+        );
+      });
+    }
+
+    // Sessions need the user's one active-session slot: one at a time, discarded after.
+    test.describe("workout screens", () => {
+      test.describe.configure({ mode: "serial" });
+
+      test("gym session", async ({ page }, testInfo) => {
+        await discardActiveSession(page);
+        await page.getByRole("button", { name: /^Gym/ }).click();
+        await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+        for (const name of ["barbell bench press", "barbell full squat"]) {
+          await page.getByRole("button", { name: "Add exercise" }).click();
+          await page
+            .getByRole("searchbox", { name: "Search exercises" })
+            .fill(name);
+          await page
+            .getByRole("list", { name: "Search results" })
+            .getByRole("button")
+            .filter({ hasText: new RegExp(`^${name}`) })
+            .first()
+            .click();
+          await expect(
+            page.getByRole("heading", { level: 2, name }),
+          ).toBeVisible();
+        }
+        await page.waitForLoadState("networkidle");
+        await expectNoSidewaysScroll(page);
+        await screenshot(page, testInfo, viewport.name);
+        await discardActiveSession(page);
+      });
+
+      test("boxing timer", async ({ page }, testInfo) => {
+        await discardActiveSession(page);
+        await page.getByRole("button", { name: /^Shadowboxing/ }).click();
+        await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+        await expect(
+          page.getByRole("list", { name: "Round themes" }),
+        ).toBeVisible();
+        await expectNoSidewaysScroll(page);
+        await screenshot(page, testInfo, `${viewport.name}-setup`);
+        await page.getByRole("button", { name: /^START/i }).click();
+        await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+        await expectNoSidewaysScroll(page);
+        await screenshot(page, testInfo, viewport.name);
+        // A running timer discards from its finish form.
+        page.on("dialog", (dialog) => void dialog.accept());
+        await page.getByRole("button", { name: "Finish early" }).click();
+        await page.getByRole("button", { name: "Discard workout" }).click();
+        await expect(page).toHaveURL(/\/train$/);
+      });
+    });
   });
 }
 
-test("Settings row labels stay on one line", async ({ page }) => {
-  await page.goto("/settings");
-  // Wait for the summaries (they stream in and are the long part).
-  await expect(page.getByRole("link", { name: /^Body & goals/ })).toBeVisible();
-  const lines = await lineCount(page, "main a[href] > span:first-child");
-  expect(lines.length).toBeGreaterThan(0);
-  for (const count of lines) expect(count).toBe(1);
-});
+test.describe("375 details", () => {
+  applyViewport(VIEWPORTS[0]);
 
-test("Today's header stays on one line", async ({ page }) => {
-  await page.goto("/");
-  const header = page.locator("main > header").first();
-  await expect(header).toContainText(/Week \d+/);
-  const box = await header.boundingBox();
-  // One row: the 44px settings button sets the height.
-  expect(box?.height ?? 0).toBeLessThanOrEqual(48);
-});
+  test("Settings row labels stay on one line", async ({ page }) => {
+    await page.goto("/settings");
+    // Wait for the summaries (they stream in and are the long part).
+    await expect(
+      page.getByRole("link", { name: /^Body & goals/ }),
+    ).toBeVisible();
+    const lines = await page
+      .locator("main a[href] > span:first-child")
+      .evaluateAll((elements) =>
+        elements.map((el) => el.getClientRects().length),
+      );
+    expect(lines.length).toBeGreaterThan(0);
+    for (const count of lines) expect(count).toBe(1);
+  });
 
-test("the swap list fits 375px with a verdict on every row", async ({
-  page,
-}) => {
-  await page.goto("/calendar");
-  const swap = page.getByRole("link", { name: /^Swap / }).first();
-  await swap.click();
-  await expect(page).toHaveURL(/\/calendar\/swap\//);
-  const rows = page
-    .getByRole("group", { name: "INSTEAD, DO" })
-    .locator(":scope > ul > li");
-  await expect(rows.first()).toBeVisible();
-  for (const row of await rows.all()) {
-    await expect(row).toContainText(
-      /Looks good|OK with one change|Not recommended|Not possible/,
-    );
-  }
-  await expectNoSidewaysScroll(page);
+  test("Today's header stays on one line", async ({ page }) => {
+    await page.goto("/");
+    const header = page.locator("main > header").first();
+    await expect(header).toContainText(/Week \d+/);
+    const box = await header.boundingBox();
+    // One row: the 44px settings button sets the height.
+    expect(box?.height ?? 0).toBeLessThanOrEqual(48);
+  });
+
+  test("the swap list fits 375px with a verdict on every row", async ({
+    page,
+  }) => {
+    await page.goto("/calendar");
+    const swap = page.getByRole("link", { name: /^Swap / }).first();
+    await swap.click();
+    await expect(page).toHaveURL(/\/calendar\/swap\//);
+    const rows = page
+      .getByRole("group", { name: "INSTEAD, DO" })
+      .locator(":scope > ul > li");
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      await expect(row).toContainText(
+        /Looks good|OK with one change|Not recommended|Not possible/,
+      );
+    }
+    await expectNoSidewaysScroll(page);
+  });
 });

@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import { AddFood } from "@/components/food/add-food";
 import { ScreenHeader } from "@/components/food/close-link";
 import { IntakeStrip } from "@/components/food/intake-strip";
+import { MealSummaryList } from "@/components/food/meal-summary-list";
+import { Column, Columns } from "@/components/layout/columns";
 import { requireAppUser } from "@/lib/auth/session";
 import { addDays } from "@/lib/dates/iso-date-math";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { earliestLogDate, resolveLogDate } from "@/lib/food/dates";
 import { defaultMealType, hourInZone } from "@/lib/food/meal-type";
-import { getDayTotals, getSavedMeals } from "@/lib/food/queries";
+import { getDayMeals, getDayTotals, getSavedMeals } from "@/lib/food/queries";
 import { mealTypeSchema } from "@/lib/food/schema";
 import { getUserTargets } from "@/lib/profile/targets";
 
@@ -28,27 +30,53 @@ export default async function AddFoodPage({
       ? defaultMealType(hourInZone(user.timezone))
       : "dinner";
 
-  const [{ targets }, eaten, saved] = await Promise.all([
+  // getDayTotals reads the day's meals (cached), so the wide-screen list adds no query.
+  const [{ targets }, eaten, meals, saved] = await Promise.all([
     getUserTargets(user.id, today),
     getDayTotals(user.id, date),
+    getDayMeals(user.id, date),
     getSavedMeals(user.id, 5),
   ]);
 
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeader title="Add food" href="/" icon="close" />
-      <IntakeStrip
-        kcalLeft={targets ? targets.kcal - eaten.kcal : null}
-        proteinLeft={targets ? targets.proteinG - eaten.protein : null}
-      />
-      <AddFood
-        date={date}
-        today={today}
-        yesterday={addDays(today, -1)}
-        earliest={earliestLogDate(today)}
-        mealType={mealType}
-        saved={saved}
-      />
+      <Columns className="lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Column>
+          <IntakeStrip
+            kcalLeft={targets ? targets.kcal - eaten.kcal : null}
+            proteinLeft={targets ? targets.proteinG - eaten.protein : null}
+          />
+          <AddFood
+            date={date}
+            today={today}
+            yesterday={addDays(today, -1)}
+            earliest={earliestLogDate(today)}
+            mealType={mealType}
+            saved={saved}
+          />
+        </Column>
+        <section
+          aria-labelledby="logged-title"
+          className="hidden flex-col gap-3 lg:sticky lg:top-8 lg:flex"
+        >
+          <h2
+            id="logged-title"
+            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+          >
+            LOGGED SO FAR
+          </h2>
+          {meals.length === 0 ? (
+            <p className="rounded-[18px] bg-surface px-3.5 py-4 text-sm text-muted-foreground">
+              Nothing logged for this day yet.
+            </p>
+          ) : (
+            <div className="rounded-[18px] bg-surface px-3.5 py-1">
+              <MealSummaryList meals={meals} />
+            </div>
+          )}
+        </section>
+      </Columns>
     </div>
   );
 }

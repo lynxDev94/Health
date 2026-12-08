@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { discardActiveSession } from "./active-session";
 import { deleteFollowAlongSessions } from "./db-cleanup";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
@@ -38,37 +39,6 @@ function todayUtc() {
 
 function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** A retry can find the previous attempt's session still open: discard it first. */
-async function discardActiveSession(page: Page) {
-  await page.goto("/train");
-  const resume = page.getByRole("link", { name: "Resume workout" });
-  // Wait for Train to show either an open workout or the start tiles: isVisible()
-  // doesn't wait, and a slow render would skip the discard.
-  await expect(
-    resume.or(page.getByRole("link", { name: /^Follow-along/ })).first(),
-  ).toBeVisible();
-  if (!(await resume.isVisible())) return;
-  await resume.click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
-  page.once("dialog", (dialog) => void dialog.accept());
-  const finish = page.getByRole("button", { name: "Finish", exact: true });
-  const discard = page.getByRole("button", { name: "Discard workout" });
-  // isVisible() doesn't wait: let the session screen render first.
-  await expect(finish.or(discard)).toBeVisible();
-  if (await finish.isVisible()) {
-    // A set-logged session discards from the finish sheet...
-    await finish.click();
-    await page
-      .getByRole("dialog", { name: "Finish workout" })
-      .getByRole("button", { name: "Discard workout" })
-      .click();
-  } else {
-    // ...a timer session that hasn't started, from its setup screen.
-    await discard.click();
-  }
-  await expect(page).toHaveURL(/\/train$/);
 }
 
 /** Swaps today for `option` and applies it, whatever the verdict. */

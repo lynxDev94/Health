@@ -34,8 +34,9 @@ async function SignedInShell({ children }: { children: ReactNode }) {
 
 function Shell({ accent, children }: { accent?: string; children: ReactNode }) {
   return (
-    <div data-accent={accent} className="min-h-dvh">
-      <main className="mx-auto flex max-w-md flex-col px-5 pt-[max(1.125rem,env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))]">
+    <div data-accent={accent} className="min-h-dvh md:px-8 md:py-12">
+      {/* md up: a centred, bordered card like login (its tiles are surface-coloured, so the card keeps the page colour); the step button sits inside it. */}
+      <main className="mx-auto flex max-w-md flex-col px-5 pt-[max(1.125rem,env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] md:max-w-2xl md:rounded-card md:border md:border-border md:px-10 md:pt-8 md:pb-8">
         {children}
       </main>
     </div>

@@ -4,6 +4,7 @@ import { ChevronDown, Mic, Minus, Plus, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Column, Columns } from "@/components/layout/columns";
 import {
   type Phase,
   buildSchedule,
@@ -247,205 +248,210 @@ export function TimedSession({
           onCancel={() => setManual(false)}
         />
       ) : (
-        <>
-          <div className="relative size-55 self-center">
-            <svg
-              width="220"
-              height="220"
-              viewBox="0 0 250 250"
-              aria-hidden="true"
+        // lg up: the clock on the left (sticky), the call, setup and controls on the right.
+        <Columns className="lg:gap-10">
+          <Column className="lg:sticky lg:top-8 lg:gap-5">
+            <div className="relative size-55 self-center md:size-72 lg:size-96">
+              <svg
+                width="220"
+                height="220"
+                viewBox="0 0 250 250"
+                aria-hidden="true"
+                className="size-full"
+              >
+                <circle
+                  cx="125"
+                  cy="125"
+                  r={RING_RADIUS}
+                  fill="none"
+                  className="stroke-muted"
+                  strokeWidth="14"
+                />
+                <circle
+                  cx="125"
+                  cy="125"
+                  r={RING_RADIUS}
+                  fill="none"
+                  className={
+                    phase?.kind === "rest"
+                      ? "stroke-foreground-soft"
+                      : "stroke-primary"
+                  }
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                  strokeDasharray={`${RING_LENGTH * progress} ${RING_LENGTH}`}
+                  transform="rotate(-90 125 125)"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
+                <span
+                  className={cn(
+                    "text-xs font-bold tracking-[0.14em] lg:text-sm",
+                    phase?.kind === "rest"
+                      ? "text-foreground-soft"
+                      : "text-primary-text",
+                  )}
+                >
+                  {run.status === "setup"
+                    ? "READY"
+                    : status === "done"
+                      ? "DONE"
+                      : phase?.kind === "rest"
+                        ? "REST"
+                        : "WORK"}
+                </span>
+                <span
+                  role="timer"
+                  className={cn(
+                    "font-display text-[80px] leading-[0.9] font-extrabold tabular-nums md:text-[104px] lg:text-[136px]",
+                    !state.done && state.warning && "text-primary-text",
+                  )}
+                >
+                  {run.status === "setup"
+                    ? formatClock(config.workSeconds)
+                    : status === "done"
+                      ? formatClock(elapsedMs / 1000)
+                      : formatCountdown(state.done ? 0 : state.remainingMs)}
+                </span>
+                <span className="text-sm text-muted-foreground lg:text-base">
+                  {status === "done"
+                    ? "Total time"
+                    : `Round ${phase?.round ?? 1} of ${config.rounds}`}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className="flex gap-1.5"
+              aria-label={`${roundsDone} of ${config.rounds} rounds done`}
+              role="img"
             >
-              <circle
-                cx="125"
-                cy="125"
-                r={RING_RADIUS}
-                fill="none"
-                className="stroke-muted"
-                strokeWidth="14"
-              />
-              <circle
-                cx="125"
-                cy="125"
-                r={RING_RADIUS}
-                fill="none"
-                className={
-                  phase?.kind === "rest"
-                    ? "stroke-foreground-soft"
-                    : "stroke-primary"
-                }
-                strokeWidth="14"
-                strokeLinecap="round"
-                strokeDasharray={`${RING_LENGTH * progress} ${RING_LENGTH}`}
-                transform="rotate(-90 125 125)"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
-              <span
-                className={cn(
-                  "text-xs font-bold tracking-[0.14em]",
-                  phase?.kind === "rest"
-                    ? "text-foreground-soft"
-                    : "text-primary-text",
-                )}
-              >
-                {run.status === "setup"
-                  ? "READY"
-                  : status === "done"
-                    ? "DONE"
-                    : phase?.kind === "rest"
-                      ? "REST"
-                      : "WORK"}
-              </span>
-              <span
-                role="timer"
-                className={cn(
-                  "font-display text-[80px] leading-[0.9] font-extrabold tabular-nums",
-                  !state.done && state.warning && "text-primary-text",
-                )}
-              >
-                {run.status === "setup"
-                  ? formatClock(config.workSeconds)
-                  : status === "done"
-                    ? formatClock(elapsedMs / 1000)
-                    : formatCountdown(state.done ? 0 : state.remainingMs)}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {status === "done"
-                  ? "Total time"
-                  : `Round ${phase?.round ?? 1} of ${config.rounds}`}
-              </span>
+              {Array.from({ length: config.rounds }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    "h-1.5 flex-1 rounded-full",
+                    i < roundsDone
+                      ? "bg-foreground"
+                      : i === roundsDone && status === "running"
+                        ? "bg-primary"
+                        : "bg-track",
+                  )}
+                />
+              ))}
             </div>
-          </div>
-
-          <div
-            className="flex gap-1.5"
-            aria-label={`${roundsDone} of ${config.rounds} rounds done`}
-            role="img"
-          >
-            {Array.from({ length: config.rounds }, (_, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "h-1.5 flex-1 rounded-full",
-                  i < roundsDone
-                    ? "bg-foreground"
-                    : i === roundsDone && status === "running"
-                      ? "bg-primary"
-                      : "bg-track",
-                )}
+          </Column>
+          <Column className="lg:gap-3.5">
+            {status === "running" && call ? (
+              <CallCard
+                call={call}
+                untilNextMs={untilNextMs}
+                paceMs={pace * 1000}
               />
-            ))}
-          </div>
+            ) : null}
+            {status === "running" && nextTheme ? (
+              <NextRoundCard name={themeById(nextTheme).name} />
+            ) : null}
 
-          {status === "running" && call ? (
-            <CallCard
-              call={call}
-              untilNextMs={untilNextMs}
-              paceMs={pace * 1000}
-            />
-          ) : null}
-          {status === "running" && nextTheme ? (
-            <NextRoundCard name={themeById(nextTheme).name} />
-          ) : null}
+            {run.status === "setup" ? (
+              <TimerSettings config={config} onChange={setConfig} />
+            ) : null}
+            {run.status === "setup" && plan ? (
+              <BoxingSetup
+                level={level}
+                onLevel={(next) => setBoxing({ level: next, pace })}
+                plan={plan}
+              />
+            ) : null}
 
-          {run.status === "setup" ? (
-            <TimerSettings config={config} onChange={setConfig} />
-          ) : null}
-          {run.status === "setup" && plan ? (
-            <BoxingSetup
-              level={level}
-              onLevel={(next) => setBoxing({ level: next, pace })}
-              plan={plan}
-            />
-          ) : null}
+            {status !== "done" ? (
+              <div className="grid grid-cols-3 gap-1.5">
+                <ToggleButton
+                  pressed={bellOn}
+                  onClick={() => setBellOn((v) => !v)}
+                  icon={<Volume2 size={16} aria-hidden="true" />}
+                >
+                  Bell {bellOn ? "on" : "off"}
+                </ToggleButton>
+                {combos ? (
+                  <>
+                    <ToggleButton
+                      pressed={voiceOn}
+                      onClick={() => {
+                        if (voiceOn) sounds.current?.stop();
+                        setVoiceOn(!voiceOn);
+                      }}
+                      icon={<Mic size={16} aria-hidden="true" />}
+                    >
+                      Voice calls
+                    </ToggleButton>
+                    <PaceButton
+                      pace={pace}
+                      onChange={(next) => setBoxing({ level, pace: next })}
+                    />
+                  </>
+                ) : null}
+              </div>
+            ) : null}
 
-          {status !== "done" ? (
-            <div className="grid grid-cols-3 gap-1.5">
-              <ToggleButton
-                pressed={bellOn}
-                onClick={() => setBellOn((v) => !v)}
-                icon={<Volume2 size={16} aria-hidden="true" />}
-              >
-                Bell {bellOn ? "on" : "off"}
-              </ToggleButton>
-              {combos ? (
-                <>
-                  <ToggleButton
-                    pressed={voiceOn}
-                    onClick={() => {
-                      if (voiceOn) sounds.current?.stop();
-                      setVoiceOn(!voiceOn);
-                    }}
-                    icon={<Mic size={16} aria-hidden="true" />}
-                  >
-                    Voice calls
-                  </ToggleButton>
-                  <PaceButton
-                    pace={pace}
-                    onChange={(next) => setBoxing({ level, pace: next })}
-                  />
-                </>
-              ) : null}
-            </div>
-          ) : null}
-
-          {status === "running" && !soundReady && (bellOn || voiceOn) ? (
-            <button
-              type="button"
-              onClick={resumeSound}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong text-[13px] font-semibold text-foreground-soft"
-            >
-              <Volume2 size={16} aria-hidden="true" />
-              Tap to turn the sound back on
-            </button>
-          ) : null}
-
-          {run.status === "setup" ? (
-            <>
+            {status === "running" && !soundReady && (bellOn || voiceOn) ? (
               <button
                 type="button"
-                onClick={start}
-                className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+                onClick={resumeSound}
+                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong text-[13px] font-semibold text-foreground-soft"
               >
-                START
+                <Volume2 size={16} aria-hidden="true" />
+                Tap to turn the sound back on
               </button>
-              <SetupActions
-                sessionId={sessionId}
-                onLogManually={() => setManual(true)}
-              />
-            </>
-          ) : status === "running" ? (
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={togglePause}
-                className="h-14 flex-1 rounded-button border border-track text-[15px] font-semibold"
-              >
-                {run.status === "running" && run.pausedAt !== null
-                  ? "Resume"
-                  : "Pause"}
-              </button>
-              <button
-                type="button"
-                onClick={finishEarly}
-                className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
-              >
-                Finish early
-              </button>
-            </div>
-          ) : (
-            <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
-              <FinishForm
-                sessionId={sessionId}
-                startedAt={startedAt}
-                extra={{
-                  activeSeconds: Math.round(elapsedMs / 1000),
-                  timed: config,
-                }}
-              />
-            </section>
-          )}
-        </>
+            ) : null}
+
+            {run.status === "setup" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={start}
+                  className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+                >
+                  START
+                </button>
+                <SetupActions
+                  sessionId={sessionId}
+                  onLogManually={() => setManual(true)}
+                />
+              </>
+            ) : status === "running" ? (
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  className="h-14 flex-1 rounded-button border border-track text-[15px] font-semibold"
+                >
+                  {run.status === "running" && run.pausedAt !== null
+                    ? "Resume"
+                    : "Pause"}
+                </button>
+                <button
+                  type="button"
+                  onClick={finishEarly}
+                  className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
+                >
+                  Finish early
+                </button>
+              </div>
+            ) : (
+              <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
+                <FinishForm
+                  sessionId={sessionId}
+                  startedAt={startedAt}
+                  extra={{
+                    activeSeconds: Math.round(elapsedMs / 1000),
+                    timed: config,
+                  }}
+                />
+              </section>
+            )}
+          </Column>
+        </Columns>
       )}
     </div>
   );

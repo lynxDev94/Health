@@ -53,7 +53,9 @@ test("scan a meal photo, check it and save it to the log", async ({ page }) => {
     buffer: await testJpeg(page),
   });
 
-  await expect(main.getByText("Chicken breast, grilled")).toBeVisible();
+  await expect(
+    main.getByText("Chicken breast, grilled", { exact: true }),
+  ).toBeVisible();
   await expect(main.getByText("White rice, cooked")).toBeVisible();
   // 150 g × 165 + 200 g × 130 + 10 g × 884 per 100 g
   await expect(main.getByText("596 KCAL", { exact: true })).toBeVisible();
@@ -90,7 +92,9 @@ test("typed text goes to the scan screen and is estimated", async ({
   await main.getByRole("button", { name: "Estimate" }).click();
 
   await expect(page).toHaveURL(/\/food\/new\/scan\?kind=text/);
-  await expect(main.getByText("Chicken breast, grilled")).toBeVisible();
+  await expect(
+    main.getByText("Chicken breast, grilled", { exact: true }),
+  ).toBeVisible();
   expect(body).toEqual({ text: "chicken, rice and a bit of oil" });
   // The text is not in the URL.
   expect(page.url()).not.toContain("chicken");

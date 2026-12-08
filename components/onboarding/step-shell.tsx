@@ -70,11 +70,11 @@ export function StepShell({
           </p>
         ) : null}
       </div>
-      <div className="fixed inset-x-0 bottom-0 border-t border-muted bg-background px-5 pt-3.5 pb-[calc(1.375rem+env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 border-t border-muted bg-background px-5 pt-3.5 pb-[calc(1.375rem+env(safe-area-inset-bottom))] md:static md:mt-6 md:border-t-0 md:bg-transparent md:p-0">
         <button
           type="submit"
           disabled={pending}
-          className="mx-auto block h-13.5 w-full max-w-md rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
+          className="mx-auto block h-13.5 w-full max-w-md rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60 md:max-w-none"
         >
           {pending ? "SAVING…" : submitLabel}
         </button>

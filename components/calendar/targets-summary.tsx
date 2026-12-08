@@ -27,15 +27,15 @@ export function TargetsSummary({
   return (
     <section
       aria-label="Weekly targets"
-      className="flex flex-col gap-5 rounded-[18px] bg-surface p-4"
+      className="flex flex-col gap-5 rounded-[18px] bg-surface p-4 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,3fr)] lg:gap-0 lg:p-5"
     >
-      <ul className="flex flex-col gap-2.5">
+      <ul className="flex flex-col gap-2.5 lg:pr-6">
         {sessions.map(({ label, count }) => (
           <Row key={label} label={label} count={count} />
         ))}
       </ul>
 
-      <details className="group -my-1 border-y border-border py-1">
+      <details className="group -my-1 border-y border-border py-1 lg:my-0 lg:border-x lg:border-y-0 lg:px-6 lg:py-0">
         <summary className="flex min-h-11 cursor-pointer list-none flex-col justify-center text-sm [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-3">
             <span className="shrink-0 font-semibold whitespace-nowrap">
@@ -71,7 +71,7 @@ export function TargetsSummary({
         </p>
       </details>
 
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5 lg:pl-6">
         <h3 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
           MUSCLE GROUPS THIS WEEK
         </h3>

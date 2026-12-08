@@ -29,9 +29,9 @@ export async function CalorieSummary({
       aria-label="Calories and protein"
       className="flex flex-col gap-2.5"
     >
-      <h1 className="font-display text-[64px] leading-[0.9] font-extrabold tracking-[-0.01em]">
+      <h1 className="font-display text-[64px] leading-[0.9] font-extrabold tracking-[-0.01em] md:text-[80px]">
         {formatNumber(targets ? remaining(kcalEaten, targets.kcal) : kcalEaten)}
-        <span className="text-[26px] font-bold text-muted-foreground">
+        <span className="text-[26px] font-bold text-muted-foreground md:text-[32px]">
           {targets ? " KCAL LEFT" : " KCAL EATEN"}
         </span>
       </h1>
@@ -74,7 +74,7 @@ export function CalorieSummarySkeleton() {
       aria-label="Loading"
       className="flex flex-col gap-2.5"
     >
-      <div className="h-[58px] w-3/4 rounded-cell bg-muted" />
+      <div className="h-[58px] w-3/4 rounded-cell bg-muted md:h-[72px]" />
       <div className="grid grid-cols-2 gap-3">
         <div className="h-7 rounded-cell bg-muted" />
         <div className="h-7 rounded-cell bg-muted" />
