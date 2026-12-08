@@ -47,6 +47,9 @@ async function discardActiveSession(page: Page) {
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
   page.once("dialog", (dialog) => void dialog.accept());
   const finish = page.getByRole("button", { name: "Finish", exact: true });
+  const discard = page.getByRole("button", { name: "Discard workout" });
+  // isVisible() doesn't wait: let the session screen render first.
+  await expect(finish.or(discard)).toBeVisible();
   if (await finish.isVisible()) {
     // A set-logged session discards from the finish sheet...
     await finish.click();
@@ -56,7 +59,7 @@ async function discardActiveSession(page: Page) {
       .click();
   } else {
     // ...a timer session that hasn't started, from its setup screen.
-    await page.getByRole("button", { name: "Discard workout" }).click();
+    await discard.click();
   }
   await expect(page).toHaveURL(/\/train$/);
 }
@@ -144,6 +147,10 @@ test("a routine pre-fills its target weight from the last session", async ({
     await form.getByRole("button", { name: "Create routine" }).click();
   }
   await expect(page).toHaveURL(/\/train\/routines\/[0-9a-f-]{36}$/);
+  // The editor's own button, so the page has rendered before isVisible() below.
+  await expect(
+    page.getByRole("button", { name: "Add exercise" }),
+  ).toBeVisible();
   const bench = page.getByText("barbell bench press");
   if (!(await bench.isVisible())) {
     await page.getByRole("button", { name: "Add exercise" }).click();
@@ -163,6 +170,7 @@ test("a routine pre-fills its target weight from the last session", async ({
   // attempt already finished it (today can't be swapped once trained).
   await page.goto("/");
   const card = page.getByRole("region", { name: "Today's session" });
+  await expect(card).toBeVisible();
   if (!(await card.getByText(/^Today · done/).isVisible())) {
     await swapToday(page, new RegExp(`^${name}`), "45 min");
     await page.goto("/");
