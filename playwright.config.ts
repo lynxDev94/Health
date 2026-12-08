@@ -13,7 +13,7 @@ const mobile = devices["Pixel 7"];
 const dbProjects: Project[] = [
   { name: "setup", testMatch: /auth\.setup\.ts$/, use: { ...mobile } },
   {
-    name: "habits",
+    name: "db",
     testMatch: /\.db\.spec\.ts$/,
     dependencies: ["setup"],
     use: { ...mobile, storageState: AUTH_STATE_PATH },

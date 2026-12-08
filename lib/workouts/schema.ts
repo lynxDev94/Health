@@ -1,0 +1,61 @@
+import { z } from "zod";
+
+import { NOTE_MAX, SESSION_NOTES_MAX, SESSION_TYPES } from "./constants";
+import { isYouTubeVideoUrl } from "./youtube";
+
+export const uuidSchema = z.uuid();
+export const exerciseIdSchema = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[A-Za-z0-9:_-]+$/);
+
+export const sessionTypeSchema = z.enum(SESSION_TYPES);
+
+/** "62,5" (decimal comma) reads as 62.5; blank means unset. */
+const nullableNumber = (schema: z.ZodNumber) =>
+  z.preprocess((value) => {
+    if (value === null || value === undefined) return null;
+    if (typeof value === "number") return value;
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim().replace(",", ".");
+    return trimmed === "" ? null : Number(trimmed);
+  }, schema.nullable());
+
+export const setValuesSchema = z.object({
+  setId: uuidSchema,
+  weightKg: nullableNumber(z.number().min(0).max(1000).multipleOf(0.25)),
+  reps: nullableNumber(z.number().int().min(0).max(1000)),
+  done: z.boolean(),
+});
+
+export const noteSchema = z.string().trim().max(NOTE_MAX);
+
+export const timedConfigSchema = z.object({
+  rounds: z.number().int().min(1).max(100),
+  workSeconds: z.number().int().min(5).max(3600),
+  restSeconds: z.number().int().min(0).max(3600),
+});
+
+const youtubeUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    isYouTubeVideoUrl,
+    "Paste a YouTube video link (youtube.com/watch… or youtu.be/…).",
+  );
+
+export const finishSchema = z.object({
+  sessionId: uuidSchema,
+  rpe: z.number().int().min(1).max(10),
+  notes: z.string().trim().max(SESSION_NOTES_MAX).optional(),
+  /** active seconds measured by the timer; the server caps it at wall-clock time */
+  activeSeconds: z.number().int().min(0).max(86_400).optional(),
+  timed: timedConfigSchema.optional(),
+  youtubeUrl: z.union([youtubeUrlSchema, z.literal("")]).optional(),
+});
+
+export type FinishInput = z.input<typeof finishSchema>;
+
+export const searchQuerySchema = z.string().trim().min(2).max(60);

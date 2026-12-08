@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # Every branch: feature branches must be green before their migration goes to production.
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -64,10 +65,11 @@ jobs:
 
       - run: npm ci
 
+      # storage-api runs: the exercises migration creates the private media bucket.
       - name: Start local Supabase (migrations only)
         run: >
           npx supabase start
-          -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,mailpit,supavisor
+          -x realtime,imgproxy,studio,edge-runtime,logflare,vector,mailpit,supavisor
 
       - name: Export local Supabase URL and key
         run: |
@@ -95,8 +97,8 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Signed-in e2e (habits)
-        run: npx playwright test --project=habits
+      - name: Signed-in e2e (habits, workouts)
+        run: npx playwright test --project=db
         env:
           E2E_SUPABASE: "1"
 

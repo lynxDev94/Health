@@ -27,6 +27,70 @@ export type Database = {
         };
         Relationships: [];
       };
+      exercises: {
+        Row: {
+          body_part: string | null;
+          created_at: string;
+          equipment: string | null;
+          fallback_image_url: string | null;
+          id: string;
+          instructions: string[];
+          level: string | null;
+          media_path: string | null;
+          media_source: string | null;
+          movement_pattern: string | null;
+          name: string;
+          primary_muscles: string[];
+          secondary_muscles: string[];
+          slug: string;
+          source: string;
+          target: string | null;
+          thumb_path: string | null;
+          youtube_url: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body_part?: string | null;
+          created_at?: string;
+          equipment?: string | null;
+          fallback_image_url?: string | null;
+          id: string;
+          instructions?: string[];
+          level?: string | null;
+          media_path?: string | null;
+          media_source?: string | null;
+          movement_pattern?: string | null;
+          name: string;
+          primary_muscles?: string[];
+          secondary_muscles?: string[];
+          slug: string;
+          source: string;
+          target?: string | null;
+          thumb_path?: string | null;
+          youtube_url?: string | null;
+        };
+        Update: {
+          body_part?: string | null;
+          created_at?: string;
+          equipment?: string | null;
+          fallback_image_url?: string | null;
+          id?: string;
+          instructions?: string[];
+          level?: string | null;
+          media_path?: string | null;
+          media_source?: string | null;
+          movement_pattern?: string | null;
+          name?: string;
+          primary_muscles?: string[];
+          secondary_muscles?: string[];
+          slug?: string;
+          source?: string;
+          target?: string | null;
+          thumb_path?: string | null;
+          youtube_url?: string | null;
+        };
+        Relationships: [];
+      };
       habit_logs: {
         Row: {
           created_at: string;
@@ -143,6 +207,152 @@ export type Database = {
           theme?: string;
           timezone?: string;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      session_exercises: {
+        Row: {
+          created_at: string;
+          exercise_id: string;
+          id: string;
+          note: string | null;
+          position: number;
+          session_id: string;
+          target_reps: number | null;
+          target_sets: number | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          exercise_id: string;
+          id?: string;
+          note?: string | null;
+          position: number;
+          session_id: string;
+          target_reps?: number | null;
+          target_sets?: number | null;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          exercise_id?: string;
+          id?: string;
+          note?: string | null;
+          position?: number;
+          session_id?: string;
+          target_reps?: number | null;
+          target_sets?: number | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_exercises_exercise_id_fkey";
+            columns: ["exercise_id"];
+            isOneToOne: false;
+            referencedRelation: "exercises";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "session_exercises_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "workout_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      sets: {
+        Row: {
+          created_at: string;
+          done: boolean;
+          id: string;
+          reps: number | null;
+          session_exercise_id: string;
+          set_number: number;
+          user_id: string;
+          weight_kg: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          done?: boolean;
+          id?: string;
+          reps?: number | null;
+          session_exercise_id: string;
+          set_number: number;
+          user_id?: string;
+          weight_kg?: number | null;
+        };
+        Update: {
+          created_at?: string;
+          done?: boolean;
+          id?: string;
+          reps?: number | null;
+          session_exercise_id?: string;
+          set_number?: number;
+          user_id?: string;
+          weight_kg?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "sets_session_exercise_id_fkey";
+            columns: ["session_exercise_id"];
+            isOneToOne: false;
+            referencedRelation: "session_exercises";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      workout_sessions: {
+        Row: {
+          created_at: string;
+          date: string;
+          duration_seconds: number | null;
+          ended_at: string | null;
+          id: string;
+          notes: string | null;
+          rest_seconds: number | null;
+          rounds: number | null;
+          rpe: number | null;
+          started_at: string;
+          type: string;
+          user_id: string;
+          work_seconds: number | null;
+          youtube_url: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          date: string;
+          duration_seconds?: number | null;
+          ended_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          rest_seconds?: number | null;
+          rounds?: number | null;
+          rpe?: number | null;
+          started_at?: string;
+          type: string;
+          user_id?: string;
+          work_seconds?: number | null;
+          youtube_url?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          date?: string;
+          duration_seconds?: number | null;
+          ended_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          rest_seconds?: number | null;
+          rounds?: number | null;
+          rpe?: number | null;
+          started_at?: string;
+          type?: string;
+          user_id?: string;
+          work_seconds?: number | null;
+          youtube_url?: string | null;
         };
         Relationships: [];
       };

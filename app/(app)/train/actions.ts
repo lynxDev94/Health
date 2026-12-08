@@ -1,0 +1,541 @@
+"use server";
+
+import { refresh, revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { requireAppUser } from "@/lib/auth/session";
+import { todayInZone } from "@/lib/dates/today-in-zone";
+import { resolveExerciseMedia } from "@/lib/exercises/media";
+import { createClient } from "@/lib/supabase/server";
+import {
+  DEFAULT_TARGET_SETS,
+  MAX_EXERCISES_PER_SESSION,
+  MAX_SETS_PER_EXERCISE,
+  SESSION_MODES,
+  TIMED_DEFAULTS,
+  type SessionType,
+} from "@/lib/workouts/constants";
+import { nextTarget } from "@/lib/rules/workouts/progression";
+import {
+  getExerciseHistory,
+  getExerciseUseCounts,
+  getHistories,
+  getSimilarExercises,
+  searchExercises as searchExerciseRows,
+} from "@/lib/workouts/queries";
+import { capitalise, summarise } from "@/lib/workouts/view-model";
+import {
+  type FinishInput,
+  exerciseIdSchema,
+  finishSchema,
+  noteSchema,
+  searchQuerySchema,
+  sessionTypeSchema,
+  setValuesSchema,
+  uuidSchema,
+} from "@/lib/workouts/schema";
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
+
+const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
+const SESSION_FINISHED = "This session has finished.";
+
+/** The workout triggers raise 42501 when the session has already finished. */
+function writeError(error: { code?: string }): string {
+  return error.code === "42501" ? SESSION_FINISHED : SAVE_FAILED;
+}
+const INVALID = "Invalid request.";
+
+async function context() {
+  const user = await requireAppUser();
+  return {
+    user,
+    today: todayInZone(user.timezone),
+    supabase: await createClient(),
+  };
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** The caller's active session, if `sessionId` is it. Finished sessions can't be edited. */
+async function isActiveSession(
+  supabase: Supabase,
+  userId: string,
+  sessionId: string,
+) {
+  const { data } = await supabase
+    .from("workout_sessions")
+    .select("id")
+    .eq("id", sessionId)
+    .eq("user_id", userId)
+    .is("ended_at", null)
+    .maybeSingle();
+  return data !== null;
+}
+
+/** Session id of a session exercise, if it belongs to the caller's active session. */
+async function activeSessionOf(
+  supabase: Supabase,
+  userId: string,
+  sessionExerciseId: string,
+) {
+  const { data } = await supabase
+    .from("session_exercises")
+    .select("session_id, session:workout_sessions!inner(ended_at)")
+    .eq("id", sessionExerciseId)
+    .eq("user_id", userId)
+    .is("session.ended_at", null)
+    .maybeSingle();
+  return data?.session_id ?? null;
+}
+
+export async function startSession(type: SessionType): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const parsed = sessionTypeSchema.safeParse(type);
+  if (!parsed.success) return { ok: false, error: INVALID };
+
+  const timed =
+    SESSION_MODES[parsed.data] === "timed"
+      ? TIMED_DEFAULTS[parsed.data as keyof typeof TIMED_DEFAULTS]
+      : null;
+  const { data, error } = await supabase
+    .from("workout_sessions")
+    .insert({
+      type: parsed.data,
+      date: today,
+      rounds: timed?.rounds ?? null,
+      work_seconds: timed?.workSeconds ?? null,
+      rest_seconds: timed?.restSeconds ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (error?.code === "23505") {
+    // One active session per user: resume it instead.
+    const { data: active } = await supabase
+      .from("workout_sessions")
+      .select("id")
+      .eq("user_id", user.id)
+      .is("ended_at", null)
+      .maybeSingle();
+    if (active) redirect(`/train/${active.id}`);
+  }
+  if (error || !data) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
+  redirect(`/train/${data.id}`);
+}
+
+/**
+ * Reps to aim for, saved on the slot so the progression rule can later tell a hit from
+ * a miss. From the last finished session; null the first time (the first set sets it).
+ */
+async function targetRepsFor(userId: string, exerciseId: string) {
+  const history = await getExerciseHistory(userId, exerciseId, 2);
+  const progression = nextTarget({
+    history: history.map((h) => ({
+      targetReps: h.targetReps,
+      sets: h.sets,
+      rpe: h.rpe,
+    })),
+    lowerBody: false,
+    kettlebell: false,
+  });
+  return progression?.target.reps ?? null;
+}
+
+export async function addExercise(
+  sessionId: string,
+  exerciseId: string,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const session = uuidSchema.safeParse(sessionId);
+  const exercise = exerciseIdSchema.safeParse(exerciseId);
+  if (!session.success || !exercise.success)
+    return { ok: false, error: INVALID };
+  if (!(await isActiveSession(supabase, user.id, session.data))) {
+    return { ok: false, error: "This session has finished." };
+  }
+
+  const { data: existing } = await supabase
+    .from("session_exercises")
+    .select("position")
+    .eq("session_id", session.data)
+    .order("position", { ascending: false })
+    .limit(1);
+  const nextPosition = (existing?.[0]?.position ?? -1) + 1;
+  if (nextPosition >= MAX_EXERCISES_PER_SESSION) {
+    return {
+      ok: false,
+      error: `Up to ${MAX_EXERCISES_PER_SESSION} exercises per session.`,
+    };
+  }
+
+  const { error } = await supabase.from("session_exercises").insert({
+    session_id: session.data,
+    exercise_id: exercise.data,
+    position: nextPosition,
+    target_sets: DEFAULT_TARGET_SETS,
+    target_reps: await targetRepsFor(user.id, exercise.data),
+  });
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function removeExercise(
+  sessionExerciseId: string,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionExerciseId);
+  if (!id.success) return { ok: false, error: INVALID };
+  if (!(await activeSessionOf(supabase, user.id, id.data)))
+    return { ok: false, error: INVALID };
+
+  const { error } = await supabase
+    .from("session_exercises")
+    .delete()
+    .eq("id", id.data)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function swapExercise(
+  sessionExerciseId: string,
+  exerciseId: string,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionExerciseId);
+  const exercise = exerciseIdSchema.safeParse(exerciseId);
+  if (!id.success || !exercise.success) return { ok: false, error: INVALID };
+  if (!(await activeSessionOf(supabase, user.id, id.data)))
+    return { ok: false, error: INVALID };
+
+  // Update first: if it fails, the logged sets are still there. A no-op swap keeps them.
+  const { data: updated, error } = await supabase
+    .from("session_exercises")
+    .update({
+      exercise_id: exercise.data,
+      note: null,
+      target_reps: await targetRepsFor(user.id, exercise.data),
+    })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .neq("exercise_id", exercise.data)
+    .select("id");
+  if (error) return { ok: false, error: writeError(error) };
+  if (!updated?.length) return { ok: true };
+
+  // Sets logged for the old exercise don't belong to the new one.
+  const { error: deleteError } = await supabase
+    .from("sets")
+    .delete()
+    .eq("session_exercise_id", id.data)
+    .eq("user_id", user.id);
+  if (deleteError) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function addSet(
+  sessionExerciseId: string,
+  weightKg: number | null,
+  reps: number | null,
+): Promise<ActionResult> {
+  const { supabase } = await context();
+  const id = uuidSchema.safeParse(sessionExerciseId);
+  const values = setValuesSchema
+    .pick({ weightKg: true, reps: true })
+    .safeParse({ weightKg, reps });
+  if (!id.success || !values.success) return { ok: false, error: INVALID };
+  // Ownership and "session still open" are enforced by RLS and the sets trigger.
+  const { data: last } = await supabase
+    .from("sets")
+    .select("set_number, weight_kg, reps")
+    .eq("session_exercise_id", id.data)
+    .order("set_number", { ascending: false })
+    .limit(1);
+  const setNumber = (last?.[0]?.set_number ?? 0) + 1;
+  if (setNumber > MAX_SETS_PER_EXERCISE) {
+    return {
+      ok: false,
+      error: `Up to ${MAX_SETS_PER_EXERCISE} sets per exercise.`,
+    };
+  }
+
+  const { error } = await supabase.from("sets").insert({
+    session_exercise_id: id.data,
+    set_number: setNumber,
+    // Copy the previous set (its latest saved values); the client's suggestion otherwise.
+    weight_kg: last?.[0] ? last[0].weight_kg : values.data.weightKg,
+    reps: last?.[0] ? last[0].reps : values.data.reps,
+  });
+  if (error) return { ok: false, error: writeError(error) };
+
+  refresh();
+  return { ok: true };
+}
+
+/** Saves a set's weight, reps and done state (sets, not toggles: retries are safe). */
+export async function saveSet(input: {
+  setId: string;
+  weightKg: number | string | null;
+  reps: number | string | null;
+  done: boolean;
+}): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const parsed = setValuesSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "Check the weight and reps." };
+
+  // One statement: RLS limits it to the caller's sets, and the sets trigger refuses
+  // changes once the session has finished.
+  const { data, error } = await supabase
+    .from("sets")
+    .update({
+      weight_kg: parsed.data.weightKg,
+      reps: parsed.data.reps,
+      done: parsed.data.done,
+    })
+    .eq("id", parsed.data.setId)
+    .eq("user_id", user.id)
+    .select("id");
+  if (error) return { ok: false, error: writeError(error) };
+  if (!data?.length) return { ok: false, error: INVALID };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteSet(setId: string): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(setId);
+  if (!id.success) return { ok: false, error: INVALID };
+
+  const { data: row } = await supabase
+    .from("sets")
+    .select("session_exercise_id")
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (
+    !row ||
+    !(await activeSessionOf(supabase, user.id, row.session_exercise_id))
+  ) {
+    return { ok: false, error: INVALID };
+  }
+
+  const { error } = await supabase
+    .from("sets")
+    .delete()
+    .eq("id", id.data)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function saveExerciseNote(
+  sessionExerciseId: string,
+  note: string,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionExerciseId);
+  const text = noteSchema.safeParse(note);
+  if (!id.success || !text.success)
+    return { ok: false, error: "Keep the note short." };
+  if (!(await activeSessionOf(supabase, user.id, id.data)))
+    return { ok: false, error: INVALID };
+
+  const { error } = await supabase
+    .from("session_exercises")
+    .update({ note: text.data || null })
+    .eq("id", id.data)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function finishSession(input: FinishInput): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const parsed = finishSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
+  }
+  const { sessionId, rpe, notes, activeSeconds, timed, youtubeUrl } =
+    parsed.data;
+
+  const { data: session } = await supabase
+    .from("workout_sessions")
+    .select("started_at, type")
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null)
+    .maybeSingle();
+  if (!session)
+    return { ok: false, error: "This session has already finished." };
+  if (session.type === "youtube" && !youtubeUrl) {
+    return { ok: false, error: "Add the YouTube link for this class." };
+  }
+
+  // started_at is the database clock: never end before it, even with clock skew.
+  const endedAt = new Date(
+    Math.max(Date.now(), Date.parse(session.started_at)),
+  );
+  const wallClock = Math.max(
+    0,
+    Math.round((endedAt.getTime() - Date.parse(session.started_at)) / 1000),
+  );
+  // The timer's active time excludes pauses, but can never exceed the wall clock.
+  const duration = Math.min(activeSeconds ?? wallClock, wallClock, 86_400);
+
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({
+      ended_at: endedAt.toISOString(),
+      duration_seconds: duration,
+      rpe,
+      notes: notes || null,
+      ...(timed
+        ? {
+            rounds: timed.rounds,
+            work_seconds: timed.workSeconds,
+            rest_seconds: timed.restSeconds,
+          }
+        : {}),
+      ...(youtubeUrl !== undefined ? { youtube_url: youtubeUrl || null } : {}),
+    })
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+/** Deletes an active session the user doesn't want to keep. */
+export async function discardSession(sessionId: string): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { ok: false, error: INVALID };
+
+  const { error } = await supabase
+    .from("workout_sessions")
+    .delete()
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .is("ended_at", null);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
+  redirect("/train");
+}
+
+export type ExerciseOption = {
+  id: string;
+  name: string;
+  equipment: string | null;
+  detail: string;
+  thumbSrc: string | null;
+  /** shown under the list when any thumbnail is Gym visual media */
+  attribution: string | null;
+  bestMatch: boolean;
+};
+
+export async function searchExercises(
+  query: string,
+): Promise<ExerciseOption[]> {
+  const { supabase } = await context();
+  const parsed = searchQuerySchema.safeParse(query);
+  if (!parsed.success) return [];
+  const rows = await searchExerciseRows(parsed.data);
+  const media = await resolveExerciseMedia(supabase, rows, {
+    thumbsOnly: true,
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    equipment: row.equipment,
+    detail: [row.equipment ? capitalise(row.equipment) : null, row.target]
+      .filter(Boolean)
+      .join(" · "),
+    thumbSrc: media.get(row.id)?.thumbSrc ?? null,
+    attribution: media.get(row.id)?.attribution ?? null,
+    bestMatch: false,
+  }));
+}
+
+/**
+ * Swap options: same movement pattern (or target muscle for isolation work),
+ * same primary muscle first, then the ones the user has done most.
+ */
+export async function getSwapOptions(
+  sessionExerciseId: string,
+): Promise<ExerciseOption[]> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionExerciseId);
+  if (!id.success) return [];
+
+  const { data: current } = await supabase
+    .from("session_exercises")
+    .select("exercise:exercises!inner(id, movement_pattern, target)")
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const exercise = current?.exercise as
+    | { id: string; movement_pattern: string | null; target: string | null }
+    | undefined;
+  if (!exercise) return [];
+
+  const candidates = await getSimilarExercises(exercise, 200);
+  const counts = await getExerciseUseCounts(
+    user.id,
+    candidates.map((c) => c.id),
+  );
+  const ranked = candidates
+    .map((c) => ({
+      row: c,
+      score:
+        (c.target === exercise.target ? 1000 : 0) +
+        Math.min(counts.get(c.id) ?? 0, 999),
+    }))
+    .sort((a, b) => b.score - a.score || a.row.name.length - b.row.name.length)
+    .slice(0, 40)
+    .map((r) => r.row);
+
+  const usedIds = ranked
+    .filter((r) => (counts.get(r.id) ?? 0) > 0)
+    .map((r) => r.id);
+  const [media, histories] = await Promise.all([
+    resolveExerciseMedia(supabase, ranked, { thumbsOnly: true }),
+    getHistories(user.id, usedIds.slice(0, 8), 1),
+  ]);
+
+  return ranked.map((row, index) => {
+    const last = histories.get(row.id)?.[0];
+    const lastText = last ? summarise(last.sets) : null;
+    return {
+      id: row.id,
+      name: row.name,
+      equipment: row.equipment,
+      detail: [
+        row.equipment ? capitalise(row.equipment) : null,
+        lastText ? `last: ${lastText}` : "no history yet",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      thumbSrc: media.get(row.id)?.thumbSrc ?? null,
+      attribution: media.get(row.id)?.attribution ?? null,
+      bestMatch: index === 0,
+    };
+  });
+}

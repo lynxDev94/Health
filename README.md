@@ -10,6 +10,8 @@ Phase 0 (foundation): Google login with an email allowlist, theme tokens, the Lo
 
 Phase 1 (habits): do / avoid / amount habits with streaks, milestones and challenges, `/habits`, `/habits/new`, edit and archive, and real habit data on Today.
 
+Phase 2a (workouts): exercise database (1,326 exercises with movement patterns), gym logging with last time, progression targets and a rest timer, exercise swap, interval timer for boxing / kettlebell / conditioning, stopwatch for mobility and YouTube, exercise detail with est. 1RM chart, and the real session on Today.
+
 ## Stack
 
 - Next.js 16 (App Router, Cache Components) + TypeScript (strict) + Tailwind v4 + shadcn/ui + next-themes
@@ -52,5 +54,7 @@ Then add the allowed accounts (see `supabase/seed.example.sql`) in the SQL edito
 | `npm test`                        | Vitest (unit tests, `lib/**`)                                       |
 | `npm run test:e2e`                | Playwright smoke tests                                              |
 | `npm run db:types`                | Regenerate `lib/supabase/database.types.ts` from the linked project |
+| `npm run exercises:generate`      | Regenerate the exercise data migration from the pinned sources      |
+| `npm run exercises:import-media`  | Upload exercise GIFs/thumbnails to the private bucket (local only)  |
 
-A pre-commit hook runs ESLint and Prettier on staged files; GitHub Actions runs lint, typecheck, format check, unit tests, build and e2e on every push and PR. A second job, `e2e-db`, starts a local Supabase stack, runs the RLS check and the signed-in e2e tests (`E2E_SUPABASE=1 npx playwright test --project=habits`; needs Docker).
+A pre-commit hook runs ESLint and Prettier on staged files; GitHub Actions runs lint, typecheck, format check, unit tests, build and e2e on every push and PR. A second job, `e2e-db`, starts a local Supabase stack, runs the RLS check and the signed-in e2e tests (`E2E_SUPABASE=1 npx playwright test --project=db`; needs Docker).

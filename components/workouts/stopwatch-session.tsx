@@ -1,0 +1,174 @@
+"use client";
+
+import { ChevronDown, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { formatClock } from "@/lib/workouts/format";
+import { isYouTubeVideoUrl } from "@/lib/workouts/youtube";
+
+import { FinishForm } from "./finish-form";
+import { useWakeLock } from "./use-wake-lock";
+
+type StopwatchSessionProps = {
+  sessionId: string;
+  title: string;
+  youtubeUrl: string | null;
+  linkRequired: boolean;
+};
+
+type Watch = { startedAt: number | null; accumulatedMs: number };
+
+/** YouTube classes and mobility: a link plus a stopwatch, then RPE. */
+export function StopwatchSession({
+  sessionId,
+  title,
+  youtubeUrl,
+  linkRequired,
+}: StopwatchSessionProps) {
+  const [url, setUrl] = useState(youtubeUrl ?? "");
+  const [watch, setWatch] = useState<Watch>({
+    startedAt: null,
+    accumulatedMs: 0,
+  });
+  const [now, setNow] = useState(0);
+  const [finishing, setFinishing] = useState(false);
+  const running = watch.startedAt !== null;
+  useWakeLock(running);
+
+  useEffect(() => {
+    if (!running) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  const elapsedMs =
+    watch.accumulatedMs +
+    (watch.startedAt !== null ? Math.max(0, now - watch.startedAt) : 0);
+  const validUrl = isYouTubeVideoUrl(url);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  function toggle() {
+    const at = Date.now();
+    setNow(at);
+    setWatch((w) =>
+      w.startedAt === null
+        ? { ...w, startedAt: at }
+        : {
+            startedAt: null,
+            accumulatedMs: w.accumulatedMs + (at - w.startedAt),
+          },
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <header className="flex items-center justify-between">
+        <Link
+          href="/"
+          aria-label="Minimise workout"
+          className="flex size-11 items-center justify-center rounded-full bg-muted"
+        >
+          <ChevronDown size={20} strokeWidth={2.2} aria-hidden="true" />
+        </Link>
+        <h1 className="font-display text-[30px] font-extrabold tracking-[0.04em] uppercase">
+          {title}
+        </h1>
+        <span className="w-11" />
+      </header>
+
+      <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-foreground-soft">
+        YouTube link{linkRequired ? "" : " (optional)"}
+        <input
+          type="url"
+          inputMode="url"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setLinkError(null);
+          }}
+          aria-invalid={linkError !== null}
+          aria-describedby="youtube-link-error"
+          placeholder="https://youtu.be/…"
+          className="h-12 rounded-button border border-track bg-background px-3 text-base font-normal text-foreground focus:border-primary focus:outline-none"
+        />
+      </label>
+      <p
+        id="youtube-link-error"
+        role="status"
+        aria-live="polite"
+        className="text-sm text-destructive empty:hidden"
+      >
+        {linkError ?? ""}
+      </p>
+      {validUrl ? (
+        <a
+          href={url.trim()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-track text-sm font-semibold"
+        >
+          <ExternalLink size={16} aria-hidden="true" />
+          Open video
+        </a>
+      ) : null}
+
+      <div className="flex flex-col items-center gap-1 py-4">
+        <span className="text-xs font-bold tracking-[0.14em] text-primary-text">
+          {running ? "RUNNING" : elapsedMs > 0 ? "PAUSED" : "READY"}
+        </span>
+        <span
+          role="timer"
+          className="font-display text-[80px] leading-[0.9] font-extrabold tabular-nums"
+        >
+          {formatClock(elapsedMs / 1000)}
+        </span>
+      </div>
+
+      {finishing ? (
+        <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
+          <FinishForm
+            sessionId={sessionId}
+            durationSeconds={Math.round(elapsedMs / 1000)}
+            extra={{
+              activeSeconds:
+                elapsedMs > 0 ? Math.round(elapsedMs / 1000) : undefined,
+              youtubeUrl: validUrl ? url.trim() : "",
+            }}
+          />
+        </section>
+      ) : (
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={toggle}
+            className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+          >
+            {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const hasText = url.trim() !== "";
+              if ((linkRequired || hasText) && !validUrl) {
+                setLinkError(
+                  linkRequired && !hasText
+                    ? "Add the YouTube link for this class."
+                    : "That isn't a YouTube video link (youtube.com/watch… or youtu.be/…).",
+                );
+                return;
+              }
+              if (running) toggle();
+              setFinishing(true);
+            }}
+            className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
+          >
+            Finish
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
