@@ -47,7 +47,7 @@ async function RefusedAccount() {
   const email = await readRefusedEmail();
   if (!email) return null;
   return (
-    <div className="rounded-[14px] bg-surface px-3.5 py-3 text-sm text-foreground-soft">
+    <div className="rounded-[14px] bg-surface px-3.5 py-3 text-sm text-foreground-soft md:bg-muted">
       Signed in as <b className="text-foreground">{email}</b>
     </div>
   );

@@ -1124,6 +1124,11 @@ begin
     raise exception 'FAIL: a time zone change reset the scan limit';
   exception when sqlstate 'HS429' then null;
   end;
+  -- Scanning never reads the time zone: even a zone Postgres doesn't know can't break it.
+  update public.profiles set timezone = 'Not/AZone'
+  where user_id = '00000000-0000-4000-8000-0000000000a1';
+  perform public.finish_food_scan(public.start_food_scan('text', 'food_scan.v1', 'test-model', 3),
+    'failed', 'no_food', null, 0, 0, 0, 0, 0);
   update public.profiles set timezone = old_timezone
   where user_id = '00000000-0000-4000-8000-0000000000a1';
   begin

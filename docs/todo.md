@@ -1,8 +1,10 @@
 # To do
 
-- [ ] **Settings page** (design 13): log out, a link to Body & goals (today only the Today header avatar leads there), theme switcher (accent preset and light/dark/system, saved in `profiles.theme` / `profiles.color_mode`).
-- [ ] **Desktop login layout:** the login and no-access screens are phone-only today; give them a proper wide-screen layout.
-- [ ] **`Date.now()` prerender check:** production logs show "Next.js encountered the unstable value `Date.now()` while prerendering" on `/`, coming from Supabase session loading. Find out whether it affects rendering and move the read behind a dynamic boundary if needed.
+- [x] **Settings page** (design 13): log out, a link to Body & goals (today only the Today header avatar leads there), theme switcher (accent preset and light/dark/system, saved in `profiles.theme` / `profiles.color_mode`).
+- [x] **Desktop login layout:** the login and no-access screens are phone-only today; give them a proper wide-screen layout.
+- [x] **`Date.now()` prerender check:** production logs show "Next.js encountered the unstable value `Date.now()` while prerendering" on `/`, coming from Supabase session loading. Find out whether it affects rendering and move the read behind a dynamic boundary if needed.
+- [ ] **Log out of all devices** (security review L3): Log out ends only this device's session; add a second button that signs out everywhere (lost phone).
+- [ ] **Settings rows from design 13 not built yet:** Reminders (weigh-in day, habits time), Shared with (partner), Export my data (CSV), Coach knowledge (Phase 4 RAG documents).
 - [ ] **Step sync from iPhone and Android:** fill the steps amount habit automatically from Apple Health / Google Health Connect instead of tapping "+".
 
 ## Workouts follow-ups (Phase 2a review, Medium)
