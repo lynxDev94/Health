@@ -1,6 +1,8 @@
 import { type Page, expect, test } from "@playwright/test";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
+// Serial: every test needs the user's one active-session slot.
+test.describe.configure({ mode: "serial" });
 
 /** A retry can find the previous attempt's session still open: discard it first. */
 async function discardActiveSession(page: Page) {
@@ -99,4 +101,35 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
   const card = page.getByRole("region", { name: "Today's session" });
   await expect(card.getByText(/Today · done/)).toBeVisible();
   await expect(card.getByRole("heading", { name: "Gym" })).toBeVisible();
+});
+
+test("log a boxing class without the timer", async ({ page }) => {
+  await discardActiveSession(page);
+
+  await page.goto("/train");
+  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+
+  await page.getByRole("button", { name: "Log without timer" }).click();
+  const form = page.getByRole("region", { name: "Log without timer" });
+  await form.getByLabel("Duration (minutes)").fill("45");
+  await form.getByRole("button", { name: "RPE 6" }).click();
+  await expect(form.getByText("6 × 45 min = load 270")).toBeVisible();
+  await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  const card = page.getByRole("region", { name: "Today's session" });
+  await expect(card.getByText(/Today · done · \d+ min/)).toBeVisible();
+  await expect(
+    card.getByRole("heading", { name: /Shadowboxing/ }),
+  ).toBeVisible();
+
+  // The saved row has the typed duration (not the ~0 s since the session opened).
+  await page.goto("/train");
+  const latest = page
+    .getByRole("region", { name: "RECENT" })
+    .getByRole("listitem")
+    .first();
+  await expect(latest).toContainText("Shadowboxing");
+  await expect(latest).toContainText("45 min · load 270");
 });

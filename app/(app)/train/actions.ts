@@ -16,7 +16,7 @@ import {
   TIMED_DEFAULTS,
   type SessionType,
 } from "@/lib/workouts/constants";
-import { finishTimes } from "@/lib/rules/workouts/finish-time";
+import { finishTimes, isLongSession } from "@/lib/rules/workouts/finish-time";
 import { nextTarget } from "@/lib/rules/workouts/progression";
 import {
   getExerciseHistory,
@@ -28,8 +28,10 @@ import {
 import { capitalise, summarise } from "@/lib/workouts/view-model";
 import {
   type FinishInput,
+  type ManualLogInput,
   exerciseIdSchema,
   finishSchema,
+  manualLogSchema,
   noteSchema,
   searchQuerySchema,
   sessionTypeSchema,
@@ -410,6 +412,65 @@ export async function finishSession(input: FinishInput): Promise<ActionResult> {
             rest_seconds: timed.restSeconds,
           }
         : {}),
+      ...(youtubeUrl !== undefined ? { youtube_url: youtubeUrl || null } : {}),
+    })
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+/**
+ * Finishes an interval or stopwatch session that was done without the timer (a class,
+ * a video): the entered minutes are the duration, not capped by the wall clock.
+ */
+export async function logSessionManually(
+  input: ManualLogInput,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const parsed = manualLogSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
+  }
+  const { sessionId, durationMinutes, rpe, notes, youtubeUrl } = parsed.data;
+
+  const { data: session } = await supabase
+    .from("workout_sessions")
+    .select("started_at, type")
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null)
+    .maybeSingle();
+  if (!session)
+    return { ok: false, error: "This session has already finished." };
+  if (SESSION_MODES[session.type as SessionType] === "sets") {
+    return { ok: false, error: "Log a gym session set by set." };
+  }
+  // Its date is the day it was opened: a forgotten session would credit the wrong day.
+  if (isLongSession(Date.parse(session.started_at), Date.now())) {
+    return {
+      ok: false,
+      error:
+        "This session was opened over 4 hours ago. Discard it and start a new one, so the workout counts for the right day.",
+    };
+  }
+  if (session.type === "youtube" && !youtubeUrl) {
+    return { ok: false, error: "Add the YouTube link for this class." };
+  }
+
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({
+      // The database requires ended_at >= started_at (its own clock).
+      ended_at: new Date(
+        Math.max(Date.now(), Date.parse(session.started_at)),
+      ).toISOString(),
+      duration_seconds: durationMinutes * 60,
+      rpe,
+      notes: notes || null,
       ...(youtubeUrl !== undefined ? { youtube_url: youtubeUrl || null } : {}),
     })
     .eq("id", sessionId)

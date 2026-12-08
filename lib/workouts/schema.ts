@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { NOTE_MAX, SESSION_NOTES_MAX, SESSION_TYPES } from "./constants";
+import {
+  MANUAL_MAX_MINUTES,
+  NOTE_MAX,
+  SESSION_NOTES_MAX,
+  SESSION_TYPES,
+} from "./constants";
 import { isYouTubeVideoUrl } from "./youtube";
 
 export const uuidSchema = z.uuid();
@@ -59,5 +64,19 @@ export const finishSchema = z.object({
 });
 
 export type FinishInput = z.input<typeof finishSchema>;
+
+export const manualLogSchema = z.object({
+  sessionId: uuidSchema,
+  durationMinutes: z
+    .number()
+    .int("Enter whole minutes.")
+    .min(1, "Enter how many minutes you trained.")
+    .max(MANUAL_MAX_MINUTES, `At most ${MANUAL_MAX_MINUTES} minutes.`),
+  rpe: z.number().int().min(1).max(10),
+  notes: z.string().trim().max(SESSION_NOTES_MAX).optional(),
+  youtubeUrl: z.union([youtubeUrlSchema, z.literal("")]).optional(),
+});
+
+export type ManualLogInput = z.input<typeof manualLogSchema>;
 
 export const searchQuerySchema = z.string().trim().min(2).max(60);
