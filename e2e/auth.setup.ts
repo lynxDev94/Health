@@ -1,15 +1,24 @@
 import { createServerClient } from "@supabase/ssr";
-import { expect, test as setup } from "@playwright/test";
+import { expect, type Page, test as setup } from "@playwright/test";
 
-import { AUTH_STATE_PATH, E2E_USER } from "./test-user";
+import {
+  AUTH_STATE_PATH,
+  E2E_USER,
+  ONBOARD_AUTH_STATE_PATH,
+  ONBOARD_USER,
+} from "./test-user";
 
 type Cookie = { name: string; value: string };
 
 /**
- * Signs the seeded user in against the local Supabase stack and stores the session
- * cookies exactly as @supabase/ssr writes them, so the app sees a normal session.
+ * Signs a seeded user in against the local Supabase stack and puts the session cookies
+ * in the browser exactly as @supabase/ssr writes them, so the app sees a normal session.
  */
-setup("sign in the e2e user", async ({ page, baseURL }) => {
+async function signIn(
+  page: Page,
+  baseURL: string | undefined,
+  user: { email: string; password: string },
+) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) throw new Error("Local Supabase URL and key are required.");
@@ -28,7 +37,7 @@ setup("sign in the e2e user", async ({ page, baseURL }) => {
     },
   });
 
-  const { error } = await supabase.auth.signInWithPassword(E2E_USER);
+  const { error } = await supabase.auth.signInWithPassword(user);
   if (error) throw new Error(`E2E sign-in failed: ${error.message}`);
   if (jar.size === 0) throw new Error("Sign-in wrote no session cookies.");
 
@@ -43,10 +52,23 @@ setup("sign in the e2e user", async ({ page, baseURL }) => {
       sameSite: "Lax" as const,
     })),
   );
+}
 
+setup("sign in the e2e user", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, E2E_USER);
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "HABITS THIS WEEK" }),
   ).toBeVisible();
   await page.context().storageState({ path: AUTH_STATE_PATH });
+});
+
+setup("sign in the onboarding user", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, ONBOARD_USER);
+  // Signed in: the app answers with onboarding (or Today, if a retried run finished it).
+  await page.goto("/onboarding/about");
+  await expect(page).toHaveURL(/\/onboarding\/about$/);
+  // Scoped to <main>: the streamed page can leave a hidden copy in the DOM.
+  await expect(page.getByRole("main").getByLabel("BIRTH YEAR")).toBeVisible();
+  await page.context().storageState({ path: ONBOARD_AUTH_STATE_PATH });
 });

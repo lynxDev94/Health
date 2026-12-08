@@ -1,27 +1,12 @@
 import { z } from "zod";
 
+import { emptyToUndefined, optionalNumber } from "@/lib/forms/fields";
+
 import { HABIT_FREQUENCIES, HABIT_TYPES } from "./types";
 
 import { CHALLENGE_OPTIONS, NAME_MAX, UNIT_MAX } from "./constants";
 
 export { CHALLENGE_OPTIONS, NAME_MAX, UNIT_MAX };
-
-const emptyToUndefined = (value: unknown) =>
-  value === "" || value === null ? undefined : value;
-
-/** Number fields: blank means unset; "1,5" (decimal comma) reads as 1.5. */
-const toNumberInput = (value: unknown) => {
-  const empty = emptyToUndefined(
-    typeof value === "string" ? value.trim() : value,
-  );
-  return typeof empty === "string" ? empty.replace(",", ".") : empty;
-};
-
-const optionalNumber = (schema: z.ZodNumber) =>
-  z.preprocess(
-    toNumberInput,
-    z.coerce.number({ error: "Enter a number." }).pipe(schema).optional(),
-  );
 
 /** Raw form fields (strings from FormData), validated and normalised. */
 export const habitFormSchema = z

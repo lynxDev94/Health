@@ -53,3 +53,6 @@ next-env.d.ts
 
 # e2e session state (local Supabase test user)
 /e2e/.auth/
+
+# barcode reader wasm, copied from node_modules by scripts/copy-zxing-wasm.mjs
+/public/zxing/

@@ -16,6 +16,8 @@ Phase 2a (workouts): exercise database (1,326 exercises with movement patterns),
 
 Phase 2b (weekly plan): programs with weekly targets and a template, a calendar (week and month), day swap with a rule-based verdict, routines with pre-filled target weights, missed-session prompts, and the plan on Today.
 
+Phase 3a (food and body): onboarding with a goal profile, calorie and protein targets, weekly weigh-ins with a Body & goals chart and a 4-week check-in, and food logging (manual, barcode via Open Food Facts, saved meals, back-logging, "not fully logged" days), with real numbers on Today.
+
 ## Stack
 
 - Next.js 16 (App Router, Cache Components) + TypeScript (strict) + Tailwind v4 + shadcn/ui + next-themes

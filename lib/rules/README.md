@@ -3,7 +3,7 @@
 Business rules as pure TypeScript functions. Numbers the app shows (targets, streaks, load, progression) come from here, never from the model.
 
 - Pure: no I/O, no `Date.now()`, no database. Pass "today" in as a `YYYY-MM-DD` string computed with `lib/dates/today-in-zone.ts` from the user's time zone.
-- Validate inputs at the top of the function: Zod, or the plain checks in `workouts/guards.ts` for rules that also run in client components (keeps Zod out of the browser bundle).
+- Validate inputs at the top of the function: Zod, or the plain checks in `guards.ts` for rules that also run in client components (keeps Zod out of the browser bundle).
 - Every rule has a `*.test.ts` next to it. The tests are the specification: in Phase 3 each rule is ported to Python and must pass the same cases.
 
 ## Rules to port (Phase 3)
@@ -19,3 +19,19 @@ Business rules as pure TypeScript functions. Numbers the app shows (targets, str
   - `plan-from-template.ts`: the rows a week is missing.
   - `missed.ts`: which missed day Today asks about.
   - `lighten.ts`: lighter target weights.
+  - `targets-from-days.ts`: weekly targets from days per week (onboarding).
+- `nutrition/`:
+  - `bmr.ts`: Mifflin-St Jeor and age from birth year.
+  - `tdee.ts`: activity factor and TDEE.
+  - `calorie-target.ts`: deficit or surplus, adjustment, floor, rounding.
+  - `protein-target.ts`: g/kg by goal, reference weight.
+  - `daily-targets.ts`: kcal, protein and pace together.
+  - `portion.ts`: per-100 g scaling.
+  - `day-totals.ts`: summing macros.
+  - `weekly-average.ts`: average intake over fully logged days.
+- `body/`:
+  - `weight-trend.ts`: weekly series, changes and pace.
+  - `target-pace.ts`: the target line.
+  - `milestones.ts`: 5 kg marks and goal progress.
+  - `adjustment.ts`: the 4-week calorie check-in.
+  - `weigh-in-due.ts`: when the weigh-in tile shows.

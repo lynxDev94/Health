@@ -1,50 +1,86 @@
+import Link from "next/link";
+
 import { ProgressBar } from "@/components/ui/progress-bar";
+import type { IsoDate } from "@/lib/dates/iso-date";
+import { getDayTotals } from "@/lib/food/queries";
 import { formatNumber } from "@/lib/format";
+import { getUserTargets } from "@/lib/profile/targets";
 import { percentOf, remaining } from "@/lib/rules/progress";
 
 import { AddFoodButton } from "./add-food-button";
 
-type CalorieSummaryProps = {
-  kcalEaten: number;
-  kcalTarget: number;
-  proteinEaten: number;
-  proteinTarget: number;
-};
+/** Calories left and protein against today's targets, from today's meals. */
+export async function CalorieSummary({
+  userId,
+  today,
+}: {
+  userId: string;
+  today: IsoDate;
+}) {
+  const [{ targets }, eaten] = await Promise.all([
+    getUserTargets(userId, today),
+    getDayTotals(userId, today),
+  ]);
+  const kcalEaten = Math.round(eaten.kcal);
+  const proteinEaten = Math.round(eaten.protein);
 
-export function CalorieSummary({
-  kcalEaten,
-  kcalTarget,
-  proteinEaten,
-  proteinTarget,
-}: CalorieSummaryProps) {
   return (
     <section
       aria-label="Calories and protein"
       className="flex flex-col gap-2.5"
     >
       <h1 className="font-display text-[64px] leading-[0.9] font-extrabold tracking-[-0.01em]">
-        {formatNumber(remaining(kcalEaten, kcalTarget))}
+        {formatNumber(targets ? remaining(kcalEaten, targets.kcal) : kcalEaten)}
         <span className="text-[26px] font-bold text-muted-foreground">
-          {" "}
-          KCAL LEFT
+          {targets ? " KCAL LEFT" : " KCAL EATEN"}
         </span>
       </h1>
-      <div className="grid grid-cols-2 gap-3">
+      <Link href="/food" className="grid grid-cols-2 gap-3 rounded-cell">
         <Stat
           label="Eaten"
-          value={`${formatNumber(kcalEaten)} / ${formatNumber(kcalTarget)}`}
-          percent={percentOf(kcalEaten, kcalTarget)}
+          value={`${formatNumber(kcalEaten)}${targets ? ` / ${formatNumber(targets.kcal)}` : ""}`}
+          percent={targets ? percentOf(kcalEaten, targets.kcal) : 0}
           tone="foreground"
         />
         <Stat
           label="Protein"
-          value={`${proteinEaten} / ${proteinTarget} g`}
-          percent={percentOf(proteinEaten, proteinTarget)}
+          value={`${proteinEaten}${targets ? ` / ${targets.proteinG}` : ""} g`}
+          percent={targets ? percentOf(proteinEaten, targets.proteinG) : 0}
           tone="primary"
         />
-      </div>
+      </Link>
+      {targets ? null : (
+        <p className="text-xs text-muted-foreground">
+          Log your weight on{" "}
+          <Link
+            href="/body"
+            className="font-semibold text-primary-text underline-offset-4 hover:underline"
+          >
+            Body &amp; goals
+          </Link>{" "}
+          to get calorie and protein targets.
+        </p>
+      )}
       <AddFoodButton />
     </section>
+  );
+}
+
+/** Same size as the summary, so streaming it in doesn't move the page. */
+export function CalorieSummarySkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading"
+      className="flex flex-col gap-2.5"
+    >
+      <div className="h-[58px] w-3/4 rounded-cell bg-muted" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="h-7 rounded-cell bg-muted" />
+        <div className="h-7 rounded-cell bg-muted" />
+      </div>
+      <div className="mt-1 h-14 rounded-button bg-muted" />
+    </div>
   );
 }
 

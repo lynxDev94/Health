@@ -99,7 +99,10 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
 
   // The calendar shows today's seeded plan (or the first attempt's swap).
   await page.goto("/calendar");
-  const todayRow = page.locator('li[aria-current="date"]');
+  // Inside the visible "Days" list: the streamed page can leave a hidden copy.
+  const todayRow = page
+    .getByRole("list", { name: "Days" })
+    .locator('li[aria-current="date"]');
   await expect(todayRow).toContainText(
     new RegExp(
       `${escapeRegExp(SEEDED_PLAN[today.weekday]!)}|Shadowboxing · 35 min`,

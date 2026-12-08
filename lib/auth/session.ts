@@ -20,7 +20,10 @@ const profileSchema = z.object({
   theme: z.enum(ACCENTS).catch("ember"),
   color_mode: z.enum(COLOR_MODES).catch("dark"),
   timezone: z.string().min(1).catch(DEFAULT_TIMEZONE),
+  onboarded_at: z.string().nullable().catch(null),
 });
+
+export const ONBOARDING_START = "/onboarding/about";
 
 export type AppUser = {
   id: string;
@@ -28,15 +31,28 @@ export type AppUser = {
   accent: Accent;
   colorMode: ColorMode;
   timezone: string;
+  /** null until onboarding is finished */
+  onboardedAt: string | null;
 };
 
 /**
  * Data access layer entry point for authenticated pages.
  * Verifies the session, re-checks the allowlist and returns a narrow user.
- * Redirects instead of returning when access is not granted.
+ * Redirects instead of returning when access is not granted, and sends users who
+ * haven't finished onboarding there first.
  * Wrapped in React cache() so layout and page share one check per request.
  */
 export const requireAppUser = cache(async (): Promise<AppUser> => {
+  const user = await requireSignedInUser();
+  if (!user.onboardedAt) redirect(ONBOARDING_START);
+  return user;
+});
+
+/**
+ * Like requireAppUser, without the onboarding redirect: for the onboarding screens and
+ * their actions only.
+ */
+export const requireSignedInUser = cache(async (): Promise<AppUser> => {
   const supabase = await createClient();
 
   const { data: claimsData, error: claimsError } =
@@ -49,7 +65,7 @@ export const requireAppUser = cache(async (): Promise<AppUser> => {
     checkAccess(supabase),
     supabase
       .from("profiles")
-      .select("display_name, theme, color_mode, timezone")
+      .select("display_name, theme, color_mode, timezone, onboarded_at")
       .eq("user_id", userId)
       .maybeSingle(),
   ]);
@@ -67,5 +83,6 @@ export const requireAppUser = cache(async (): Promise<AppUser> => {
     accent: profile.theme,
     colorMode: profile.color_mode,
     timezone: profile.timezone,
+    onboardedAt: profile.onboarded_at,
   };
 });
