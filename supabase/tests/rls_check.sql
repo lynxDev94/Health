@@ -1191,7 +1191,7 @@ values ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-0000000
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
-do $
+do $$
 declare n int;
 begin
   select count(*) into n from public.user_videos;
@@ -1234,9 +1234,9 @@ begin
     raise exception 'FAIL: a video on a non-follow-along session was accepted';
   exception when check_violation then null;
   end;
-end $;
+end $$;
 reset role;
 
-do $ begin raise notice 'RLS check passed'; end $;
+do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

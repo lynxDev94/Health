@@ -20,6 +20,7 @@ type ManualLogFormProps = {
   /** prefilled minutes (a follow-along: the video's length) */
   initialMinutes?: number;
   onCancel: () => void;
+  cancelLabel?: string;
 };
 
 /** Log a session done without the timer: minutes and RPE typed in by hand. */
@@ -28,6 +29,7 @@ export function ManualLogForm({
   youtubeLink,
   initialMinutes,
   onCancel,
+  cancelLabel = "Back to the timer",
 }: ManualLogFormProps) {
   const [minutesText, setMinutesText] = useState(
     initialMinutes === undefined ? "" : String(initialMinutes),
@@ -146,7 +148,7 @@ export function ManualLogForm({
         disabled={pending}
         className="h-11 text-sm font-semibold text-muted-foreground"
       >
-        Back to the timer
+        {cancelLabel}
       </button>
     </section>
   );

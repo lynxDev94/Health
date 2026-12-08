@@ -1,17 +1,31 @@
 import { type Page, expect, test } from "@playwright/test";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
-// YouTube is never reached: thumbnails and the player script are blocked, and the
+// YouTube is never reached: thumbnails and the player are blocked, and the
 // own-video lookup is stubbed on the server (E2E_OEMBED_STUB, CI only).
 test.describe.configure({ mode: "serial" });
 
 const HIP_MOBILITY = "12 Minute Hip Mobility Routine";
+const EMBED_ORIGIN = "https://www.youtube-nocookie.com";
 
 async function blockYouTube(page: Page) {
   await page.route(
     /^https:\/\/(www\.youtube\.com|www\.youtube-nocookie\.com|i\.ytimg\.com)\//,
     (route) => route.abort(),
   );
+}
+
+const TEST_VIDEO = "Test video abcdefghijk";
+
+/** A retry can find the own video a failed attempt added: remove it (counts depend on it). */
+async function removeTestVideo(page: Page) {
+  await page.goto("/train/follow-along");
+  const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
+  await expect(page.getByText(/d+ VIDEOS?$/)).toBeVisible();
+  if (!(await card.isVisible())) return;
+  page.once("dialog", (dialog) => void dialog.accept());
+  await card.getByRole("button", { name: `Remove ${TEST_VIDEO}` }).click();
+  await expect(card).toHaveCount(0);
 }
 
 /** A retry can find the previous attempt's session still open: discard it first. */
@@ -39,6 +53,7 @@ async function discardActiveSession(page: Page) {
 
 test("filter the library by type and length", async ({ page }) => {
   await blockYouTube(page);
+  await removeTestVideo(page);
   await page.goto("/train");
   await page.getByRole("link", { name: /^Follow-along/ }).click();
   await expect(page).toHaveURL(/\/train\/follow-along$/);
@@ -71,28 +86,6 @@ test("the player counts the time a video plays", async ({ page }) => {
   await discardActiveSession(page);
   await blockYouTube(page);
   await page.clock.install();
-  // A stand-in for YouTube's player API: ready, 13:54 long, then playing.
-  await page.addInitScript(() => {
-    type Events = {
-      onReady: (e: { target: unknown }) => void;
-      onStateChange: (e: { data: number }) => void;
-    };
-    class Player {
-      constructor(_el: HTMLElement, options: { events: Events }) {
-        window.setTimeout(() => {
-          options.events.onReady({ target: this });
-          options.events.onStateChange({ data: 1 });
-        }, 0);
-      }
-      getDuration() {
-        return 834;
-      }
-      pauseVideo() {}
-      destroy() {}
-    }
-    Object.assign(window, { YT: { Player } });
-  });
-
   await page.goto("/train/follow-along?type=mobility&length=short");
   await page.getByRole("button", { name: new RegExp(HIP_MOBILITY) }).click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
@@ -100,6 +93,18 @@ test("the player counts the time a video plays", async ({ page }) => {
 
   const timer = page.getByRole("timer", { name: "Time played here" });
   await expect(timer).toContainText("of 13:54");
+  // Stand in for the (blocked) embed: it reports that the video plays.
+  await expect(async () => {
+    await page.evaluate((origin) => {
+      const info = { playerState: 1, duration: 834 };
+      const data = JSON.stringify({ event: "infoDelivery", info });
+      window.dispatchEvent(new MessageEvent("message", { origin, data }));
+    }, EMBED_ORIGIN);
+    // Playing hides the setup actions.
+    await expect(
+      page.getByRole("button", { name: "Discard workout" }),
+    ).toBeHidden({ timeout: 1000 });
+  }).toPass();
   await page.clock.fastForward("02:00");
   await expect(timer).toContainText(/Played here: 2:0\d of 13:54/);
 
@@ -123,7 +128,7 @@ test("log a follow-along watched elsewhere", async ({ page }) => {
   await page.goto("/train/follow-along?type=mobility&length=short");
   await page.getByRole("button", { name: new RegExp(HIP_MOBILITY) }).click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
-  // The player script is blocked: the plain embed takes over, without counting time.
+  // The embed is blocked and never answers: time can't be counted.
   await expect(page.getByText(/Time isn't counted/)).toBeVisible({
     timeout: 15_000,
   });
@@ -147,16 +152,9 @@ test("log a follow-along watched elsewhere", async ({ page }) => {
 
 test("add and remove an own video", async ({ page }) => {
   await blockYouTube(page);
-  await page.goto("/train/follow-along");
-  const title = "Test video abcdefghijk";
-  const card = page.getByRole("listitem").filter({ hasText: title });
-
-  // A retry may find the first attempt's video: remove it first.
-  if (await card.isVisible()) {
-    page.once("dialog", (dialog) => void dialog.accept());
-    await card.getByRole("button", { name: `Remove ${title}` }).click();
-    await expect(card).toHaveCount(0);
-  }
+  await removeTestVideo(page);
+  const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
+  const title = TEST_VIDEO;
 
   const form = page.locator("form").filter({ hasText: "YouTube link" });
   await page.getByText("Add your own video").click();

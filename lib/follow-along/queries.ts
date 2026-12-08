@@ -65,10 +65,31 @@ export async function findVideo(
   supabase: Supabase,
   videoId: string,
 ): Promise<Video | null> {
-  const { data } = await supabase
+  // Curated ids can't be added as own videos, so the library answers first.
+  const curated = curatedVideo(videoId);
+  if (curated) return curated;
+  const { data, error } = await supabase
     .from("user_videos")
     .select(COLUMNS)
     .eq("video_id", videoId)
     .maybeSingle();
-  return (data ? toVideo(data) : null) ?? curatedVideo(videoId);
+  if (error) throw new Error("Could not load the video.");
+  return data ? toVideo(data) : null;
+}
+
+/** Which of these ids the user may play or plan, in one query. */
+export async function knownVideoIds(
+  supabase: Supabase,
+  videoIds: string[],
+): Promise<Set<string>> {
+  const known = new Set(videoIds.filter((id) => curatedVideo(id)));
+  const rest = videoIds.filter((id) => !known.has(id));
+  if (rest.length === 0) return known;
+  const { data, error } = await supabase
+    .from("user_videos")
+    .select("video_id")
+    .in("video_id", rest);
+  if (error) throw new Error("Could not load your videos.");
+  for (const row of data ?? []) known.add(row.video_id);
+  return known;
 }

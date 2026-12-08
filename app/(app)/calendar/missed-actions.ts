@@ -31,7 +31,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 async function missedRow(supabase: Supabase, id: string, today: string) {
   const { data } = await supabase
     .from("planned_sessions")
-    .select("id, date, type, title, routine_id, minutes")
+    .select("id, date, type, title, routine_id, video_id, minutes")
     .eq("id", id)
     .lt("date", today)
     .eq("status", "planned")
@@ -138,6 +138,7 @@ export async function logMissed(input: MissedLogInput): Promise<ActionResult> {
       type: missed.type,
       date: missed.date,
       routine_id: missed.routine_id,
+      video_id: missed.video_id,
       planned_session_id: missed.id,
     })
     .select("id")

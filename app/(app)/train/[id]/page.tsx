@@ -61,9 +61,10 @@ export default async function WorkoutPage({
     );
   }
   if (mode === "video") {
-    // Started without a video (shouldn't happen): pick one.
-    if (!session.video_id) redirect("/train/follow-along");
-    const video = await findVideo(await createClient(), session.video_id);
+    // Without a video (shouldn't happen) it can still be logged or discarded.
+    const video = session.video_id
+      ? await findVideo(await createClient(), session.video_id)
+      : null;
     return (
       <FollowAlongSession
         sessionId={session.id}

@@ -47,5 +47,7 @@ export default defineConfig({
     port: PORT,
     reuseExistingServer: !isCI,
     timeout: 120_000,
+    // The db specs add an own video: its YouTube lookup is stubbed (never in production).
+    env: withSupabase ? { E2E_OEMBED_STUB: "1" } : {},
   },
 });

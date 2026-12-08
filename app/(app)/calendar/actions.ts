@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { todayInZone } from "@/lib/dates/today-in-zone";
-import { findVideo } from "@/lib/follow-along/queries";
+import { knownVideoIds } from "@/lib/follow-along/queries";
 import { MAX_PROGRAMS } from "@/lib/planning/constants";
 import { regenerateFromToday } from "@/lib/planning/ensure";
 import {
@@ -89,10 +89,8 @@ export async function saveTemplate(
   const videoIds = days.flatMap((d) =>
     d.type === "follow_along" && d.videoId ? [d.videoId] : [],
   );
-  const found = await Promise.all(
-    videoIds.map((id) => findVideo(supabase, id)),
-  );
-  if (found.some((video) => video === null)) {
+  const known = await knownVideoIds(supabase, videoIds);
+  if (videoIds.some((id) => !known.has(id))) {
     return { ok: false, error: "That video isn't in your library any more." };
   }
 

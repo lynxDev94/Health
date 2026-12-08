@@ -9,15 +9,17 @@ import { WidePage } from "@/components/layout/wide-page";
 import { FinishForm } from "@/components/workouts/finish-form";
 import { ManualLogForm } from "@/components/workouts/manual-log-form";
 import { SetupActions } from "@/components/workouts/setup-actions";
+import { useDiscardSession } from "@/components/workouts/use-discard-session";
 import { useWakeLock } from "@/components/workouts/use-wake-lock";
 import { WorkoutsSkeleton } from "@/components/workouts/workouts-skeleton";
 import {
-  NOCOOKIE_HOST,
-  PLAYER_STATE,
-  type YouTubePlayer,
-  embedUrl,
-  loadYouTubeApi,
-} from "@/lib/follow-along/youtube-api";
+  type WatchClock,
+  played,
+  playedMs,
+  saved,
+  stopped,
+} from "@/lib/follow-along/watch-clock";
+import { PLAYING, embedUrl } from "@/lib/follow-along/youtube-embed";
 import {
   MIN_WATCHED_SECONDS,
   loggedSeconds,
@@ -27,8 +29,11 @@ import { formatClock } from "@/lib/workouts/format";
 import { parseWatchState } from "@/lib/workouts/timer-state";
 import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
 
+import { usePlayerEmbed } from "./use-player-embed";
+
 export type SessionVideo = {
-  id: string;
+  /** null for a session without a video: it can still be logged or discarded */
+  id: string | null;
   title: string;
   channel: string | null;
   /** null when the video is no longer in the library: the player reports it */
@@ -37,6 +42,7 @@ export type SessionVideo = {
 };
 
 type Props = { sessionId: string; startedAt: string; video: SessionVideo };
+type Step = "watch" | "finish" | "manual";
 
 /** While playing, the watched time is saved this often (a reload loses at most this). */
 const SAVE_EVERY_MS = 5000;
@@ -51,115 +57,98 @@ export function FollowAlongSession({ sessionId, startedAt, video }: Props) {
   const [stored, setStored] = useStoredTimer(sessionId, parseWatchState);
   const watchedMs = stored?.watchedMs ?? 0;
   const [playing, setPlaying] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const [duration, setDuration] = useState(video.seconds);
-  const [apiFailed, setApiFailed] = useState(false);
-  const [step, setStep] = useState<"watch" | "finish" | "manual">("watch");
-  const host = useRef<HTMLDivElement>(null);
-  const player = useRef<YouTubePlayer | null>(null);
-  // Start of the stretch now playing: a ref for the player's callbacks, state for
-  // the screen. Both change together, only in handlers.
-  const sinceRef = useRef<number | null>(null);
+  const [step, setStep] = useState<Step>(video.id ? "watch" : "manual");
+  // The clock lives in a ref for the player's handlers; `since` mirrors it for the screen.
+  const clock = useRef<WatchClock>({ watchedMs: 0, since: null });
   const [since, setSince] = useState<number | null>(null);
-  // The latest saved total, for the player's callbacks (they outlive renders).
-  const watchedRef = useRef(watchedMs);
+  const lengthSaved = useRef(false);
   useEffect(() => {
-    watchedRef.current = watchedMs;
+    clock.current = { ...clock.current, watchedMs };
   }, [watchedMs]);
   useWakeLock(playing);
 
-  const startStretch = useCallback((at: number | null) => {
-    sinceRef.current = at;
-    setSince(at);
-  }, []);
-
-  /** Adds the time played since the last save to the stored total. */
-  const flush = useCallback(
-    (stillPlaying: boolean) => {
-      const start = sinceRef.current;
-      if (start === null) return;
-      const at = Date.now();
-      startStretch(stillPlaying ? at : null);
-      watchedRef.current += Math.max(0, at - start);
-      setStored({ watchedMs: watchedRef.current });
+  const change = useCallback(
+    (next: (c: WatchClock, now: number) => WatchClock) => {
+      const before = clock.current;
+      const after = next(before, Date.now());
+      clock.current = after;
+      setSince(after.since);
+      if (after.watchedMs !== before.watchedMs) {
+        setStored({ watchedMs: after.watchedMs });
+      }
     },
-    [setStored, startStretch],
+    [setStored],
   );
 
-  useEffect(() => {
-    if (!hydrated || step !== "watch" || !host.current) return;
-    let cancelled = false;
-    const container = host.current;
-    loadYouTubeApi()
-      .then((YT) => {
-        if (cancelled) return;
-        // The API replaces the element it gets with its iframe: give it one React
-        // doesn't own.
-        const element = document.createElement("div");
-        container.append(element);
-        player.current = new YT.Player(element, {
-          host: NOCOOKIE_HOST,
-          videoId: video.id,
-          width: "100%",
-          height: "100%",
-          playerVars: { playsinline: 1, rel: 0, fs: 1 },
-          events: {
-            onReady: ({ target }) => {
-              const seconds = Math.round(target.getDuration());
-              if (seconds <= 0) return;
-              setDuration(seconds);
-              if (video.own) void saveVideoLength(video.id, seconds);
-            },
-            onStateChange: ({ data }) => {
-              if (data === PLAYER_STATE.PLAYING) {
-                if (sinceRef.current === null) startStretch(Date.now());
-                setPlaying(true);
-              } else {
-                flush(false);
-                setPlaying(false);
-              }
-            },
-          },
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setApiFailed(true);
-      });
-    return () => {
-      cancelled = true;
-      flush(false);
-      player.current?.destroy();
-      player.current = null;
-      container.replaceChildren();
-    };
-  }, [hydrated, step, video.id, video.own, flush, startStretch]);
+  const { frame, tracking, pause } = usePlayerEmbed(
+    hydrated && video.id !== null,
+    {
+      onState: (state) => {
+        const isPlaying = state === PLAYING;
+        change(isPlaying ? played : stopped);
+        setPlaying(isPlaying);
+      },
+      onDuration: (seconds) => {
+        setDuration(seconds);
+        // An own video's typed minutes are corrected once, only when they differ.
+        if (
+          video.own &&
+          video.id &&
+          !lengthSaved.current &&
+          videoMinutes(seconds) !== videoMinutes(video.seconds ?? 0)
+        ) {
+          lengthSaved.current = true;
+          saveVideoLength(video.id, seconds).catch(() => undefined);
+        }
+      },
+    },
+  );
 
+  // Save the running total now and then, so a reload or a closed tab loses little.
   useEffect(() => {
     if (!playing) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
-    const save = window.setInterval(() => flush(true), SAVE_EVERY_MS);
+    const save = window.setInterval(() => change(saved), SAVE_EVERY_MS);
+    return () => window.clearInterval(save);
+  }, [playing, change]);
+
+  // A hidden page (locked phone, another app) isn't counted: stop, and carry on when it
+  // shows again if the video still plays (phones pause it, and the player then says so).
+  useEffect(() => {
+    if (!playing) return;
+    const onVisibility = () =>
+      change(document.visibilityState === "hidden" ? stopped : played);
+    const onPageHide = () => change(stopped);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
-      window.clearInterval(tick);
-      window.clearInterval(save);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
     };
-  }, [playing, flush]);
+  }, [playing, change]);
+
+  // Leaving the page while playing keeps what played.
+  useEffect(() => () => change(stopped), [change]);
 
   if (!hydrated) return <WorkoutsSkeleton label="Loading workout" />;
 
-  const liveMs =
-    watchedMs + (playing && since !== null ? Math.max(0, now - since) : 0);
-  const watchedSeconds = liveMs / 1000;
+  function done() {
+    pause();
+    change(stopped);
+    setPlaying(false);
+    setStep(
+      clock.current.watchedMs / 1000 >= MIN_WATCHED_SECONDS
+        ? "finish"
+        : "manual",
+    );
+  }
+
+  const watchedSeconds = watchedMs / 1000;
   const logged =
     duration === null
       ? Math.round(watchedSeconds)
       : loggedSeconds({ watchedSeconds, videoSeconds: duration });
-
-  function done() {
-    player.current?.pauseVideo();
-    flush(false);
-    setPlaying(false);
-    setStep(watchedSeconds >= MIN_WATCHED_SECONDS ? "finish" : "manual");
-  }
+  const minutes = duration === null ? undefined : videoMinutes(duration);
 
   return (
     <WidePage className="gap-4">
@@ -178,19 +167,21 @@ export function FollowAlongSession({ sessionId, startedAt, video }: Props) {
       </header>
 
       <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:items-start md:gap-6">
-        {step === "watch" ? (
-          <div className="-mx-5 aspect-video overflow-hidden bg-inverse md:mx-0 md:rounded-[18px]">
-            {apiFailed ? (
-              <iframe
-                src={embedUrl(video.id)}
-                title={video.title}
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                allowFullScreen
-                className="size-full"
-              />
-            ) : (
-              <div ref={host} className="size-full" />
-            )}
+        {video.id ? (
+          // Kept mounted while finishing, so "Back to the video" resumes where it was.
+          <div
+            hidden={step !== "watch"}
+            className="-mx-5 aspect-video overflow-hidden bg-inverse md:mx-0 md:rounded-[18px]"
+          >
+            <iframe
+              ref={frame}
+              src={embedUrl(video.id, window.location.origin)}
+              title={video.title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin"
+              className="size-full"
+            />
           </div>
         ) : null}
 
@@ -198,10 +189,7 @@ export function FollowAlongSession({ sessionId, startedAt, video }: Props) {
           <div>
             <h2 className="text-lg leading-snug font-bold">{video.title}</h2>
             <p className="text-sm text-muted-foreground">
-              {[
-                video.channel,
-                duration === null ? null : `${videoMinutes(duration)} min`,
-              ]
+              {[video.channel, minutes === undefined ? null : `${minutes} min`]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -209,15 +197,17 @@ export function FollowAlongSession({ sessionId, startedAt, video }: Props) {
 
           {step === "watch" ? (
             <>
-              <p
-                role="timer"
-                aria-label="Time played here"
-                className="text-sm text-foreground-soft tabular-nums"
-              >
-                {apiFailed
-                  ? "Time isn't counted with this player: you'll enter the minutes when done."
-                  : `Played here: ${formatClock(watchedSeconds)}${duration === null ? "" : ` of ${formatClock(duration)}`}`}
-              </p>
+              {tracking === "off" ? (
+                <p className="text-sm text-foreground-soft">
+                  Time isn&apos;t counted with this player: you&apos;ll enter
+                  the minutes when done.
+                </p>
+              ) : (
+                <PlayedClock
+                  clock={{ watchedMs, since: playing ? since : null }}
+                  duration={duration}
+                />
+              )}
               <button
                 type="button"
                 onClick={done}
@@ -243,32 +233,97 @@ export function FollowAlongSession({ sessionId, startedAt, video }: Props) {
                 startedAt={startedAt}
                 extra={{ activeSeconds: logged }}
               />
-              <button
-                type="button"
-                onClick={() => setStep("watch")}
-                className="h-11 text-sm font-semibold text-muted-foreground"
-              >
-                Back to the video
-              </button>
+              <BackToVideo onBack={() => setStep("watch")} />
             </section>
-          ) : (
+          ) : video.id ? (
             <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
               <p className="text-sm text-foreground-soft">
-                {apiFailed
-                  ? "How long did you follow along?"
-                  : "Less than a minute played here. How long did you follow along?"}
+                {tracking === "on"
+                  ? "Less than a minute played here. How long did you follow along?"
+                  : "How long did you follow along?"}
               </p>
               <ManualLogForm
                 sessionId={sessionId}
-                initialMinutes={
-                  duration === null ? undefined : videoMinutes(duration)
-                }
+                initialMinutes={minutes}
                 onCancel={() => setStep("watch")}
+                cancelLabel="Back to the video"
               />
             </section>
+          ) : (
+            <NoVideoStep sessionId={sessionId} minutes={minutes} />
           )}
         </div>
       </div>
     </WidePage>
+  );
+}
+
+function BackToVideo({ onBack }: { onBack: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      className="h-11 text-sm font-semibold text-muted-foreground"
+    >
+      Back to the video
+    </button>
+  );
+}
+
+/** A session without a video (shouldn't happen): log the minutes or throw it away. */
+function NoVideoStep({
+  sessionId,
+  minutes,
+}: {
+  sessionId: string;
+  minutes: number | undefined;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const { discard } = useDiscardSession(sessionId, setError);
+  return (
+    <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
+      <p className="text-sm text-foreground-soft">
+        How long did you follow along?
+      </p>
+      <ManualLogForm
+        sessionId={sessionId}
+        initialMinutes={minutes}
+        onCancel={discard}
+        cancelLabel="Discard workout"
+      />
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-sm text-destructive empty:hidden"
+      >
+        {error ?? ""}
+      </p>
+    </section>
+  );
+}
+
+/** "Played here: 2:05 of 13:54", ticking each second while the video plays. */
+function PlayedClock({
+  clock,
+  duration,
+}: {
+  clock: WatchClock;
+  duration: number | null;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (clock.since === null) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [clock.since]);
+  return (
+    <p
+      role="timer"
+      aria-label="Time played here"
+      className="text-sm text-foreground-soft tabular-nums"
+    >
+      Played here: {formatClock(playedMs(clock, now) / 1000)}
+      {duration === null ? "" : ` of ${formatClock(duration)}`}
+    </p>
   );
 }

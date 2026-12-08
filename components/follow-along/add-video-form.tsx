@@ -86,7 +86,9 @@ export function AddVideoForm() {
             Type
             <select
               value={kind}
-              onChange={(e) => setKind(e.target.value as VideoKind)}
+              onChange={(e) =>
+                setKind(VIDEO_KINDS.find((k) => k === e.target.value) ?? kind)
+              }
               className={field}
             >
               {VIDEO_KINDS.map((k) => (
@@ -100,7 +102,11 @@ export function AddVideoForm() {
             Level
             <select
               value={level}
-              onChange={(e) => setLevel(e.target.value as VideoLevel)}
+              onChange={(e) =>
+                setLevel(
+                  VIDEO_LEVELS.find((l) => l === e.target.value) ?? level,
+                )
+              }
               className={field}
             >
               {VIDEO_LEVELS.map((l) => (

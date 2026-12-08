@@ -724,17 +724,19 @@ export async function startFollowAlong(videoId: string): Promise<ActionResult> {
 
   const { data: planned } = await supabase
     .from("planned_sessions")
-    .select("id, type, status")
+    .select("id, type, status, workout_sessions(id)")
     .eq("date", today)
     .maybeSingle();
+  // Only the first video of a planned follow-along day counts as doing that day.
+  const linkPlan =
+    planned?.type === "follow_along" &&
+    planned.status === "planned" &&
+    planned.workout_sessions.length === 0;
   const result = await startSessionFrom(supabase, user.id, {
     type: "follow_along",
     date: today,
     routineId: null,
-    plannedSessionId:
-      planned?.type === "follow_along" && planned.status === "planned"
-        ? planned.id
-        : null,
+    plannedSessionId: linkPlan ? planned.id : null,
     videoId: video.id,
     exercises: [],
     timed: null,
@@ -760,6 +762,10 @@ export async function repeatSession(sessionId: string): Promise<ActionResult> {
     .maybeSingle();
   const type = sessionTypeSchema.safeParse(source?.type);
   if (!source || !type.success) return { ok: false, error: INVALID };
+  // A follow-along logged without a video (a missed day): choose one instead.
+  if (type.data === "follow_along" && !source.video_id) {
+    redirect("/train/follow-along");
+  }
 
   const exercises = [...source.session_exercises]
     .sort((a, b) => a.position - b.position)

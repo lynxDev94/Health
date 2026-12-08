@@ -57,6 +57,8 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  -- Two adds at once can't both pass the count.
+  perform pg_advisory_xact_lock(hashtext('user_videos:' || new.user_id::text));
   if (select count(*) from public.user_videos where user_id = new.user_id) >= 200 then
     raise exception 'at most 200 videos' using errcode = '23514';
   end if;

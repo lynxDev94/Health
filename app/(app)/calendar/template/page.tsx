@@ -94,7 +94,10 @@ export default async function TemplatePage({
             type: day?.type ?? null,
             title: day?.title ?? "",
             routineId: day?.routineId ?? null,
-            videoId: day?.videoId ?? null,
+            // A video removed since: the day falls back to "pick one when I start".
+            videoId: videos.some((v) => v.id === day?.videoId)
+              ? (day?.videoId ?? null)
+              : null,
             minutes: day?.minutes ?? null,
             note: day?.note ?? "",
           };
