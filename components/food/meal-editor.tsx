@@ -18,7 +18,6 @@ import {
   SAVED_NAME_MAX,
 } from "@/lib/food/constants";
 import { formatNumber } from "@/lib/format-number";
-import { cn } from "@/lib/utils";
 import { scalePer100 } from "@/lib/rules/nutrition/portion";
 import type { Macros } from "@/lib/rules/nutrition/types";
 import { logMeal } from "@/app/(app)/food/actions";
@@ -98,13 +97,12 @@ export function MealEditor(props: MealEditorProps) {
       }),
     );
 
-  // lg up: the items on the left, totals and Save on the right (the totals render in
-  // both columns, each hidden on the other layout, so phones keep their order).
+  // lg up: totals and items on the left, meal type and Save on the right.
   return (
     <div className="flex flex-col gap-3.5">
       <Columns className="lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Column className="lg:gap-3.5">
-          <MealTotals totals={totals} className="lg:hidden" />
+          <MealTotals totals={totals} />
 
           {props.note ? (
             <p className="flex items-start gap-2.5 rounded-xl bg-surface px-3 py-2.5 text-[13px] leading-snug text-foreground-soft">
@@ -171,7 +169,6 @@ export function MealEditor(props: MealEditorProps) {
           ) : null}
         </Column>
         <Column className="lg:sticky lg:top-8 lg:gap-3.5">
-          <MealTotals totals={totals} className="hidden lg:flex" />
           <fieldset>
             <legend className="sr-only">Meal</legend>
             <div className="grid grid-cols-4 gap-1">
@@ -260,15 +257,9 @@ export function MealEditor(props: MealEditorProps) {
   );
 }
 
-function MealTotals({
-  totals,
-  className,
-}: {
-  totals: Macros;
-  className?: string;
-}) {
+function MealTotals({ totals }: { totals: Macros }) {
   return (
-    <div className={cn("flex flex-col gap-1", className)}>
+    <div className="flex flex-col gap-1">
       <div className="font-display text-[44px] leading-[0.9] font-extrabold">
         {formatNumber(Math.round(totals.kcal))}
         <span className="text-xl text-muted-foreground"> KCAL</span>
