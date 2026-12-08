@@ -18,6 +18,7 @@ export function TargetsSummary({
   progress: WeeklyProgress;
   load: LoadStatus;
 }) {
+  const status = loadStatusText(load);
   const sessions = [
     { label: "Strength sessions", count: progress.sessions.strength },
     { label: "Conditioning sessions", count: progress.sessions.conditioning },
@@ -35,24 +36,31 @@ export function TargetsSummary({
       </ul>
 
       <details className="group -my-1 border-y border-border py-1">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-sm [&::-webkit-details-marker]:hidden">
-          <span className="shrink-0 font-semibold whitespace-nowrap">
-            Training load
+        <summary className="flex min-h-11 cursor-pointer list-none flex-col justify-center text-sm [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-3">
+            <span className="shrink-0 font-semibold whitespace-nowrap">
+              Training load
+            </span>
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-right font-semibold",
+                load.level === "high" && "text-warning",
+                load.level === "low" && "text-muted-foreground",
+              )}
+            >
+              {status.level}
+            </span>
+            <Info
+              size={16}
+              aria-label="What is training load?"
+              className="shrink-0 text-muted-foreground"
+            />
           </span>
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-right font-semibold",
-              load.level === "high" && "text-warning",
-              load.level === "low" && "text-muted-foreground",
-            )}
-          >
-            {loadStatusText(load)}
-          </span>
-          <Info
-            size={16}
-            aria-label="What is training load?"
-            className="shrink-0 text-muted-foreground"
-          />
+          {status.detail ? (
+            <span className="pr-7 text-right text-xs text-muted-foreground">
+              {status.detail}
+            </span>
+          ) : null}
         </summary>
         <p className="pb-2 text-[13px] text-muted-foreground">
           Each session counts its minutes × how hard it felt (1–10), added up
