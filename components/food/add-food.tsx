@@ -128,7 +128,6 @@ export function AddFood({
       </Link>
 
       <form
-        aria-labelledby="describe-title"
         className="flex flex-col gap-2.5 rounded-[22px] bg-surface p-4"
         onSubmit={(event) => {
           event.preventDefault();
@@ -139,7 +138,6 @@ export function AddFood({
         }}
       >
         <label
-          id="describe-title"
           htmlFor="describe"
           className="font-display text-[22px] leading-none font-extrabold tracking-[0.02em]"
         >
