@@ -836,6 +836,241 @@ begin
 end $$;
 reset role;
 
+-- 14. Body and food (Phase 3a): the partner (e5) has a weigh-in, a check-in, a meal with an
+--     item, a saved meal with an item and a flagged day; a1 must not see or touch them.
+insert into public.profiles (user_id, display_name)
+values ('00000000-0000-4000-8000-0000000000e5', 'Partner');
+insert into public.weigh_ins (id, user_id, date, weight_kg)
+values ('00000000-0000-4000-8000-00000000c001', '00000000-0000-4000-8000-0000000000e5', current_date, 70);
+insert into public.target_checkins (user_id, date, kind, delta_kcal, answer)
+values ('00000000-0000-4000-8000-0000000000e5', current_date, 'stall', -150, 'accepted');
+insert into public.meals (id, user_id, date, meal_type, source)
+values ('00000000-0000-4000-8000-00000000c002', '00000000-0000-4000-8000-0000000000e5', current_date, 'lunch', 'manual');
+insert into public.meal_items (id, meal_id, user_id, position, name, grams, kcal_per_100g,
+  protein_per_100g, carbs_per_100g, fat_per_100g)
+values ('00000000-0000-4000-8000-00000000c003', '00000000-0000-4000-8000-00000000c002',
+  '00000000-0000-4000-8000-0000000000e5', 0, 'Partner rice', 200, 130, 2.7, 28, 0.3);
+insert into public.saved_meals (id, user_id, name)
+values ('00000000-0000-4000-8000-00000000c004', '00000000-0000-4000-8000-0000000000e5', 'Partner shake');
+insert into public.saved_meal_items (saved_meal_id, user_id, position, name, grams,
+  kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g)
+values ('00000000-0000-4000-8000-00000000c004', '00000000-0000-4000-8000-0000000000e5', 0,
+  'Whey', 30, 400, 80, 8, 6);
+insert into public.food_days (user_id, date, not_fully_logged)
+values ('00000000-0000-4000-8000-0000000000e5', current_date, true);
+
+-- Generated totals match the grams.
+do $$
+declare v numeric;
+begin
+  select kcal into v from public.meal_items where id = '00000000-0000-4000-8000-00000000c003';
+  if v <> 260 then raise exception 'FAIL: generated kcal is % (expected 260)', v; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  n int;
+  own_meal uuid;
+  own_item uuid;
+  own_saved uuid;
+begin
+  select count(*) into n from public.weigh_ins;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner weigh-ins', n; end if;
+  select count(*) into n from public.target_checkins;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner check-ins', n; end if;
+  select count(*) into n from public.meals;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner meals', n; end if;
+  select count(*) into n from public.meal_items;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner meal items', n; end if;
+  select count(*) into n from public.saved_meals;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner saved meals', n; end if;
+  select count(*) into n from public.saved_meal_items;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner saved items', n; end if;
+  select count(*) into n from public.food_days;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner food days', n; end if;
+
+  update public.meal_items set grams = 1 where id = '00000000-0000-4000-8000-00000000c003';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed a partner meal item'; end if;
+  delete from public.meals where id = '00000000-0000-4000-8000-00000000c002';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted a partner meal'; end if;
+  delete from public.weigh_ins where id = '00000000-0000-4000-8000-00000000c001';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted a partner weigh-in'; end if;
+  update public.food_days set not_fully_logged = false;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed a partner food day'; end if;
+
+  -- Writes in another user's name or under their rows are refused.
+  begin
+    insert into public.weigh_ins (user_id, date, weight_kg)
+    values ('00000000-0000-4000-8000-0000000000e5', current_date - 1, 71);
+    raise exception 'FAIL: a1 logged a weigh-in for the partner';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.meal_items (meal_id, position, name, grams, kcal_per_100g,
+      protein_per_100g, carbs_per_100g, fat_per_100g)
+    values ('00000000-0000-4000-8000-00000000c002', 1, 'planted', 100, 100, 1, 1, 1);
+    raise exception 'FAIL: a1 added an item to the partner''s meal';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.saved_meal_items (saved_meal_id, position, name, grams, kcal_per_100g,
+      protein_per_100g, carbs_per_100g, fat_per_100g)
+    values ('00000000-0000-4000-8000-00000000c004', 1, 'planted', 100, 100, 1, 1, 1);
+    raise exception 'FAIL: a1 added an item to the partner''s saved meal';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    perform public.log_saved_meal('00000000-0000-4000-8000-00000000c004', current_date, 'lunch');
+    raise exception 'FAIL: a1 logged the partner''s saved meal';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.delete_meal_item('00000000-0000-4000-8000-00000000c003');
+    raise exception 'FAIL: a1 deleted the partner''s meal item';
+  exception when no_data_found then null;
+  end;
+
+  -- Own writes work through the functions; totals are generated, not writable.
+  own_meal := public.log_meal(current_date, 'lunch', null, 'manual', false,
+    '[{"name":"Rice","grams":200,"kcal_per_100g":130,"protein_per_100g":2.7,"carbs_per_100g":28,"fat_per_100g":0.3},
+      {"name":"Chicken","grams":150,"kcal_per_100g":165,"protein_per_100g":31,"carbs_per_100g":0,"fat_per_100g":3.6}]');
+  select sum(kcal) into n from public.meal_items where meal_id = own_meal;
+  if n <> 508 then raise exception 'FAIL: logged meal totals % kcal (expected 507.5 → 508)', n; end if;
+  begin
+    update public.meal_items set kcal = 1 where meal_id = own_meal;
+    raise exception 'FAIL: a1 wrote a generated total';
+  exception when insufficient_privilege or generated_always then null;
+  end;
+  begin
+    perform public.log_meal(current_date, 'lunch', null, 'manual', false, '[]');
+    raise exception 'FAIL: a meal without items was logged';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.log_meal(current_date - 40, 'lunch', null, 'manual', false,
+      '[{"name":"Old","grams":100,"kcal_per_100g":100,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]');
+    raise exception 'FAIL: a meal 40 days back was logged';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.log_meal(current_date, 'brunch', null, 'manual', false,
+      '[{"name":"X","grams":100,"kcal_per_100g":100,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]');
+    raise exception 'FAIL: an unknown meal type was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.log_meal(current_date, 'lunch', null, 'manual', false,
+      '[{"name":"X","grams":100,"kcal_per_100g":1000,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]');
+    raise exception 'FAIL: 1000 kcal per 100 g was accepted';
+  exception when check_violation or numeric_value_out_of_range then null;
+  end;
+
+  -- Deleting the last item removes its meal.
+  select id into own_item from public.meal_items where meal_id = own_meal and position = 0;
+  perform public.delete_meal_item(own_item);
+  select count(*) into n from public.meals where id = own_meal;
+  if n <> 1 then raise exception 'FAIL: the meal went with its first item'; end if;
+  select id into own_item from public.meal_items where meal_id = own_meal;
+  perform public.delete_meal_item(own_item);
+  select count(*) into n from public.meals where id = own_meal;
+  if n <> 0 then raise exception 'FAIL: an empty meal was left behind'; end if;
+
+  own_saved := public.save_meal_template('Shake',
+    '[{"name":"Whey","grams":30,"kcal_per_100g":400,"protein_per_100g":80,"carbs_per_100g":8,"fat_per_100g":6}]');
+  own_meal := public.log_saved_meal(own_saved, current_date, 'snack');
+  select count(*) into n from public.meals m join public.meal_items i on i.meal_id = m.id
+  where m.id = own_meal and m.source = 'saved' and m.name = 'Shake' and i.protein_g = 24;
+  if n <> 1 then raise exception 'FAIL: log_saved_meal did not copy the saved meal'; end if;
+
+  begin
+    insert into public.weigh_ins (date, weight_kg) values (current_date + 3, 80);
+    raise exception 'FAIL: a weigh-in 3 days ahead was accepted';
+  exception when check_violation then null;
+  end;
+  insert into public.weigh_ins (date, weight_kg) values (current_date, 80);
+  begin
+    update public.weigh_ins set user_id = '00000000-0000-4000-8000-0000000000e5';
+    raise exception 'FAIL: a1 changed a weigh-in owner';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Profile goal fields are checked.
+  begin
+    update public.profiles set qualities = array['strong', 'invisible']
+    where user_id = '00000000-0000-4000-8000-0000000000a1';
+    raise exception 'FAIL: an unknown quality was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.profiles set deficit_kcal = 900
+    where user_id = '00000000-0000-4000-8000-0000000000a1';
+    raise exception 'FAIL: a 900 kcal deficit was accepted';
+  exception when check_violation then null;
+  end;
+
+  -- The check-in answer moves only the caller's own adjustment.
+  perform public.answer_target_checkin(current_date, 'stall', (-150)::smallint, true);
+  select count(*) into n from public.profiles
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and calorie_adjustment_kcal = -150;
+  if n <> 1 then raise exception 'FAIL: the accepted check-in did not adjust the target'; end if;
+  begin
+    perform public.answer_target_checkin(current_date, 'stall', (-150)::smallint, true);
+    raise exception 'FAIL: a second check-in answer on the same day was accepted';
+  exception when unique_violation then null;
+  end;
+  select count(*) into n from public.profiles
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and calorie_adjustment_kcal = -150;
+  if n <> 1 then raise exception 'FAIL: a repeated check-in answer moved the target again'; end if;
+  begin
+    update public.target_checkins set answer = 'declined';
+    raise exception 'FAIL: a1 rewrote a check-in';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- 14a. The partner's rows survived, and their adjustment didn't move.
+do $$
+begin
+  if not exists (select 1 from public.meal_items where id = '00000000-0000-4000-8000-00000000c003') then
+    raise exception 'FAIL: the partner''s meal item is gone';
+  end if;
+  if (select calorie_adjustment_kcal from public.profiles
+      where user_id = '00000000-0000-4000-8000-0000000000e5') <> 0 then
+    raise exception 'FAIL: a1''s check-in moved the partner''s adjustment';
+  end if;
+end $$;
+
+-- 15. Outsider sees no body or food rows and cannot log.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.meals;
+  if n <> 0 then raise exception 'FAIL: outsider sees % meals', n; end if;
+  select count(*) into n from public.weigh_ins;
+  if n <> 0 then raise exception 'FAIL: outsider sees % weigh-ins', n; end if;
+  begin
+    perform public.log_meal(current_date, 'lunch', null, 'manual', false,
+      '[{"name":"X","grams":100,"kcal_per_100g":100,"protein_per_100g":1,"carbs_per_100g":1,"fat_per_100g":1}]');
+    raise exception 'FAIL: outsider logged a meal';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.weigh_ins (date, weight_kg) values (current_date, 80);
+    raise exception 'FAIL: outsider logged a weigh-in';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

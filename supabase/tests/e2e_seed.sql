@@ -13,7 +13,10 @@
 -- Guard: refuse to run on any database that already has real users.
 do $$
 begin
-  if exists (select 1 from auth.users where id <> '00000000-0000-4000-8000-00000000e2e0') then
+  if exists (
+    select 1 from auth.users
+    where id not in ('00000000-0000-4000-8000-00000000e2e0', '00000000-0000-4000-8000-00000000e2e1')
+  ) then
     raise exception 'e2e_seed.sql refused: this database already has users (not a fresh local stack)';
   end if;
 end $$;
@@ -61,8 +64,17 @@ insert into auth.identities (
 
 insert into public.allowed_emails (email) values ('e2e@example.test');
 
-insert into public.profiles (user_id, display_name, timezone)
-values ('00000000-0000-4000-8000-00000000e2e0', 'E2E Tester', 'UTC');
+-- Onboarded (Phase 3a), so the specs land on Today rather than onboarding.
+insert into public.profiles (
+  user_id, display_name, timezone, sex, birth_year, height_cm, activity_level, training_days,
+  goal_direction, goal_weight_kg, qualities, equipment, onboarded_at
+) values (
+  '00000000-0000-4000-8000-00000000e2e0', 'E2E Tester', 'UTC', 'male', 1990, 180, 'desk', 4,
+  'lose', 80, '{strong}', '{gym}', now()
+);
+
+insert into public.weigh_ins (user_id, date, weight_kg)
+values ('00000000-0000-4000-8000-00000000e2e0', current_date - 7, 90);
 
 -- Phase 2b: an active program with default targets, two routines and a template with a
 -- session on every weekday, so the planning e2e finds a planned session whatever day CI
@@ -96,3 +108,47 @@ values
   ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 5, 'gym', 'Push day', '00000000-0000-4000-8000-00000000e211', 55, null),
   ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 6, 'kettlebell', 'Kettlebell', null, 30, null),
   ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 7, 'youtube', 'YouTube workout', null, 30, 'any follow-along');
+
+-- A second user who has not been through onboarding (e2e/onboarding.db.spec.ts). The
+-- profile row exists, as the auth callback creates it on first sign-in.
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values (
+  '00000000-0000-0000-0000-000000000000',
+  '00000000-0000-4000-8000-00000000e2e1',
+  'authenticated',
+  'authenticated',
+  'onboard@example.test',
+  extensions.crypt('onboard-local-only-password', extensions.gen_salt('bf')),
+  now(),
+  '{"provider":"email","providers":["email","google"]}',
+  '{"full_name":"New Tester"}',
+  now(), now(), '', '', '', ''
+);
+
+insert into auth.identities (
+  id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+) values
+  (
+    gen_random_uuid(),
+    '00000000-0000-4000-8000-00000000e2e1',
+    '00000000-0000-4000-8000-00000000e2e1',
+    '{"sub":"00000000-0000-4000-8000-00000000e2e1","email":"onboard@example.test","email_verified":true}',
+    'email',
+    now(), now(), now()
+  ),
+  (
+    gen_random_uuid(),
+    'e2e-google-sub-onboard',
+    '00000000-0000-4000-8000-00000000e2e1',
+    '{"sub":"e2e-google-sub-onboard","email":"onboard@example.test","email_verified":true}',
+    'google',
+    now(), now(), now()
+  );
+
+insert into public.allowed_emails (email) values ('onboard@example.test');
+
+insert into public.profiles (user_id, display_name, timezone)
+values ('00000000-0000-4000-8000-00000000e2e1', 'New Tester', 'UTC');
