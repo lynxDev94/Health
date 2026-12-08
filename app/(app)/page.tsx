@@ -18,6 +18,7 @@ import { TodayHeader, WeekSessions } from "@/components/today/today-header";
 import { WeighInTile } from "@/components/today/weigh-in-tile";
 import { requireAppUser } from "@/lib/auth/session";
 import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userInitial } from "@/lib/profile/user-initial";
 
 export const metadata: Metadata = { title: "Today · Health" };
 
@@ -27,10 +28,7 @@ export default async function TodayPage() {
 
   return (
     <>
-      <TodayHeader
-        today={today}
-        initial={(user.displayName?.trim()[0] ?? "Me").toUpperCase()}
-      >
+      <TodayHeader today={today} initial={userInitial(user.displayName)}>
         <Suspense fallback={null}>
           <WeekSessions today={today} />
         </Suspense>

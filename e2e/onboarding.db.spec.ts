@@ -93,8 +93,10 @@ test("onboarding saves the profile and Today shows the targets", async ({
     }),
   ).toBeVisible();
 
-  // Body & goals shows the weight from onboarding.
-  await page.getByRole("link", { name: "Body and goals" }).click();
+  // Body & goals (through Settings) shows the weight from onboarding.
+  await page.getByRole("link", { name: "Profile and settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.getByRole("link", { name: /^Body & goals/ }).click();
   await expect(page).toHaveURL(/\/body$/);
   await expect(page.getByRole("region", { name: "Weight" })).toContainText(
     "110",

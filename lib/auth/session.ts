@@ -5,6 +5,7 @@ import { cache } from "react";
 import { z } from "zod";
 
 import { checkAccess } from "@/lib/auth/allowlist";
+import { safeTimeZone } from "@/lib/dates/time-zone";
 import { createClient } from "@/lib/supabase/server";
 import {
   ACCENTS,
@@ -13,26 +14,29 @@ import {
   type ColorMode,
 } from "@/lib/theme/accents";
 
-const DEFAULT_TIMEZONE = "Europe/Vilnius";
-
 const profileSchema = z.object({
   display_name: z.string().nullable().catch(null),
   theme: z.enum(ACCENTS).catch("ember"),
   color_mode: z.enum(COLOR_MODES).catch("dark"),
-  timezone: z.string().min(1).catch(DEFAULT_TIMEZONE),
+  // Always a zone Intl knows (UTC otherwise), so a bad stored value can't break a page.
+  timezone: z.string().nullable().catch(null).transform(safeTimeZone),
   onboarded_at: z.string().nullable().catch(null),
+  created_at: z.string().nullable().catch(null),
 });
 
 export const ONBOARDING_START = "/onboarding/about";
 
 export type AppUser = {
   id: string;
+  email: string | null;
   displayName: string | null;
   accent: Accent;
   colorMode: ColorMode;
   timezone: string;
   /** null until onboarding is finished */
   onboardedAt: string | null;
+  /** when the profile was created (ISO timestamp) */
+  memberSince: string | null;
 };
 
 /**
@@ -65,7 +69,9 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
     checkAccess(supabase),
     supabase
       .from("profiles")
-      .select("display_name, theme, color_mode, timezone, onboarded_at")
+      .select(
+        "display_name, theme, color_mode, timezone, onboarded_at, created_at",
+      )
       .eq("user_id", userId)
       .maybeSingle(),
   ]);
@@ -79,10 +85,15 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
   const profile = profileSchema.parse(row ?? {});
   return {
     id: userId,
+    email:
+      typeof claimsData.claims.email === "string"
+        ? claimsData.claims.email
+        : null,
     displayName: profile.display_name,
     accent: profile.theme,
     colorMode: profile.color_mode,
     timezone: profile.timezone,
     onboardedAt: profile.onboarded_at,
+    memberSince: profile.created_at,
   };
 });

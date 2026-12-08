@@ -10,7 +10,7 @@ export function TodayHeader({
   children,
 }: {
   today: IsoDate;
-  /** first letter of the name, for the Body & goals button */
+  /** first letter of the name, for the Settings button */
   initial: string;
   /** the week's "n of m sessions", streamed in */
   children: React.ReactNode;
@@ -28,8 +28,8 @@ export function TodayHeader({
         {children}
       </span>
       <Link
-        href="/body"
-        aria-label="Body and goals"
+        href="/settings"
+        aria-label="Profile and settings"
         className="ml-3 flex size-11 shrink-0 items-center justify-center rounded-full bg-inverse text-base font-extrabold text-inverse-foreground"
       >
         <span aria-hidden="true">{initial}</span>
