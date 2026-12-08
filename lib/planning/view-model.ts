@@ -35,13 +35,24 @@ export type PlanItem =
       id: string;
       type: SessionType;
       label: string;
-      /** "Skipped", "Moved to Friday", "Swapped", "Moved here" */
+      /** "Skipped", "Moved to Friday", "Swapped", "Moved from Tuesday" */
       badge: string | null;
+      /** the session this day had before, and where it went */
+      previous: Previous | null;
       /** skipped or moved away: shown muted, not as a missed day */
       inactive: boolean;
       lighten: string | null;
     }
-  | { kind: "rest"; id: string; label: string; badge: string | null };
+  | {
+      kind: "rest";
+      id: string;
+      label: string;
+      badge: string | null;
+      previous: Previous | null;
+    };
+
+/** "Pull A" + "Moved to Saturday" or "Replaced by Push A" */
+export type Previous = { name: string; fate: string };
 
 export type DayRow = {
   date: IsoDate;
@@ -66,6 +77,28 @@ export function planLabel(
   return row.minutes ? `${name} · ${row.minutes} min` : name;
 }
 
+/** A session's short name: the routine, the title, or the type ("Push A", "Kettlebell"). */
+export function sessionName(
+  row: Pick<PlannedRow, "title" | "routineName"> & { type: SessionType },
+): string {
+  return row.routineName ?? row.title ?? SESSION_LABELS[row.type];
+}
+
+/**
+ * The session a day had before a swap or move, and where it went, so nothing silently
+ * disappears: "Pull A · Moved to Saturday", "Pull A · Replaced by Push A".
+ */
+function previousFor(row: PlannedRow): Previous | null {
+  const before = row.swappedFrom;
+  if (!before?.type || row.status !== "planned") return null;
+  const name = sessionName({ ...before, type: before.type });
+  if (before.movedTo) {
+    return { name, fate: `Moved to ${weekdayName(before.movedTo)}` };
+  }
+  const now = row.type ? sessionName({ ...row, type: row.type }) : "rest";
+  return { name, fate: `Replaced by ${now}` };
+}
+
 function doneItem(session: FinishedSession): DoneItem {
   const minutes = Math.round((session.durationSeconds ?? 0) / 60);
   return {
@@ -84,11 +117,11 @@ function badgeFor(row: PlannedRow): string | null {
     const to = row.swappedFrom?.movedTo;
     return to ? `Moved to ${weekdayName(to)}` : "Moved";
   }
-  if (row.source === "swapped") {
-    const to = row.swappedFrom?.movedTo;
-    return to ? `Moved to ${weekdayName(to)}` : "Swapped";
+  if (row.source === "swapped") return "Swapped";
+  if (row.source === "moved") {
+    const from = row.swappedFrom?.movedFrom;
+    return from ? `Moved from ${weekdayName(from)}` : "Moved here";
   }
-  if (row.source === "moved") return "Moved here";
   return null;
 }
 
@@ -99,6 +132,7 @@ function planItem(row: PlannedRow): PlanItem {
       id: row.id,
       label: planLabel(row),
       badge: badgeFor(row),
+      previous: previousFor(row),
     };
   }
   return {
@@ -107,6 +141,7 @@ function planItem(row: PlannedRow): PlanItem {
     type: row.type,
     label: planLabel(row),
     badge: badgeFor(row),
+    previous: previousFor(row),
     inactive: row.status !== "planned",
     lighten:
       row.lightenFamily && row.lightenPct

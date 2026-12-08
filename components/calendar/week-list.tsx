@@ -1,7 +1,11 @@
 import { ArrowLeftRight, Check } from "lucide-react";
 import Link from "next/link";
 
-import { type DayRow, TYPE_OUTLINE } from "@/lib/planning/view-model";
+import {
+  type DayRow,
+  type Previous,
+  TYPE_OUTLINE,
+} from "@/lib/planning/view-model";
 import { cn } from "@/lib/utils";
 
 import { StartPlannedButton } from "./start-planned-button";
@@ -64,10 +68,13 @@ function PlanLine({ row }: { row: DayRow }) {
   const plan = row.plan!;
   if (plan.kind === "rest") {
     return (
-      <p className="text-sm text-muted-foreground">
-        {plan.label}
-        {plan.badge ? ` · ${plan.badge}` : null}
-      </p>
+      <div className="flex flex-col gap-0.5">
+        <p className="text-sm text-muted-foreground">
+          {plan.label}
+          {plan.badge ? ` · ${plan.badge}` : null}
+        </p>
+        <PreviousLine previous={plan.previous} indent={false} />
+      </div>
     );
   }
   return (
@@ -99,11 +106,28 @@ function PlanLine({ row }: { row: DayRow }) {
           <StartPlannedButton className="min-h-11 min-w-11 px-1 text-[13px] font-bold text-primary-text" />
         ) : null}
       </div>
+      <PreviousLine previous={plan.previous} indent />
       {plan.lighten ? (
         <p className="pl-7 text-xs text-muted-foreground">
           Lighter: {plan.lighten}
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** The session the day had before, struck through, with where it went. */
+function PreviousLine({
+  previous,
+  indent,
+}: {
+  previous: Previous | null;
+  indent: boolean;
+}) {
+  if (!previous) return null;
+  return (
+    <p className={cn("text-xs text-muted-foreground", indent && "pl-7")}>
+      <span className="line-through">{previous.name}</span> · {previous.fate}
+    </p>
   );
 }

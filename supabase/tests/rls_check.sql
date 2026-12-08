@@ -729,6 +729,44 @@ begin
     raise exception 'FAIL: a1 moved the partner''s planned day';
   exception when no_data_found then null;
   end;
+
+  -- A day with its own session ("today" is passed in, so use untrained future days):
+  -- the move needs a choice; moving it to a free day or replacing it keeps it on record.
+  insert into public.planned_sessions (date, program_id, type, minutes) values
+    (current_date + 4, own_program, 'boxing', 30),
+    (current_date + 5, own_program, 'gym', 50),
+    (current_date + 7, own_program, null, null),
+    (current_date + 8, own_program, 'boxing', 30),
+    (current_date + 9, own_program, 'gym', 50);
+  select id into missed_day from public.planned_sessions where date = current_date + 4;
+  begin
+    perform public.move_missed_to_today(missed_day, current_date + 5);
+    raise exception 'FAIL: a move replaced a planned session without a choice';
+  exception when object_in_use then null;
+  end;
+  perform public.move_missed_to_today(missed_day, current_date + 5,
+    (select id from public.planned_sessions where date = current_date + 7));
+  select count(*) into n from public.planned_sessions
+  where date = current_date + 5 and type = 'boxing' and source = 'moved'
+    and swapped_from ->> 'type' = 'gym'
+    and (swapped_from ->> 'moved_to')::date = current_date + 7
+    and (swapped_from ->> 'moved_from')::date = current_date + 4;
+  if n <> 1 then raise exception 'FAIL: the missed session did not take the day'; end if;
+  select count(*) into n from public.planned_sessions
+  where date = current_date + 7 and type = 'gym' and source = 'moved'
+    and (swapped_from ->> 'moved_from')::date = current_date + 5;
+  if n <> 1 then raise exception 'FAIL: the day''s own session did not move'; end if;
+  select count(*) into n from public.planned_sessions
+  where id = missed_day and status = 'moved' and missed_handled_at is not null;
+  if n <> 1 then raise exception 'FAIL: the missed day was not marked moved'; end if;
+
+  select id into missed_day from public.planned_sessions where date = current_date + 8;
+  perform public.move_missed_to_today(missed_day, current_date + 9, null, true);
+  select count(*) into n from public.planned_sessions
+  where date = current_date + 9 and type = 'boxing'
+    and swapped_from ->> 'type' = 'gym' and swapped_from ->> 'moved_to' is null;
+  if n <> 1 then raise exception 'FAIL: replacing did not keep the old session on record'; end if;
+
   begin
     perform public.move_routine_exercise('00000000-0000-4000-8000-00000000f004', 'up');
     raise exception 'FAIL: a1 reordered the partner''s routine';

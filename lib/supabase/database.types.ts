@@ -689,7 +689,12 @@ export type Database = {
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
       move_missed_to_today: {
-        Args: { p_missed_id: string; p_today: string };
+        Args: {
+          p_displace_to?: string;
+          p_missed_id: string;
+          p_replace?: boolean;
+          p_today: string;
+        };
         Returns: undefined;
       };
       move_routine_exercise: {

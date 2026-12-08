@@ -25,6 +25,5 @@
 - [ ] **Verdict page speed** (perf M1): one history query for all of a routine's exercises instead of one per exercise; load the routine alongside the week.
 - [ ] **Month page speed** (perf M2): plan only the visible weeks once, and read habits for the month only, not 400 days.
 - [ ] **Smaller perf items** (perf L1, L3–L6): template-page round trips, FK indexes on `routine_id` columns, writes during GET renders (ensurePlan), `regenerateFromToday` round trips, `getFinishedRange` payload.
-- [ ] **Missed prompt:** hide "Move to today" when today is already trained or holds a moved session (the action already refuses it with a message), and add a "Back" from the log form.
 - [ ] **Rule test gaps** (code review): swapVerdict (rest → session, `load = 0`, done + fixable conflict, over 115 %), weeklyProgress (zero family targets, two sessions on one day), missedDay (Sunday→Monday), plannedRowsForWeek (rest day with a routine), `nextRestDay` (move it to `lib/rules/planning`).
 - [ ] **`logMissed` start time:** the session gets `started_at = now()` while `date` is the missed day.

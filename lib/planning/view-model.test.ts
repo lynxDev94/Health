@@ -106,7 +106,13 @@ describe("weekRows", () => {
         row("2026-12-07", { status: "skipped" }),
         row("2026-12-08", {
           status: "moved",
-          swappedFrom: { type: "gym", title: null, movedTo: "2026-12-09" },
+          swappedFrom: {
+            type: null,
+            title: null,
+            routineName: null,
+            movedTo: "2026-12-09",
+            movedFrom: null,
+          },
         }),
         row("2026-12-09", { source: "moved" }),
       ],
@@ -118,6 +124,49 @@ describe("weekRows", () => {
     expect(rows[2]?.plan).toMatchObject({
       badge: "Moved here",
       inactive: false,
+    });
+  });
+
+  it("keeps a moved or replaced session visible on the day it left", () => {
+    const before = {
+      type: "gym" as const,
+      title: null,
+      routineName: "Pull A",
+      movedTo: null,
+      movedFrom: "2026-12-07",
+    };
+    const rows = weekRows({
+      weekStart: "2026-12-07",
+      planned: [
+        row("2026-12-08", {
+          source: "moved",
+          routineName: "Push A",
+          swappedFrom: { ...before, movedTo: "2026-12-12" },
+        }),
+        row("2026-12-09", {
+          source: "moved",
+          routineName: "Push A",
+          swappedFrom: before,
+        }),
+        row("2026-12-12", {
+          source: "moved",
+          routineName: "Pull A",
+          swappedFrom: { ...before, type: null, movedFrom: "2026-12-08" },
+        }),
+      ],
+      finished: [],
+      today,
+    });
+    expect(rows[1]?.plan).toMatchObject({
+      badge: "Moved from Monday",
+      previous: { name: "Pull A", fate: "Moved to Saturday" },
+    });
+    expect(rows[2]?.plan).toMatchObject({
+      previous: { name: "Pull A", fate: "Replaced by Push A" },
+    });
+    expect(rows[5]?.plan).toMatchObject({
+      badge: "Moved from Tuesday",
+      previous: null,
     });
   });
 });

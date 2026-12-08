@@ -1,8 +1,8 @@
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { getMissedPrompt } from "@/lib/planning/today";
+import { type MoveOption, getMissedPrompt } from "@/lib/planning/today";
 import { weekdayName } from "@/lib/planning/view-model";
 
-import { MissedSessionPrompt } from "./missed-session-prompt";
+import { type MoveChoice, MissedSessionPrompt } from "./missed-session-prompt";
 
 /** Asks once about the most recent planned session this week that didn't happen. */
 export async function MissedSession({ today }: { today: IsoDate }) {
@@ -13,8 +13,27 @@ export async function MissedSession({ today }: { today: IsoDate }) {
       key={missed.id}
       plannedId={missed.id}
       label={missed.label}
+      name={missed.name}
       dayName={weekdayName(missed.date)}
       defaultMinutes={missed.minutes}
+      move={moveChoice(missed.move)}
     />
   );
+}
+
+function moveChoice(move: MoveOption): MoveChoice {
+  if (!move) return { kind: "none" };
+  if (move.kind === "simple") return { kind: "simple" };
+  if (move.kind === "replace") {
+    return { kind: "choose", todayName: move.todayName, moveTo: null };
+  }
+  const day = weekdayName(move.toDate);
+  return {
+    kind: "choose",
+    todayName: move.todayName,
+    moveTo: {
+      id: move.toId,
+      label: move.nextWeek ? `next week (${day})` : day,
+    },
+  };
 }

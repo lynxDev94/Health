@@ -11,7 +11,7 @@ import type {
 } from "@/lib/rules/planning/types";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import type { createClient } from "@/lib/supabase/server";
-import type { SessionType } from "@/lib/workouts/constants";
+import { SESSION_TYPES, type SessionType } from "@/lib/workouts/constants";
 
 import { DEFAULT_TARGETS } from "./constants";
 
@@ -214,11 +214,16 @@ export type PlannedRow = {
   source: "template" | "edited" | "swapped" | "moved";
   status: PlanStatus;
   missedHandledAt: string | null;
-  /** what was planned before a swap or move; on a moved-away day, where it went */
+  /**
+   * What was planned before a swap or move (type null: nothing, or a rest day), where
+   * that went (movedTo) and where this day's session came from (movedFrom).
+   */
   swappedFrom: {
-    type: string | null;
+    type: SessionType | null;
     title: string | null;
+    routineName: string | null;
     movedTo: IsoDate | null;
+    movedFrom: IsoDate | null;
   } | null;
   swapReason: string | null;
   lightenFamily: Family | null;
@@ -256,10 +261,17 @@ type PlannedQueryRow = {
 function toSwappedFrom(value: unknown): PlannedRow["swappedFrom"] {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
+  const text = (key: string): string | null => {
+    const field = record[key];
+    return typeof field === "string" ? field : null;
+  };
+  const type = text("type");
   return {
-    type: typeof record.type === "string" ? record.type : null,
-    title: typeof record.title === "string" ? record.title : null,
-    movedTo: typeof record.moved_to === "string" ? record.moved_to : null,
+    type: SESSION_TYPES.find((t) => t === type) ?? null,
+    title: text("title"),
+    routineName: text("routine_name"),
+    movedTo: text("moved_to"),
+    movedFrom: text("moved_from"),
   };
 }
 

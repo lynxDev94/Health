@@ -40,21 +40,42 @@ async function missedRow(supabase: Supabase, id: string, today: string) {
   return data;
 }
 
-/** Today takes the missed session; the missed day shows "Moved to today". */
+/** What happens to today's own planned session when a missed one takes its place. */
+export type TodayPlanChoice =
+  { kind: "move"; to: string } | { kind: "replace" };
+
+/**
+ * Today takes the missed session; the missed day shows "Moved to today". If today had
+ * its own session, it moves to the chosen free day or is replaced, as the user chose.
+ */
 export async function moveMissedToToday(
   plannedId: string,
+  todayPlan: TodayPlanChoice | null = null,
 ): Promise<ActionResult> {
   const { today, supabase } = await context();
   const id = uuidSchema.safeParse(plannedId);
   if (!id.success) return { ok: false, error: GONE };
 
+  let displaceTo: string | undefined;
+  if (todayPlan?.kind === "move") {
+    const to = uuidSchema.safeParse(todayPlan.to);
+    if (!to.success) return { ok: false, error: GONE };
+    displaceTo = to.data;
+  }
+
   await ensurePlan(supabase, today, today);
-  // One transaction; refused when today already holds a moved session or a workout.
+  // One transaction; refused when today already holds a moved session or a workout,
+  // or has its own session and the user didn't say what happens to it.
   const { error } = await supabase.rpc("move_missed_to_today", {
     p_missed_id: id.data,
     p_today: today,
+    p_displace_to: displaceTo,
+    p_replace: todayPlan?.kind === "replace",
   });
   if (error?.code === "P0002") return { ok: false, error: GONE };
+  if (error?.code === "55006") {
+    return { ok: false, error: "Choose what happens to today's session." };
+  }
   if (error?.code === "55000") {
     return {
       ok: false,

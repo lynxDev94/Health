@@ -396,17 +396,20 @@ begin
       type = day.type, title = day.title, routine_id = day.routine_id,
       minutes = day.minutes, source = 'moved',
       swapped_from = jsonb_build_object('type', target.type, 'title', target.title,
-        'routine_id', target.routine_id, 'minutes', target.minutes),
+        'routine_id', target.routine_id, 'minutes', target.minutes,
+        'moved_from', day.date),
       lighten_family = null, lighten_pct = null
     where id = target.id;
   end if;
 
-  -- Repeated swaps of a day keep the first plan as the original.
+  -- Repeated swaps of a day keep the first plan as the original. The routine name is
+  -- kept too, so the calendar can still name it if the routine is deleted later.
   original := case
     when day.source = 'swapped' and day.swapped_from is not null
       then day.swapped_from - 'moved_to'
     else jsonb_build_object('type', day.type, 'title', day.title,
-      'routine_id', day.routine_id, 'minutes', day.minutes)
+      'routine_id', day.routine_id, 'minutes', day.minutes,
+      'routine_name', (select name from public.routines where id = day.routine_id))
   end;
   update public.planned_sessions set
     type = p_type, title = p_title, routine_id = p_routine_id, minutes = p_minutes,
@@ -429,8 +432,16 @@ end;
 $$;
 
 -- "Move to today" for a missed day. Refused (55000) when today already holds a moved
--- session or a workout, so a second move never overwrites the first.
-create or replace function public.move_missed_to_today(p_missed_id uuid, p_today date)
+-- session or a workout, so a second move never overwrites the first. When today has
+-- its own planned session, the caller must say what happens to it (55006 otherwise):
+-- move it to a free (rest) day within the next two weeks, or replace it. Either way
+-- today's row keeps it in swapped_from, so the calendar can say where it went.
+create or replace function public.move_missed_to_today(
+  p_missed_id uuid,
+  p_today date,
+  p_displace_to uuid default null,
+  p_replace boolean default false
+)
 returns void
 language plpgsql
 set search_path = ''
@@ -439,6 +450,8 @@ declare
   uid uuid := (select auth.uid());
   missed public.planned_sessions;
   today_row public.planned_sessions;
+  free_row public.planned_sessions;
+  displaced boolean := false;
 begin
   select * into missed from public.planned_sessions
   where id = p_missed_id and user_id = uid and date < p_today
@@ -460,11 +473,36 @@ begin
     raise exception 'today is already taken' using errcode = '55000';
   end if;
 
+  if today_row.type is not null then
+    if p_displace_to is not null then
+      select * into free_row from public.planned_sessions
+      where id = p_displace_to and user_id = uid and status = 'planned' and type is null
+        and date > p_today and date <= p_today + 13
+      for update;
+      if not found then
+        raise exception 'free day not found' using errcode = 'P0002';
+      end if;
+      update public.planned_sessions set
+        type = today_row.type, title = today_row.title, routine_id = today_row.routine_id,
+        minutes = today_row.minutes, source = 'moved',
+        swapped_from = jsonb_build_object('type', null, 'moved_from', p_today),
+        lighten_family = null, lighten_pct = null
+      where id = free_row.id;
+      displaced := true;
+    elsif not p_replace then
+      raise exception 'today has its own session' using errcode = '55006';
+    end if;
+  end if;
+
   update public.planned_sessions set
     type = missed.type, title = missed.title, routine_id = missed.routine_id,
     minutes = missed.minutes, source = 'moved', status = 'planned',
     swapped_from = jsonb_build_object('type', today_row.type, 'title', today_row.title,
-      'routine_id', today_row.routine_id, 'minutes', today_row.minutes),
+      'routine_id', today_row.routine_id, 'minutes', today_row.minutes,
+      'routine_name', (select name from public.routines where id = today_row.routine_id),
+      'moved_from', missed.date)
+      || case when displaced then jsonb_build_object('moved_to', free_row.date)
+              else '{}'::jsonb end,
     lighten_family = null, lighten_pct = null
   where id = today_row.id;
   update public.planned_sessions set
@@ -546,8 +584,8 @@ revoke execute on function public.apply_swap(uuid, text, text, uuid, smallint, t
   from public, anon;
 grant execute on function public.apply_swap(uuid, text, text, uuid, smallint, text, uuid, jsonb)
   to authenticated;
-revoke execute on function public.move_missed_to_today(uuid, date) from public, anon;
-grant execute on function public.move_missed_to_today(uuid, date) to authenticated;
+revoke execute on function public.move_missed_to_today(uuid, date, uuid, boolean) from public, anon;
+grant execute on function public.move_missed_to_today(uuid, date, uuid, boolean) to authenticated;
 revoke execute on function public.move_routine_exercise(uuid, text) from public, anon;
 grant execute on function public.move_routine_exercise(uuid, text) to authenticated;
 revoke execute on function public.remove_routine_exercise(uuid) from public, anon;
@@ -640,7 +678,7 @@ create policy "planned_sessions: own rows"
 --   drop table public.planned_sessions, public.weekly_template_days, public.weekly_targets,
 --     public.routine_exercises, public.routines, public.programs;
 --   drop function public.apply_swap(uuid, text, text, uuid, smallint, text, uuid, jsonb),
---     public.move_missed_to_today(uuid, date), public.move_routine_exercise(uuid, text),
+--     public.move_missed_to_today(uuid, date, uuid, boolean), public.move_routine_exercise(uuid, text),
 --     public.remove_routine_exercise(uuid);
 --   drop function public.set_active_program(uuid), public.workout_sessions_refs_validate(),
 --     public.planned_sessions_validate(), public.routine_exercises_validate(),

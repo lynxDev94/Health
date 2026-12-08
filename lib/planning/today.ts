@@ -8,7 +8,8 @@ import { type MissedCandidate, missedDay } from "@/lib/rules/planning/missed";
 import { createClient } from "@/lib/supabase/server";
 import type { SessionType } from "@/lib/workouts/constants";
 
-import { planLabel } from "./view-model";
+import { ensurePlan } from "./ensure";
+import { planLabel, sessionName } from "./view-model";
 import { loadWeek } from "./week";
 
 /** This week's plan for Today's header and card (one load per request). */
@@ -16,12 +17,34 @@ export const getTodayWeek = cache(async (today: IsoDate) =>
   loadWeek(await createClient(), today, today),
 );
 
+/**
+ * What "Move to today" does to today's plan:
+ * - "simple": today is a rest day, the missed session just takes it;
+ * - "displace": today's own session moves to the next free (rest) day, within two weeks;
+ * - "replace": no free day, so today's session would be replaced (the user chooses);
+ * - null: today is already trained or already holds a moved session, so no move.
+ */
+export type MoveOption =
+  | { kind: "simple" }
+  | {
+      kind: "displace";
+      todayName: string;
+      toId: string;
+      toDate: IsoDate;
+      nextWeek: boolean;
+    }
+  | { kind: "replace"; todayName: string }
+  | null;
+
 export type MissedPrompt = {
   id: string;
   date: IsoDate;
   type: SessionType;
   label: string;
+  /** the session's short name, e.g. "Push A" */
+  name: string;
   minutes: number | null;
+  move: MoveOption;
 };
 
 /** The one missed day Today asks about, if any. */
@@ -71,6 +94,7 @@ export async function getMissedPrompt(
   const row = missed ? rows.find((r) => r.id === missed.id) : null;
   if (!missed?.type || !row) return null;
   const routine = row.routine as { name: string } | null;
+  const routineName = routine?.name ?? null;
   return {
     id: missed.id,
     date: missed.date,
@@ -78,10 +102,63 @@ export async function getMissedPrompt(
     label: planLabel({
       type: missed.type,
       title: row.title,
-      routineName: routine?.name ?? null,
+      routineName,
       minutes: row.minutes,
       note: row.note,
     }),
+    name: sessionName({ type: missed.type, title: row.title, routineName }),
     minutes: row.minutes,
+    move: await moveOption(supabase, today),
+  };
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** Mirrors the checks in the move_missed_to_today function. */
+async function moveOption(
+  supabase: Supabase,
+  today: IsoDate,
+): Promise<MoveOption> {
+  await ensurePlan(supabase, today, today);
+  const [todayRow, trainedToday] = await Promise.all([
+    supabase
+      .from("planned_sessions")
+      .select("type, title, source, routine:routines(name)")
+      .eq("date", today)
+      .maybeSingle(),
+    supabase
+      .from("workout_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("date", today),
+  ]);
+  const plan = todayRow.data;
+  if (!plan || plan.source === "moved" || trainedToday.count !== 0) return null;
+  if (plan.type === null) return { kind: "simple" };
+
+  const todayName = sessionName({
+    type: plan.type as SessionType,
+    title: plan.title,
+    routineName: (plan.routine as { name: string } | null)?.name ?? null,
+  });
+  // Next week's days may not be planned yet.
+  const nextWeekStart = addDays(startOfIsoWeek(today), 7);
+  await ensurePlan(supabase, nextWeekStart, today);
+  const { data: free } = await supabase
+    .from("planned_sessions")
+    .select("id, date")
+    .gt("date", today)
+    .lte("date", addDays(today, 13))
+    .eq("status", "planned")
+    .is("type", null)
+    .order("date")
+    .limit(1)
+    .maybeSingle();
+  if (!free) return { kind: "replace", todayName };
+  return {
+    kind: "displace",
+    todayName,
+    toId: free.id,
+    toDate: free.date,
+    nextWeek: free.date >= nextWeekStart,
   };
 }
