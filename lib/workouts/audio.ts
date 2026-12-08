@@ -14,11 +14,23 @@ export type Sounds = {
   warning: () => void;
   chime: () => void;
   restEnd: () => void;
-  speak: (text: string) => void;
+  /** Says the text, after `delayMs` if given (e.g. to clear a bell); replaces anything pending. */
+  speak: (text: string, delayMs?: number) => void;
+  /** Stops speech now and drops any delayed speech. */
+  stop: () => void;
 };
 
 export function createSounds(): Sounds {
   let context: AudioContext | null = null;
+  let pending: number | undefined;
+
+  function stopSpeech() {
+    window.clearTimeout(pending);
+    if (!("speechSynthesis" in window)) return;
+    const synth = window.speechSynthesis;
+    // WebKit can drop an utterance queued right after cancel(): only cancel when needed.
+    if (synth.speaking || synth.pending) synth.cancel();
+  }
 
   function play(tones: Tone[]) {
     if (!context) return;
@@ -70,12 +82,17 @@ export function createSounds(): Sounds {
       ]);
       navigator.vibrate?.([200, 100, 200]);
     },
-    speak(text) {
+    speak(text, delayMs = 0) {
       if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 1.1;
-      window.speechSynthesis.speak(utterance);
+      stopSpeech();
+      const say = () => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.1;
+        window.speechSynthesis.speak(utterance);
+      };
+      if (delayMs > 0) pending = window.setTimeout(say, delayMs);
+      else say();
     },
+    stop: stopSpeech,
   };
 }
