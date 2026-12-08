@@ -27,7 +27,7 @@ export function TargetsSummary({
   return (
     <section
       aria-label="Weekly targets"
-      className="flex flex-col gap-5 rounded-[18px] bg-surface p-4 lg:grid lg:grid-cols-3 lg:gap-0 lg:p-5"
+      className="flex flex-col gap-5 rounded-[18px] bg-surface p-4 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,3fr)] lg:gap-0 lg:p-5"
     >
       <ul className="flex flex-col gap-2.5 lg:pr-6">
         {sessions.map(({ label, count }) => (

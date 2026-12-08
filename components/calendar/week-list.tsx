@@ -48,7 +48,7 @@ export function WeekList({ rows }: { rows: DayRow[] }) {
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-inverse text-inverse-foreground">
                   <Check size={14} strokeWidth={3} aria-label="done" />
                 </span>
-                <span className="flex-1 truncate lg:min-w-0 lg:basis-[calc(100%-1.75rem)] lg:whitespace-normal">
+                <span className="flex-1 truncate lg:min-w-0 lg:basis-[calc(100%-1.75rem)] lg:overflow-visible lg:break-words lg:hyphens-auto lg:whitespace-normal">
                   {item.label}
                 </span>
                 <span className="text-xs text-muted-foreground lg:pl-7">
@@ -104,7 +104,7 @@ function PlanLine({ row }: { row: DayRow }) {
         />
         <span
           className={cn(
-            "flex-1 truncate lg:min-w-0 lg:basis-[calc(100%-1.75rem)] lg:whitespace-normal",
+            "flex-1 truncate lg:min-w-0 lg:basis-[calc(100%-1.75rem)] lg:overflow-visible lg:break-words lg:hyphens-auto lg:whitespace-normal",
             plan.inactive && "line-through",
           )}
         >
