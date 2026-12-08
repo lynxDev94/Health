@@ -17,9 +17,9 @@ const base: SwapResult = {
 describe("verdict text", () => {
   it("describes each check", () => {
     expect(checkLines(base).map((l) => l.detail)).toEqual([
-      "612 / 650 · on target",
-      "every family hits its target",
-      "no family twice within 48 h",
+      "612 of 650 · on target",
+      "every group hits its target",
+      "no muscle group twice within 48 h",
     ]);
   });
 
@@ -52,7 +52,7 @@ describe("verdict text", () => {
         intensityPct: 70,
       }),
     ).toBe(
-      "Saturday: train hinge lighter, at about 70 %. The rest of that day stays.",
+      "Saturday: train legs (hinge) lighter, at about 70 %. The rest of that day stays.",
     );
   });
 });

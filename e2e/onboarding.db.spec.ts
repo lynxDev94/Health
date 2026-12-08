@@ -93,6 +93,14 @@ test("onboarding saves the profile and Today shows the targets", async ({
     }),
   ).toBeVisible();
 
+  // No weekly template yet: Today asks to set up the week instead of "0 of 0".
+  await expect(
+    page.getByRole("link", { name: "Set up week", exact: true }),
+  ).toHaveAttribute("href", "/calendar/template");
+  await expect(
+    page.getByRole("region", { name: "Today's session" }),
+  ).toContainText("Set up your week");
+
   // Body & goals (through Settings) shows the weight from onboarding.
   await page.getByRole("link", { name: "Profile and settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);

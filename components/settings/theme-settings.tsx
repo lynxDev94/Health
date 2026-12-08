@@ -83,10 +83,10 @@ export function ThemeSettings({
   };
 
   return (
-    <div data-accent={look.accent} className="flex flex-col gap-4">
+    <div data-accent={look.accent} className="flex flex-col gap-7">
       {before}
       <SettingsGroup id="theme-title" title="THEME">
-        <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-3.5">
+        <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
           <fieldset className="flex gap-3">
             <legend className="sr-only">Accent colour</legend>
             {ACCENTS.map((value) => (

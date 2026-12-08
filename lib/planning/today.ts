@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { SessionType } from "@/lib/workouts/constants";
 
 import { ensurePlan } from "./ensure";
+import { getTemplate } from "./queries";
 import { planLabel, sessionName } from "./view-model";
 import { loadWeek } from "./week";
 
@@ -16,6 +17,18 @@ import { loadWeek } from "./week";
 export const getTodayWeek = cache(async (today: IsoDate) =>
   loadWeek(await createClient(), today, today),
 );
+
+/**
+ * True when the week has nothing planned because the active program's template has no
+ * training day yet (onboarding sets targets, not the template). Today then asks the
+ * user to set up their week instead of showing "0 of 0".
+ */
+export const getWeekNeedsSetup = cache(async (today: IsoDate) => {
+  const week = await getTodayWeek(today);
+  if (week.progress.total > 0) return false;
+  const template = await getTemplate(await createClient(), week.programId);
+  return !template.some((day) => day.type !== null);
+});
 
 /**
  * What "Move to today" does to today's plan:

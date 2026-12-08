@@ -1,6 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 
 import { ColorModeSync } from "@/components/color-mode-sync";
+import { ForegroundRefresh } from "@/components/foreground-refresh";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { requireAppUser } from "@/lib/auth/session";
 
@@ -30,6 +31,7 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
   return (
     <AppShell accent={user.accent}>
       <ColorModeSync mode={user.colorMode} />
+      <ForegroundRefresh />
       {children}
     </AppShell>
   );
@@ -44,7 +46,7 @@ function AppShell({
 }) {
   return (
     <div data-accent={accent} className="min-h-dvh">
-      <main className="mx-auto flex max-w-md flex-col gap-3 px-5 pt-5.5 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto flex max-w-md flex-col gap-7 px-5 pt-[max(1.375rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
       <Suspense fallback={<BottomNavView pathname={null} />}>

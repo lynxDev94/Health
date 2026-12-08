@@ -15,7 +15,16 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error || !data.user) return redirectTo(origin, "/login?error=1");
+  if (error || !data.user) {
+    // The verifier cookie set when sign-in started is missing: it finished in another
+    // browser window (e.g. Google opened from the iOS Home Screen app). Supabase reports
+    // this before any network call.
+    const otherBrowser = error?.code === "pkce_code_verifier_not_found";
+    return redirectTo(
+      origin,
+      otherBrowser ? "/login?error=other-browser" : "/login?error=1",
+    );
+  }
 
   const { user } = data;
 

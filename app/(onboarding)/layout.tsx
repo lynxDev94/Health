@@ -35,7 +35,7 @@ async function SignedInShell({ children }: { children: ReactNode }) {
 function Shell({ accent, children }: { accent?: string; children: ReactNode }) {
   return (
     <div data-accent={accent} className="min-h-dvh">
-      <main className="mx-auto flex max-w-md flex-col px-5 pt-4.5 pb-[calc(7rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto flex max-w-md flex-col px-5 pt-[max(1.125rem,env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
     </div>

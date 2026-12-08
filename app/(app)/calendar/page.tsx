@@ -12,8 +12,10 @@ import { isoDateSchema, isoWeekNumber } from "@/lib/dates/iso-date";
 import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { MAX_WEEKS_AHEAD } from "@/lib/planning/constants";
+import { getLoadInRange } from "@/lib/planning/queries";
 import { weekRows } from "@/lib/planning/view-model";
 import { loadWeek } from "@/lib/planning/week";
+import { loadStatus } from "@/lib/rules/planning/load-status";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Calendar · Health" };
@@ -32,7 +34,19 @@ export default async function CalendarWeekPage({
   const weekStart = requested > lastWeek ? lastWeek : requested;
 
   const supabase = await createClient();
-  const data = await loadWeek(supabase, weekStart, today);
+  // Compare with the week before only once it's over (not for future weeks).
+  const previousWeekOver = addDays(weekStart, -1) < today;
+  const [data, lastWeekLoad] = await Promise.all([
+    loadWeek(supabase, weekStart, today),
+    previousWeekOver
+      ? getLoadInRange(supabase, addDays(weekStart, -7), addDays(weekStart, -1))
+      : null,
+  ]);
+  const load = loadStatus({
+    projected: data.progress.load.projected,
+    lastWeek: lastWeekLoad,
+    target: data.progress.load.target,
+  });
   const rows = weekRows({
     weekStart,
     planned: data.planned,
@@ -41,7 +55,7 @@ export default async function CalendarWeekPage({
   });
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <CalendarHeader view="week" />
       <PeriodNav
         unit="week"
@@ -54,7 +68,7 @@ export default async function CalendarWeekPage({
             : null
         }
       />
-      <TargetsSummary progress={data.progress} />
+      <TargetsSummary progress={data.progress} load={load} />
       <WeekList rows={rows} />
       <Link
         href="/calendar/template"

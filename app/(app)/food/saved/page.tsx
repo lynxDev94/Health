@@ -13,7 +13,7 @@ export default async function SavedMealsPage() {
   const saved = await getSavedMeals(user.id, MAX_SAVED_MEALS);
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <ScreenHeader title="Saved meals" href="/food/new" />
       {saved.length === 0 ? (
         <p className="rounded-[18px] bg-surface px-3.5 py-4 text-sm text-muted-foreground">

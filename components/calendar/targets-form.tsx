@@ -48,7 +48,7 @@ export function TargetsForm({
   return (
     <section
       aria-labelledby="targets-heading"
-      className="flex flex-col gap-2 rounded-[18px] bg-surface p-3.5"
+      className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
     >
       <h2
         id="targets-heading"

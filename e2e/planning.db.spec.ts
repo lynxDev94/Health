@@ -71,23 +71,19 @@ async function swapToday(page: Page, option: RegExp, minutes: string) {
   await page.getByRole("link", { name: `Swap ${today.name}` }).click();
   await expect(page).toHaveURL(new RegExp(`/calendar/swap/${today.iso}$`));
 
-  await page
-    .getByRole("group", { name: "INSTEAD, DO" })
-    .locator("label")
-    .filter({ hasText: option })
-    .first()
-    .click();
   await page.getByRole("button", { name: minutes }).click();
-  await page.getByRole("button", { name: "CHECK PLAN" }).click();
-
-  await expect(page).toHaveURL(/\/verdict\?/);
-  await expect(
-    page
-      .getByRole("region", { name: "Verdict" })
-      .getByRole("heading", { level: 2 }),
-  ).toHaveText(/Looks good|OK with one change|Not recommended/);
+  const row = page
+    .getByRole("group", { name: "INSTEAD, DO" })
+    .locator(":scope > ul > li")
+    .filter({ hasText: option })
+    .first();
+  // The verdict shows before choosing, with a one-line reason.
+  await expect(row).toContainText(
+    /Looks good|OK with one change|Not recommended/,
+  );
+  await row.locator("label").click();
   // "Swap anyway" for a bad verdict, "Swap only" with a change, "APPLY SWAP" otherwise.
-  await page
+  await row
     .getByRole("button", { name: /^(APPLY SWAP|Swap only.*|Swap anyway)$/ })
     .click();
   await expect(page).toHaveURL(/\/calendar\?week=/);
@@ -193,7 +189,7 @@ test("a routine pre-fills its target weight from the last session", async ({
     ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Finish", exact: true }).click();
     const finishSheet = page.getByRole("dialog", { name: "Finish workout" });
-    await finishSheet.getByRole("button", { name: "RPE 7" }).click();
+    await finishSheet.getByRole("button", { name: "7 of 10" }).click();
     await finishSheet.getByRole("button", { name: "FINISH WORKOUT" }).click();
     await expect(page).toHaveURL(/\/$/);
   }

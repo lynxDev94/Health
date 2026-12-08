@@ -69,7 +69,7 @@ export default async function FoodLogPage({
   const next = addDays(date, 1);
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <ScreenHeader title="Food log" href="/" />
 
       {notice ? (

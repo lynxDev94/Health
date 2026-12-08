@@ -32,7 +32,7 @@ export default async function TrainPage() {
   const forgotten = active ? forgottenSessionWarning(active.started_at) : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between">
         <h1 className="font-display text-[34px] leading-none font-extrabold tracking-[0.02em]">
           TRAIN
@@ -81,7 +81,7 @@ export default async function TrainPage() {
           {plannedToday && !doneToday ? (
             <section
               aria-label="Today's plan"
-              className="flex items-center justify-between gap-3 rounded-[18px] bg-surface p-3.5"
+              className="flex items-center justify-between gap-3 rounded-[18px] bg-surface p-4"
             >
               <span className="min-w-0">
                 <span className="block text-[11px] font-bold tracking-[0.08em] text-muted-foreground">

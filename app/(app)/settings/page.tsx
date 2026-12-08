@@ -51,12 +51,16 @@ export default async function SettingsPage() {
             </SettingsCard>
           </SettingsGroup>
           {/* POST only (see app/auth/signout/route.ts). */}
-          <form action="/auth/signout" method="post">
+          <form
+            action="/auth/signout"
+            method="post"
+            className="mt-4 border-t border-border pt-8"
+          >
             <Button
               type="submit"
               variant="outline"
               size="md"
-              className="w-full font-semibold"
+              className="w-full border-destructive font-semibold text-destructive"
             >
               Log out
             </Button>

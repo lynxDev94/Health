@@ -30,3 +30,37 @@ test("responses carry the security headers", async ({ request }) => {
     "frame-ancestors 'none'",
   );
 });
+
+test("a callback without the sign-in verifier explains the other-window case", async ({
+  page,
+}) => {
+  // What happens when iOS finishes Google sign-in outside the Home Screen app: the
+  // callback arrives without the PKCE cookie set when sign-in started.
+  await page.goto("/auth/callback?code=from-another-window");
+  await expect(page).toHaveURL(/\/login\?error=other-browser$/);
+  await expect(
+    page.getByText("Sign-in finished in a different browser window"),
+  ).toBeVisible();
+});
+
+test("the Home Screen app explains how Google sign-in behaves", async ({
+  page,
+}) => {
+  // iOS sets navigator.standalone in a Home Screen web app.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+  });
+  await page.goto("/login");
+  await expect(
+    page.getByText("Google opens in a separate window."),
+  ).toBeVisible();
+});
+
+test("the web app manifest is public and opens full screen", async ({
+  request,
+}) => {
+  const response = await request.get("/manifest.webmanifest");
+  expect(response.ok()).toBe(true);
+  const manifest = (await response.json()) as { display: string };
+  expect(manifest.display).toBe("standalone");
+});

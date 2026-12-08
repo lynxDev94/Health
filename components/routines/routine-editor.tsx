@@ -50,7 +50,7 @@ export function RoutineEditor({
     <div className="flex flex-col gap-3.5">
       <section
         aria-label="Routine"
-        className="flex flex-col gap-2 rounded-[18px] bg-surface p-3.5"
+        className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
       >
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Name
@@ -96,7 +96,7 @@ export function RoutineEditor({
           EXERCISES
         </h2>
         {routine.exercises.length === 0 ? (
-          <p className="rounded-[18px] bg-surface p-3.5 text-sm text-muted-foreground">
+          <p className="rounded-[18px] bg-surface p-4 text-sm text-muted-foreground">
             No exercises yet.
           </p>
         ) : (
@@ -193,7 +193,7 @@ function ExerciseRow({
     "flex size-11 items-center justify-center rounded-full border border-track disabled:opacity-40";
 
   return (
-    <li className="flex flex-col gap-2 rounded-[18px] bg-surface p-3.5">
+    <li className="flex flex-col gap-2 rounded-[18px] bg-surface p-4">
       <div className="flex items-center gap-1">
         <p className="min-w-0 flex-1 truncate text-sm font-semibold">
           {exercise.name}

@@ -1,8 +1,4 @@
-import type {
-  Family,
-  SwapReason,
-  WeeklyTargets,
-} from "@/lib/rules/planning/types";
+import type { Family, WeeklyTargets } from "@/lib/rules/planning/types";
 
 export const DEFAULT_PROGRAM_NAME = "My plan";
 export const MAX_PROGRAMS = 10;
@@ -24,11 +20,12 @@ export const FAMILY_LABELS: Record<Family, string> = {
   hinge: "Hinge",
 };
 
-export const SWAP_REASON_LABELS: Record<SwapReason, string> = {
-  gym_busy: "Gym too busy",
-  at_home: "Training at home",
-  low_energy: "Low energy",
-  short_on_time: "Short on time",
+/** Families as muscle groups in plain words: squat and hinge are both legs. */
+export const MUSCLE_GROUP_LABELS: Record<Family, string> = {
+  push: "Push",
+  pull: "Pull",
+  squat: "Legs (squat)",
+  hinge: "Legs (hinge)",
 };
 
 /** The verdict's internal value stays "bad"; the screen never says so. */

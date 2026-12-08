@@ -84,7 +84,7 @@ export default async function BodyPage() {
       : null;
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <ScreenHeader title="Body & goals" href="/" />
 
       {trend ? (
@@ -122,7 +122,7 @@ export default async function BodyPage() {
 
       <section
         aria-labelledby="weigh-ins-title"
-        className="flex flex-col gap-2 rounded-[18px] bg-surface p-3.5"
+        className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
       >
         <div className="flex items-baseline justify-between">
           <h2
@@ -178,7 +178,7 @@ export default async function BodyPage() {
 
       <section
         aria-labelledby="goals-title"
-        className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-3.5"
+        className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-4"
       >
         <div className="flex items-center justify-between">
           <h2

@@ -45,7 +45,7 @@ export function StartSession({ types }: { types: readonly SessionType[] }) {
             type="button"
             onClick={() => start(type)}
             disabled={pending}
-            className="flex min-h-20 flex-col items-start justify-between rounded-[18px] bg-surface p-3.5 text-left disabled:opacity-60"
+            className="flex min-h-20 flex-col items-start justify-between rounded-[18px] bg-surface p-4 text-left disabled:opacity-60"
           >
             <span className="font-display text-2xl leading-none font-extrabold uppercase">
               {starting === type ? "Starting…" : SESSION_LABELS[type]}

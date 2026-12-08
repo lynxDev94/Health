@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Inter } from "next/font/google";
 
 import { ThemeProvider } from "@/components/theme-provider";
+import { META_BACKGROUND } from "@/lib/theme/meta-colors";
 
 import "./globals.css";
 
@@ -22,12 +23,23 @@ export const metadata: Metadata = {
   title: "Health",
   description: "Workouts, food, habits and a coach that knows all of it.",
   robots: { index: false, follow: false },
+  // iOS "Add to Home Screen": full screen, content under the status bar (safe-area
+  // padding in the layouts keeps it clear of the notch).
+  appleWebApp: {
+    capable: true,
+    title: "Health",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: META_BACKGROUND.dark },
+    { media: "(prefers-color-scheme: light)", color: META_BACKGROUND.light },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

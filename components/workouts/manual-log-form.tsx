@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { logSessionManually } from "@/app/(app)/train/actions";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
+import { loadText } from "@/lib/workouts/effort";
 import { callAction } from "@/lib/workouts/call-action";
 import {
   MANUAL_MAX_MINUTES,
@@ -44,7 +45,7 @@ export function ManualLogForm({
       return;
     }
     if (rpe === null) {
-      setError("Pick how hard it was (RPE 1–10).");
+      setError("Pick how hard it was (1–10).");
       return;
     }
     const link = youtubeLink?.();
@@ -102,8 +103,12 @@ export function ManualLogForm({
       <RpePicker value={rpe} onChange={setRpe} />
       <p className="text-xs text-muted-foreground">
         {validMinutes && rpe !== null
-          ? `${rpe} × ${minutes} min = load ${sessionLoad({ rpe, durationSeconds: minutes * 60 })}`
-          : "Enter minutes and RPE to see the session load"}
+          ? loadText(
+              sessionLoad({ rpe, durationSeconds: minutes * 60 }),
+              minutes,
+              rpe,
+            )
+          : "Enter minutes and how hard it was to see the training load (minutes × effort)."}
       </p>
       <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-foreground-soft">
         Notes (optional)

@@ -17,7 +17,7 @@ export function NewRoutineForm() {
   return (
     <form
       aria-label="New routine"
-      className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-3.5"
+      className="flex flex-col gap-2.5 rounded-[18px] bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
         run(() => createRoutine(name, type));

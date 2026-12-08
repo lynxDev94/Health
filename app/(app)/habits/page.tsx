@@ -22,7 +22,7 @@ export default async function HabitsPage() {
   const view = buildHabitsView(await getHabitsData(user.id, today), today);
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between">
         <div>
           <h1 className="font-display text-[34px] leading-none font-extrabold tracking-[0.02em]">

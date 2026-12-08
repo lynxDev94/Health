@@ -35,7 +35,7 @@ export default async function AddFoodPage({
   ]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <ScreenHeader title="Add food" href="/" icon="close" />
       <IntakeStrip
         kcalLeft={targets ? targets.kcal - eaten.kcal : null}
