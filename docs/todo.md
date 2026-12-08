@@ -26,6 +26,10 @@
 - [ ] **Follow-along: boxing videos** — add the kind, and count a follow-along by its video's kind (boxing = conditioning) instead of always mobility.
 - [ ] **Merge the YouTube type into follow-along** (a pasted link becomes an own video); migrate old `youtube` sessions' links.
 - [ ] **E2E for planning a follow-along video in the template** (the template form's video picker is covered by unit-tested rules only).
+- [ ] **Template form: reset title and minutes when a day's type family changes** (code review, Low): switching a day away from follow-along clears the video but keeps its title and minutes; switching gym → follow-along keeps "Push".
+- [ ] **Follow-along test gaps** (code review): the server-side cap (`cappedToVideo` with `activeSeconds` over the video length), `startFollowAlong` linking to a planned follow-along day (and not linking a second video), the template video picker with `saveTemplate`'s video check, and the under-a-minute manual path with a working player.
+- [ ] **Video cards as Server Components** (performance review M2): render `VideoCard` on the server with small client buttons (start, remove), so the library ships less JS; eager-load the first two thumbnails and preconnect to `i.ytimg.com`. Paginate if the list grows.
+- [ ] **Throttle own-video lookups** (security review, Low): `addUserVideo` calls YouTube oEmbed on every attempt; add a per-user limit (e.g. 20 lookups an hour) so the server can't be used to hammer YouTube.
 - [ ] **Month tiles for protein and weight:** food logging and weigh-ins exist now (Phase 3a); add them to the month view.
 - [ ] **Edit a single planned day** (type, minutes, note) without going through a swap.
 - [ ] **Habits on Monday:** ticking yesterday only works when yesterday is in this week's grid; add a way to tick last Sunday.
