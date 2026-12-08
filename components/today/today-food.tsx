@@ -1,10 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
+import { MealSummaryList } from "@/components/food/meal-summary-list";
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { MEAL_TYPE_LABELS } from "@/lib/food/constants";
 import { getDayMeals } from "@/lib/food/queries";
-import { formatNumber } from "@/lib/format";
 
 /**
  * Wide screens only: today's meals under the calorie card. The calorie card already
@@ -44,25 +43,7 @@ export async function TodayFood({
           Nothing logged yet today.
         </p>
       ) : (
-        <ul>
-          {meals.map((meal) => (
-            <li
-              key={meal.id}
-              className="flex items-center gap-3 border-b border-border py-2.5 text-sm last:border-b-0"
-            >
-              <span className="w-20 shrink-0 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
-                {MEAL_TYPE_LABELS[meal.mealType]}
-              </span>
-              <span className="min-w-0 flex-1 truncate font-semibold">
-                {meal.name ?? meal.items.map((item) => item.name).join(", ")}
-              </span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">
-                {formatNumber(Math.round(meal.totals.kcal))} kcal ·{" "}
-                {Math.round(meal.totals.protein)} g
-              </span>
-            </li>
-          ))}
-        </ul>
+        <MealSummaryList meals={meals} />
       )}
     </section>
   );

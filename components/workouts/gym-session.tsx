@@ -144,13 +144,14 @@ export function GymSession({
 
       {/* lg up: the exercise list on the left, the current exercise on the right. */}
       <Columns className="lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <Column className="hidden lg:sticky lg:top-8 lg:flex">
+        {/* lg only: a plain element, since Column is `contents` on phones. */}
+        <div className="hidden lg:sticky lg:top-8 lg:flex lg:min-w-0 lg:flex-col">
           <ExerciseList
             exercises={exercises}
             index={index}
             onSelect={setCurrent}
           />
-        </Column>
+        </div>
         <Column className="lg:gap-3.5">
           {exercises.length > 1 ? (
             <nav aria-label="Exercises" className="flex gap-1 lg:hidden">
@@ -354,7 +355,7 @@ function CurrentExercise({
               <ExerciseThumb
                 src={exercise.thumbSrc}
                 wideSrc={exercise.mediaSrc}
-                className="size-16 rounded-[14px] lg:size-44 lg:rounded-[18px]"
+                className="size-16 rounded-[14px] lg:size-44 lg:rounded-[18px] lg:[&_img]:object-contain"
               />
               <span className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground lg:hidden">
                 <Play size={10} fill="currentColor" aria-hidden="true" />

@@ -59,9 +59,9 @@ function DayCell({ row }: { row: DayRow }) {
   return (
     <li
       aria-current={row.isToday ? "date" : undefined}
-      aria-label={`${row.weekdayName} ${row.dayNumber}, ${state}`}
       className="flex flex-col items-center gap-1.5"
     >
+      <span className="sr-only">{`${row.weekdayName} ${row.dayNumber}, ${state}`}</span>
       <span
         aria-hidden="true"
         className={cn(

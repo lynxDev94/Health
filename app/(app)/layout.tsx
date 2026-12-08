@@ -34,7 +34,7 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
     <AppShell
       accent={user.accent}
       initial={userInitial(user.displayName)}
-      name={user.displayName?.trim() || null}
+      displayName={user.displayName?.trim() || null}
     >
       <ColorModeSync mode={user.colorMode} />
       <ForegroundRefresh />
@@ -46,20 +46,22 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
 function AppShell({
   accent,
   initial = null,
-  name = null,
+  displayName = null,
   children,
 }: {
   accent?: string;
   initial?: string | null;
-  name?: string | null;
+  displayName?: string | null;
   children: ReactNode;
 }) {
   return (
     <div data-accent={accent} className="min-h-dvh">
       <Suspense
-        fallback={<SidebarView initial={initial} name={name} pathname={null} />}
+        fallback={
+          <SidebarView initial={initial} name={displayName} pathname={null} />
+        }
       >
-        <Sidebar initial={initial} name={name} />
+        <Sidebar initial={initial} name={displayName} />
       </Suspense>
       {/* Phones: one column above the bottom nav. md up: beside the sidebar, centred, max 75rem. */}
       <div className="md:pl-[calc(5rem+env(safe-area-inset-left))] lg:pl-[calc(15rem+env(safe-area-inset-left))]">

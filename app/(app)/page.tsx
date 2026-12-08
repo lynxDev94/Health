@@ -54,7 +54,11 @@ export default async function TodayPage() {
           <Suspense fallback={<TodayHabitsSkeleton />}>
             <TodayHabits userId={user.id} today={today} />
           </Suspense>
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div className="hidden h-[150px] rounded-card bg-muted lg:block" />
+            }
+          >
             <WeekProgress today={today} />
           </Suspense>
           <Suspense fallback={null}>

@@ -61,3 +61,5 @@
 - [ ] **Pin GitHub Actions to commit SHAs** in `ci.yml` and `evals.yml` (the evals job holds `ANTHROPIC_API_KEY`), and set a spend limit on the CI key.
 - [ ] **Faster resize on low-end phones:** decode large photos scaled down (`createImageBitmap` with `resizeWidth`/`resizeHeight`) or in a worker with `OffscreenCanvas`.
 - [ ] **Compare estimate vs saved:** a query over `food_scans.result` and the linked `meals` to see how much users correct the AI (feeds future evals).
+
+- Automated phone-layout guard: `toHaveScreenshot` baselines at 375 px for the main screens, with dates and generated names masked (the tablet/desktop branch was checked by a manual pixel diff against main).

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_TARGET_SETS } from "./constants";
 import {
   type ExerciseInput,
   type HistoryInput,
@@ -77,6 +78,23 @@ describe("buildExerciseView", () => {
     expect(view.lastTime).toBeNull();
     expect(view.target).toBeNull();
     expect(view.suggested).toEqual({ weightKg: null, reps: 8 });
+  });
+
+  it("counts the planned sets, or more when more were logged", () => {
+    expect(buildExerciseView(bench, [], "now").targetSets).toBe(3);
+    expect(
+      buildExerciseView({ ...bench, targetSets: null }, [], "now").targetSets,
+    ).toBe(DEFAULT_TARGET_SETS);
+    const fourLogged = Array.from({ length: 4 }, (_, i) => ({
+      id: `s${i}`,
+      setNumber: i + 1,
+      weightKg: 60,
+      reps: 8,
+      done: true,
+    }));
+    expect(
+      buildExerciseView({ ...bench, sets: fourLogged }, [], "now").targetSets,
+    ).toBe(4);
   });
 
   it("offers the kettlebell alternative", () => {

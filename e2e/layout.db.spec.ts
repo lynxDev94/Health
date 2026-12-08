@@ -7,7 +7,8 @@ import { discardActiveSession } from "./active-session";
  * portrait and landscape (touch) and a desktop (mouse). Nothing may scroll sideways,
  * and from md up the sidebar replaces the bottom nav and the content uses the width.
  * Each screen is saved as `<size>.png` in test-results/ (uploaded by CI) for a visual
- * check; the 375 shots are also compared with main's to keep phones unchanged.
+ * check. The tablet sizes set hasTouch, but Chromium still reports a fine pointer, so
+ * they render hover styles like a desktop (harmless for these shots).
  */
 const VIEWPORTS = [
   { name: "375", width: 375, height: 812, kind: "phone" },
@@ -39,7 +40,7 @@ const MD = 768;
 const LG = 1024;
 
 /** Phones keep the device emulation of the db project (Pixel 7); larger sizes don't. */
-function useViewport(viewport: Viewport) {
+function applyViewport(viewport: Viewport) {
   const { width, height, kind } = viewport;
   if (kind === "phone") {
     test.use({ viewport: { width, height } });
@@ -72,6 +73,7 @@ async function expectSidebar(page: Page, viewport: Viewport) {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav).toHaveCount(1);
   const box = await nav.boundingBox();
+  if (!box) throw new Error("Sidebar has no box");
   expect(box?.x).toBe(0);
   expect(box?.height).toBe(viewport.height);
   expect(box?.width ?? 0).toBeLessThan(viewport.width >= LG ? 260 : 100);
@@ -88,7 +90,7 @@ async function expectSidebar(page: Page, viewport: Viewport) {
 
 for (const viewport of VIEWPORTS) {
   test.describe(`${viewport.name}`, () => {
-    useViewport(viewport);
+    applyViewport(viewport);
 
     for (const path of SCREENS) {
       test(`${path} fits ${viewport.name}`, async ({ page }, testInfo) => {
@@ -169,7 +171,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 test.describe("375 details", () => {
-  useViewport(VIEWPORTS[0]);
+  applyViewport(VIEWPORTS[0]);
 
   test("Settings row labels stay on one line", async ({ page }) => {
     await page.goto("/settings");

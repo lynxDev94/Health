@@ -249,7 +249,7 @@ export function TimedSession({
         />
       ) : (
         // lg up: the clock on the left (sticky), the call, setup and controls on the right.
-        <Columns className="lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+        <Columns className="lg:gap-10">
           <Column className="lg:sticky lg:top-8 lg:gap-5">
             <div className="relative size-55 self-center md:size-72 lg:size-96">
               <svg

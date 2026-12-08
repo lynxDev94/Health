@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AddFood } from "@/components/food/add-food";
 import { ScreenHeader } from "@/components/food/close-link";
 import { IntakeStrip } from "@/components/food/intake-strip";
-import { MealCard } from "@/components/food/meal-card";
+import { MealSummaryList } from "@/components/food/meal-summary-list";
 import { Column, Columns } from "@/components/layout/columns";
 import { requireAppUser } from "@/lib/auth/session";
 import { addDays } from "@/lib/dates/iso-date-math";
@@ -71,9 +71,9 @@ export default async function AddFoodPage({
               Nothing logged for this day yet.
             </p>
           ) : (
-            meals.map((meal) => (
-              <MealCard key={meal.id} meal={meal} editable={false} />
-            ))
+            <div className="rounded-[18px] bg-surface px-3.5 py-1">
+              <MealSummaryList meals={meals} />
+            </div>
           )}
         </section>
       </Columns>

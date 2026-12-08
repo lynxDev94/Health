@@ -1,7 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { discardActiveSession } from "./active-session";
-
 import { deleteFollowAlongSessions } from "./db-cleanup";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.

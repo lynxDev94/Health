@@ -1,6 +1,5 @@
 import { Check } from "lucide-react";
 
-import { DEFAULT_TARGET_SETS } from "@/lib/workouts/constants";
 import { cn } from "@/lib/utils";
 
 import type { GymExercise } from "./gym-session";
@@ -15,7 +14,13 @@ export function ExerciseList({
   index: number;
   onSelect: (index: number) => void;
 }) {
-  if (exercises.length === 0) return null;
+  if (exercises.length === 0) {
+    return (
+      <p className="rounded-2xl bg-surface p-4 text-sm text-muted-foreground">
+        No exercises yet.
+      </p>
+    );
+  }
   return (
     <nav aria-label="Exercises" className="flex flex-col gap-1.5">
       <h2 className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">
@@ -23,8 +28,7 @@ export function ExerciseList({
       </h2>
       <ol className="flex flex-col gap-1.5">
         {exercises.map((e, i) => {
-          const target = Math.max(e.sets.length, DEFAULT_TARGET_SETS);
-          const finished = e.doneSets >= target;
+          const finished = e.doneSets >= e.targetSets;
           return (
             <li key={e.sessionExerciseId}>
               <button
@@ -56,7 +60,7 @@ export function ExerciseList({
                     {e.name}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {e.doneSets} of {target} sets · {e.plan}
+                    {e.doneSets} of {e.targetSets} sets · {e.plan}
                   </span>
                 </span>
               </button>
