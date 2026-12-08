@@ -67,6 +67,8 @@ setup("sign in the onboarding user", async ({ page, baseURL }) => {
   await signIn(page, baseURL, ONBOARD_USER);
   // Signed in: the app answers with onboarding (or Today, if a retried run finished it).
   await page.goto("/onboarding/about");
-  await expect(page.getByText("Step 1 of 4")).toBeVisible();
+  await expect(page).toHaveURL(/\/onboarding\/about$/);
+  // Scoped to <main>: the streamed page can leave a hidden copy in the DOM.
+  await expect(page.getByRole("main").getByLabel("BIRTH YEAR")).toBeVisible();
   await page.context().storageState({ path: ONBOARD_AUTH_STATE_PATH });
 });

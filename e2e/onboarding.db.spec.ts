@@ -17,22 +17,25 @@ test("onboarding saves the profile and Today shows the targets", async ({
     await expect(page).toHaveURL(/\/onboarding\/about$/);
   await page.goto("/onboarding/about");
 
+  // Scoped to <main>: the streamed page can leave a hidden copy in the DOM.
+  const main = page.getByRole("main");
+
   // 1. About you
-  await page.getByText("Male", { exact: true }).click();
-  await page.getByLabel("BIRTH YEAR").fill("1995");
-  await page.getByLabel("HEIGHT").fill("183");
-  await page.getByLabel("CURRENT WEIGHT").fill("110");
-  await page.getByText("Desk job").click();
-  await page.getByRole("button", { name: "CONTINUE" }).click();
+  await main.getByText("Male", { exact: true }).click();
+  await main.getByLabel("BIRTH YEAR").fill("1995");
+  await main.getByLabel("HEIGHT").fill("183");
+  await main.getByLabel("CURRENT WEIGHT").fill("110");
+  await main.getByText("Desk job").click();
+  await main.getByRole("button", { name: "CONTINUE" }).click();
 
   // 2. Goal
   await expect(page).toHaveURL(/\/onboarding\/goal$/);
-  await page.getByText("Lose fat").click();
-  await page.getByLabel("GOAL WEIGHT").fill("90");
-  const strong = page.getByRole("checkbox", { name: "Strong" });
+  await main.getByText("Lose fat").click();
+  await main.getByLabel("GOAL WEIGHT").fill("90");
+  const strong = main.getByRole("checkbox", { name: "Strong" });
   if (!(await strong.isChecked()))
-    await page.getByText("Strong", { exact: true }).click();
-  await page.getByRole("button", { name: "CONTINUE" }).click();
+    await main.getByText("Strong", { exact: true }).click();
+  await main.getByRole("button", { name: "CONTINUE" }).click();
 
   // 3. Training
   await expect(page).toHaveURL(/\/onboarding\/training$/);
@@ -40,10 +43,10 @@ test("onboarding saves the profile and Today shows the targets", async ({
     .getByRole("group", { name: "DAYS PER WEEK" })
     .getByText("5", { exact: true })
     .click();
-  const gym = page.getByRole("checkbox", { name: "Gym" });
+  const gym = main.getByRole("checkbox", { name: "Gym" });
   if (!(await gym.isChecked()))
-    await page.getByText("Gym", { exact: true }).click();
-  await page.getByRole("button", { name: "CONTINUE" }).click();
+    await main.getByText("Gym", { exact: true }).click();
+  await main.getByRole("button", { name: "CONTINUE" }).click();
 
   // 4. Look, with the starting targets computed by the same rules as the app.
   await expect(page).toHaveURL(/\/onboarding\/look$/);
@@ -63,7 +66,7 @@ test("onboarding saves the profile and Today shows the targets", async ({
     110,
     today,
   );
-  const startingTargets = page.getByRole("region", {
+  const startingTargets = main.getByRole("region", {
     name: "YOUR STARTING TARGETS",
   });
   await expect(
@@ -72,7 +75,7 @@ test("onboarding saves the profile and Today shows the targets", async ({
   await expect(
     startingTargets.getByText(`${expected.proteinG} g`, { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "START" }).click();
+  await main.getByRole("button", { name: "START" }).click();
 
   // Today: nothing eaten yet, so everything is left.
   await expect(page).toHaveURL(/\/$/);
