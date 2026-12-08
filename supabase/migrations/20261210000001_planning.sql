@@ -153,14 +153,14 @@ create or replace function public.routines_validate()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if (select count(*) from public.routines where user_id = new.user_id) >= 100 then
     raise exception 'at most 100 routines' using errcode = '23514';
   end if;
   return new;
 end;
-$;
+$$;
 
 create trigger routines_validate
   before insert on public.routines

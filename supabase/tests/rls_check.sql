@@ -743,18 +743,18 @@ end $$;
 reset role;
 
 -- 12a. The partner's routine exercise survived a1's remove_routine_exercise call.
-do $
+do $$
 begin
   if not exists (
     select 1 from public.routine_exercises where id = '00000000-0000-4000-8000-00000000f004'
   ) then
     raise exception 'FAIL: a1 removed the partner''s routine exercise';
   end if;
-end $;
+end $$;
 
 -- 12b. The finished-session lock itself (as the table owner, past the column grants):
 --      only clearing a link is allowed, nothing else.
-do $
+do $$
 declare finished_id uuid;
 begin
   select id into finished_id from public.workout_sessions
@@ -770,7 +770,7 @@ begin
     raise exception 'FAIL: the lock let a finished session gain a link';
   exception when insufficient_privilege or foreign_key_violation then null;
   end;
-end $;
+end $$;
 
 -- 13. Outsider sees no planning rows and cannot create a program.
 set local role authenticated;
