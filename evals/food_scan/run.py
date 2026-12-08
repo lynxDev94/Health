@@ -24,7 +24,9 @@ from backend.food_scan.rules import to_response_item
 HERE = Path(__file__).parent
 CASES = HERE / "cases.json"
 RESULTS = HERE / "results"
-WITHIN = 0.20  # a case "passes" when kcal is within 20 % of the weighed truth
+# A case passes when kcal is within its tolerance of the truth: 20 % unless the case sets its
+# own (vague portions like "a bowl" or "a handful" get a wider one).
+DEFAULT_TOLERANCE = 0.20
 MAX_DROP = 0.10  # fail when the pass share drops more than 10 points against the baseline
 
 
@@ -38,9 +40,16 @@ class CaseResult:
     protein_g: float | None
     kcal_error: float | None  # absolute relative error, 0.1 = 10 %
     protein_error: float | None
+    tolerance: float
     error_code: str | None
     input_tokens: int
     output_tokens: int
+
+
+def passed(result: dict[str, Any]) -> bool:
+    """Works on stored results too; older ones have no tolerance and used the default."""
+    error = result.get("kcal_error")
+    return error is not None and error <= result.get("tolerance", DEFAULT_TOLERANCE)
 
 
 def relative_error(actual: float, expected: float) -> float:
@@ -68,6 +77,7 @@ async def run_case(scanner: FoodScanner, case: dict[str, Any], version: str) -> 
         return None
 
     base = {
+        "tolerance": case.get("tolerance", DEFAULT_TOLERANCE),
         "id": case["id"],
         "kind": case["kind"],
         "expected_kcal": expected["kcal"],
@@ -114,12 +124,16 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
             round(statistics.median(protein_errors), 3) if protein_errors else None
         ),
         # A failed call counts as a miss.
-        "kcal_within_20": round(sum(e <= WITHIN for e in kcal_errors) / len(results), 3)
-        if results
-        else None,
+        "kcal_pass_rate": pass_rate([asdict(r) for r in results]),
         "input_tokens": sum(r.input_tokens for r in results),
         "output_tokens": sum(r.output_tokens for r in results),
     }
+
+
+def pass_rate(results: list[dict[str, Any]]) -> float | None:
+    if not results:
+        return None
+    return round(sum(passed(r) for r in results) / len(results), 3)
 
 
 def version_number(path: Path) -> int:
@@ -152,20 +166,23 @@ def report(
     lines = [
         f"## Food-scan eval: {version}",
         "",
-        "| Case | Kind | Expected kcal | Got kcal | kcal error | Protein error | Error |",
-        "|---|---|---|---|---|---|---|",
+        "| Case | Kind | Expected kcal | Got kcal | kcal error | Tolerance | Pass | Protein error "
+        "| Error |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         lines.append(
             f"| {r.id} | {r.kind} | {r.expected_kcal:.0f} | "
             f"{'-' if r.kcal is None else f'{r.kcal:.0f}'} | {percent(r.kcal_error)} | "
+            f"±{percent(r.tolerance)} | {'yes' if passed(asdict(r)) else 'no'} | "
             f"{percent(r.protein_error)} | {r.error_code or ''} |"
         )
     lines += ["", "| Metric | This run | Baseline |", "|---|---|---|"]
     base = (baseline or {}).get("summary", {})
     label = (baseline or {}).get("prompt_version", "none")
-    for key in ("median_kcal_error", "median_protein_error", "kcal_within_20"):
-        lines.append(f"| {key} | {percent(summary[key])} | {percent(base.get(key))} |")
+    for key in ("median_kcal_error", "median_protein_error", "kcal_pass_rate"):
+        before = base.get(key, base.get("kcal_within_20") if key == "kcal_pass_rate" else None)
+        lines.append(f"| {key} | {percent(summary[key])} | {percent(before)} |")
     lines.append(f"| failed calls | {summary['failed']} | {base.get('failed', '-')} |")
     lines += [
         "",
@@ -174,12 +191,15 @@ def report(
     return "\n".join(lines)
 
 
-def regressed(summary: dict[str, Any], baseline: dict[str, Any] | None) -> bool:
+def regressed(results: list[CaseResult], baseline: dict[str, Any] | None) -> bool:
+    """Compares only the cases both runs have, so adding cases never reads as a drop."""
     if not baseline:
         return False
-    before = baseline.get("summary", {}).get("kcal_within_20")
-    now = summary.get("kcal_within_20")
-    return before is not None and now is not None and now < before - MAX_DROP
+    before_by_id = {r["id"]: r for r in baseline.get("results", [])}
+    now = [asdict(r) for r in results if r.id in before_by_id]
+    before = [before_by_id[r["id"]] for r in now]
+    now_rate, before_rate = pass_rate(now), pass_rate(before)
+    return now_rate is not None and before_rate is not None and now_rate < before_rate - MAX_DROP
 
 
 async def run_all(cases: list[dict[str, Any]], version: str) -> list[CaseResult]:
@@ -220,8 +240,11 @@ def main() -> int:
         + "\n",
         encoding="utf-8",
     )
-    if regressed(summary, baseline):
-        print("Accuracy dropped more than 10 points against the baseline.", file=sys.stderr)
+    if regressed(results, baseline):
+        print(
+            "Pass rate on the shared cases dropped more than 10 points against the baseline.",
+            file=sys.stderr,
+        )
         return 1
     return 0
 
