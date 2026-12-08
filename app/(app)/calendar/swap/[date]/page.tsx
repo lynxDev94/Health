@@ -12,7 +12,7 @@ import {
   swapOptionKey,
   swapReasonSchema,
 } from "@/lib/planning/schema";
-import { nextRestDay } from "@/lib/planning/swap";
+import { lastPlannedDate, nextRestDay } from "@/lib/planning/swap";
 import { planLabel, weekdayName } from "@/lib/planning/view-model";
 import { loadWeek } from "@/lib/planning/week";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +30,9 @@ export default async function SwapDayPage({
 
   const user = await requireAppUser();
   const today = todayInZone(user.timezone);
-  if (date < today) redirect(`/calendar?week=${date}`);
+  if (date < today || date > lastPlannedDate(today)) {
+    redirect(`/calendar?week=${date}`);
+  }
 
   const supabase = await createClient();
   const [week, routines] = await Promise.all([

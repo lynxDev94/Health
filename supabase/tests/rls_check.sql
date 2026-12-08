@@ -523,8 +523,9 @@ insert into public.weekly_targets (program_id, user_id)
 values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000e5');
 insert into public.routines (id, user_id, name, type)
 values ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-0000000000e5', 'Partner push', 'gym');
-insert into public.routine_exercises (routine_id, user_id, exercise_id, position, target_sets, target_reps)
-values ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-0000000000e5', '0025', 0, 3, 8);
+insert into public.routine_exercises (id, routine_id, user_id, exercise_id, position, target_sets, target_reps)
+values ('00000000-0000-4000-8000-00000000f004', '00000000-0000-4000-8000-00000000f002',
+  '00000000-0000-4000-8000-0000000000e5', '0025', 0, 3, 8);
 insert into public.weekly_template_days (program_id, user_id, weekday, type, routine_id, minutes)
 values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000e5', 1, 'gym',
   '00000000-0000-4000-8000-00000000f002', 50);
@@ -536,7 +537,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
 do $$
 declare n int; own_program uuid; second_program uuid; own_routine uuid; own_planned uuid;
-  own_session uuid;
+  own_session uuid; rest_day uuid; later_day uuid; missed_day uuid;
 begin
   select count(*) into n from public.programs;
   if n <> 0 then raise exception 'FAIL: a1 sees % programs of another user', n; end if;
@@ -560,6 +561,21 @@ begin
   delete from public.routines;
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s routines'; end if;
+  delete from public.programs;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s program'; end if;
+  delete from public.routine_exercises;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s routine exercises'; end if;
+  update public.weekly_targets set strength_sessions = 0;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed the partner''s targets'; end if;
+  update public.weekly_template_days set type = null;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed the partner''s template'; end if;
+  update public.planned_sessions set status = 'skipped';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 skipped the partner''s planned session'; end if;
 
   -- Activating the partner's program through the RPC.
   begin
@@ -606,6 +622,12 @@ begin
     insert into public.weekly_template_days (program_id, weekday, type, routine_id)
     values (own_program, 2, 'gym', '00000000-0000-4000-8000-00000000f002');
     raise exception 'FAIL: a1 used the partner''s routine in a template';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    update public.weekly_template_days set routine_id = '00000000-0000-4000-8000-00000000f002'
+    where program_id = own_program;
+    raise exception 'FAIL: a1 pointed a template day at the partner''s routine';
   exception when insufficient_privilege or foreign_key_violation then null;
   end;
   begin
@@ -663,6 +685,54 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  -- The plan functions write one transaction each and only reach the caller's rows.
+  insert into public.planned_sessions (date, program_id, type)
+  values (current_date + 2, own_program, null) returning id into rest_day;
+  insert into public.planned_sessions (date, program_id, type, minutes)
+  values (current_date + 3, own_program, 'gym', 50) returning id into later_day;
+  perform public.apply_swap(own_planned, 'boxing', null, null, 30::smallint, 'gym_busy',
+    rest_day, jsonb_build_array(jsonb_build_object('id', later_day, 'family', 'push', 'pct', 70)));
+  select count(*) into n from public.planned_sessions
+  where id = own_planned and type = 'boxing' and source = 'swapped'
+    and swapped_from ->> 'type' = 'gym' and (swapped_from ->> 'moved_to')::date = current_date + 2;
+  if n <> 1 then raise exception 'FAIL: apply_swap did not swap the day'; end if;
+  select count(*) into n from public.planned_sessions
+  where id = rest_day and type = 'gym' and source = 'moved';
+  if n <> 1 then raise exception 'FAIL: apply_swap did not move the session'; end if;
+  select count(*) into n from public.planned_sessions
+  where id = later_day and lighten_family = 'push' and lighten_pct = 70 and source = 'edited';
+  if n <> 1 then raise exception 'FAIL: apply_swap did not save the lighter day as edited'; end if;
+  begin
+    perform public.apply_swap('00000000-0000-4000-8000-00000000f003', 'boxing');
+    raise exception 'FAIL: a1 swapped the partner''s planned day';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.apply_swap(later_day, null, null, null, null, null,
+      '00000000-0000-4000-8000-00000000f003');
+    raise exception 'FAIL: a1 moved a session onto the partner''s day';
+  exception when no_data_found then null;
+  end;
+  -- Today already has a workout (section 10), so a missed day can't move onto it.
+  insert into public.planned_sessions (date, program_id, type, minutes)
+  values (current_date - 1, own_program, 'gym', 50) returning id into missed_day;
+  begin
+    perform public.move_missed_to_today(missed_day, current_date);
+    raise exception 'FAIL: a missed day moved onto a day already trained';
+  exception when object_not_in_prerequisite_state then null;
+  end;
+  begin
+    perform public.move_missed_to_today('00000000-0000-4000-8000-00000000f003', current_date + 1);
+    raise exception 'FAIL: a1 moved the partner''s planned day';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.move_routine_exercise('00000000-0000-4000-8000-00000000f004', 'up');
+    raise exception 'FAIL: a1 reordered the partner''s routine';
+  exception when no_data_found then null;
+  end;
+  perform public.remove_routine_exercise('00000000-0000-4000-8000-00000000f004');
+
   -- Owners and ids come from the database.
   begin
     update public.planned_sessions set user_id = '00000000-0000-4000-8000-0000000000e5';
@@ -671,6 +741,36 @@ begin
   end;
 end $$;
 reset role;
+
+-- 12a. The partner's routine exercise survived a1's remove_routine_exercise call.
+do $
+begin
+  if not exists (
+    select 1 from public.routine_exercises where id = '00000000-0000-4000-8000-00000000f004'
+  ) then
+    raise exception 'FAIL: a1 removed the partner''s routine exercise';
+  end if;
+end $;
+
+-- 12b. The finished-session lock itself (as the table owner, past the column grants):
+--      only clearing a link is allowed, nothing else.
+do $
+declare finished_id uuid;
+begin
+  select id into finished_id from public.workout_sessions
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and ended_at is not null limit 1;
+  if finished_id is null then raise exception 'FAIL: no finished session to test the lock'; end if;
+  begin
+    update public.workout_sessions set routine_id = null, rpe = 2 where id = finished_id;
+    raise exception 'FAIL: the lock let a finished session change with a link';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.workout_sessions set planned_session_id = gen_random_uuid() where id = finished_id;
+    raise exception 'FAIL: the lock let a finished session gain a link';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+end $;
 
 -- 13. Outsider sees no planning rows and cannot create a program.
 set local role authenticated;

@@ -9,10 +9,13 @@ import {
 } from "@/lib/rules/planning/weekly-progress";
 import type { createClient } from "@/lib/supabase/server";
 
+import { plannedRowsForWeek } from "@/lib/rules/planning/plan-from-template";
+
 import { ensurePlan, ensureProgram } from "./ensure";
 import {
   type FinishedSession,
   type PlannedRow,
+  getActiveProgramWithTargets,
   getFinishedRange,
   getPlannedRange,
   getTargets,
@@ -49,15 +52,25 @@ export async function loadWeek(
 ): Promise<Week> {
   const weekStart = startOfIsoWeek(date);
   const weekEnd = addDays(weekStart, 6);
-  const programId = await ensureProgram(supabase);
-  const [targets] = await Promise.all([
-    getTargets(supabase, programId),
-    ensurePlan(supabase, date, today, programId),
-  ]);
-  const [planned, finished] = await Promise.all([
+  // One parallel wave in the usual case; planning missing days is the rare extra step.
+  const [active, plannedFirst, finished] = await Promise.all([
+    getActiveProgramWithTargets(supabase),
     getPlannedRange(supabase, weekStart, weekEnd),
     getFinishedRange(supabase, weekStart, weekEnd),
   ]);
+  const programId = active?.id ?? (await ensureProgram(supabase));
+  const targets = active?.targets ?? (await getTargets(supabase, programId));
+  const missing = plannedRowsForWeek({
+    template: [],
+    weekStart,
+    existingDates: new Set(plannedFirst.map((row) => row.date)),
+    today,
+  });
+  let planned = plannedFirst;
+  if (missing.length > 0) {
+    await ensurePlan(supabase, date, today, programId);
+    planned = await getPlannedRange(supabase, weekStart, weekEnd);
+  }
   const progress = weeklyProgress({
     targets,
     done: finished,

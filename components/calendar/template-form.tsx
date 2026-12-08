@@ -105,12 +105,21 @@ export function TemplateForm({
                   <select
                     aria-label={`${name} type`}
                     value={day.type ?? ""}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const type = (e.target.value ||
+                        null) as SessionType | null;
+                      const routine = routines.find(
+                        (r) => r.id === day.routineId,
+                      );
                       update(day.weekday, {
-                        type: (e.target.value || null) as SessionType | null,
-                        minutes: e.target.value ? (day.minutes ?? 45) : null,
-                      })
-                    }
+                        type,
+                        minutes: type ? (day.minutes ?? 45) : null,
+                        // A routine of another type no longer fits the day.
+                        ...(routine && routine.type !== type
+                          ? { routineId: null }
+                          : {}),
+                      });
+                    }}
                     className={field}
                   >
                     <option value="">Rest</option>

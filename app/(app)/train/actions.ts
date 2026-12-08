@@ -614,12 +614,18 @@ const START_FAILED = "Couldn't start the workout. Try again.";
 /** Starts today's planned session, with the routine's exercises and target weights. */
 export async function startPlannedSession(): Promise<ActionResult> {
   const { user, today, supabase } = await context();
-  await ensurePlan(supabase, today, today);
-  const { data: planned } = await supabase
-    .from("planned_sessions")
-    .select("id, type, routine_id, lighten_family, lighten_pct")
-    .eq("date", today)
-    .maybeSingle();
+  const todaysPlan = () =>
+    supabase
+      .from("planned_sessions")
+      .select("id, type, routine_id, lighten_family, lighten_pct")
+      .eq("date", today)
+      .maybeSingle();
+  let { data: planned } = await todaysPlan();
+  if (!planned) {
+    // Usually Today or Train already planned the week; only then plan it now.
+    await ensurePlan(supabase, today, today);
+    ({ data: planned } = await todaysPlan());
+  }
   const type = sessionTypeSchema.safeParse(planned?.type);
   if (!planned || !type.success) {
     return { ok: false, error: "Nothing is planned for today." };

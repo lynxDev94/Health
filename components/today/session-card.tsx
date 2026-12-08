@@ -2,8 +2,8 @@ import Link from "next/link";
 
 import { StartPlannedButton } from "@/components/calendar/start-planned-button";
 import type { IsoDate } from "@/lib/dates/iso-date";
-import type { PlannedRow, Routine } from "@/lib/planning/queries";
-import { getTodayRoutine, getTodayWeek } from "@/lib/planning/today";
+import type { PlannedRow } from "@/lib/planning/queries";
+import { getTodayWeek } from "@/lib/planning/today";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
@@ -29,17 +29,12 @@ export async function TodaySession({
   const finished = todays.filter((s) => s.ended_at !== null);
   const warning = active ? forgottenSessionWarning(active.started_at) : null;
   const planned = week.planned.find((row) => row.date === today) ?? null;
-  const routine =
-    planned?.routineId && !active && finished.length === 0
-      ? await getTodayRoutine(planned.routineId)
-      : null;
   return (
     <SessionCard
       active={active}
       finished={finished}
       warning={warning}
       planned={planned}
-      routine={routine}
     />
   );
 }
@@ -60,12 +55,13 @@ type SessionCardProps = {
   /** shown instead of the summary for a session left running */
   warning: string | null;
   planned: PlannedRow | null;
-  routine: Routine | null;
 };
 
 /** "Bench press 3×8 · Overhead press · Dips · +3" */
-export function routineSummary(routine: Routine): string {
-  const [first, ...rest] = routine.exercises;
+export function routineSummary(
+  exercises: PlannedRow["routineExercises"],
+): string {
+  const [first, ...rest] = exercises;
   if (!first) return "No exercises yet.";
   const shown = rest.slice(0, 2).map((e) => e.name);
   const more = rest.length - shown.length;
@@ -89,7 +85,6 @@ function content({
   finished,
   warning,
   planned,
-  routine,
 }: SessionCardProps): Content {
   if (active) {
     return {
@@ -135,8 +130,8 @@ function content({
         .filter(Boolean)
         .join(" · "),
       title: planned.routineName ?? planned.title ?? typeLabel,
-      summary: routine
-        ? routineSummary(routine)
+      summary: planned.routineId
+        ? routineSummary(planned.routineExercises)
         : (planned.note ?? "Planned for today."),
       action: { kind: "start" },
       swapHref: `/calendar/swap/${planned.date}`,

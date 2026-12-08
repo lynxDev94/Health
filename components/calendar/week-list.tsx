@@ -96,7 +96,7 @@ function PlanLine({ row }: { row: DayRow }) {
           </span>
         ) : null}
         {row.canStart ? (
-          <StartPlannedButton className="min-h-11 px-1 text-[13px] font-bold text-primary-text" />
+          <StartPlannedButton className="min-h-11 min-w-11 px-1 text-[13px] font-bold text-primary-text" />
         ) : null}
       </div>
       {plan.lighten ? (

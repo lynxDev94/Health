@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAppUser } from "@/lib/auth/session";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { MAX_PROGRAMS } from "@/lib/planning/constants";
 import { regenerateFromToday } from "@/lib/planning/ensure";
@@ -123,10 +124,26 @@ export async function saveTemplate(
   if (results.some((r) => r.error)) return { ok: false, error: SAVE_FAILED };
 
   if (await isActiveProgram(supabase, programId)) {
-    await regenerateFromToday(supabase, today);
+    await replanQuietly(supabase, today);
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * Replans from today after a saved change. The change itself is already saved, so a
+ * failure here isn't reported as one: the calendar fills any missing days on its next
+ * view.
+ */
+async function replanQuietly(supabase: Supabase, today: IsoDate) {
+  try {
+    await regenerateFromToday(supabase, today);
+  } catch (error) {
+    console.error(
+      "Replanning after a template or program change failed",
+      error,
+    );
+  }
 }
 
 /** A unique-name clash (23505) reads better than "couldn't save". */
@@ -150,7 +167,13 @@ export async function createProgram(name: string): Promise<ActionResult> {
     .select("id")
     .single();
   if (error || !data) return { ok: false, error: nameError(error ?? {}) };
-  await supabase.from("weekly_targets").insert({ program_id: data.id });
+  const { error: targetsError } = await supabase
+    .from("weekly_targets")
+    .insert({ program_id: data.id });
+  if (targetsError) {
+    await supabase.from("programs").delete().eq("id", data.id);
+    return { ok: false, error: SAVE_FAILED };
+  }
 
   revalidatePath("/calendar", "layout");
   redirect(`/calendar/template?program=${data.id}`);
@@ -267,7 +290,7 @@ export async function setActiveProgram(
     p_program_id: id.data,
   });
   if (error) return { ok: false, error: SAVE_FAILED };
-  await regenerateFromToday(supabase, today);
+  await replanQuietly(supabase, today);
 
   revalidatePath("/", "layout");
   return { ok: true };
@@ -287,62 +310,33 @@ export async function applySwap(input: SwapInput): Promise<ActionResult> {
   if (!evaluated.ok)
     return { ok: false, error: SWAP_PROBLEMS[evaluated.problem] };
   const { day, target, moveTo, result } = evaluated.swap;
+  // The user agreed to a specific change; if the week moved on since, say so.
+  if (withChange && result.verdict !== "ok_with_change") {
+    return {
+      ok: false,
+      error: "The plan changed since you checked. Check the swap again.",
+    };
+  }
 
-  const snapshot = (row: typeof day) => ({
-    type: row.type,
-    title: row.title,
-    routine_id: row.routineId,
-    minutes: row.minutes,
+  const lighten = withChange
+    ? result.changes.map((change) => ({
+        id: change.plannedSessionId,
+        family: change.family,
+        pct: change.intensityPct,
+      }))
+    : [];
+  // One transaction: the swap, the move and the lightened days land together.
+  const { error } = await supabase.rpc("apply_swap", {
+    p_day_id: day.id,
+    p_type: target.type ?? undefined,
+    p_title: target.title ?? undefined,
+    p_routine_id: target.routineId ?? undefined,
+    p_minutes: target.minutes ?? undefined,
+    p_reason: swapInput.reason ?? undefined,
+    p_move_to_id: moveTo?.id,
+    p_lighten: lighten.length > 0 ? lighten : undefined,
   });
-  const { error } = await supabase
-    .from("planned_sessions")
-    .update({
-      type: target.type,
-      title: target.title,
-      routine_id: target.routineId,
-      minutes: target.minutes,
-      source: "swapped",
-      // Keep the original plan across repeated swaps of the same day.
-      swapped_from:
-        day.source === "swapped" && day.swappedFrom ? undefined : snapshot(day),
-      swap_reason: swapInput.reason,
-      lighten_family: null,
-      lighten_pct: null,
-    })
-    .eq("id", day.id);
   if (error) return { ok: false, error: SAVE_FAILED };
-
-  if (moveTo) {
-    const { error: moveError } = await supabase
-      .from("planned_sessions")
-      .update({
-        type: day.type,
-        title: day.title,
-        routine_id: day.routineId,
-        minutes: day.minutes,
-        source: "moved",
-        swapped_from: snapshot(moveTo),
-        lighten_family: null,
-        lighten_pct: null,
-      })
-      .eq("id", moveTo.id);
-    if (moveError) return { ok: false, error: SAVE_FAILED };
-  }
-
-  if (withChange && result.verdict === "ok_with_change") {
-    const updates = await Promise.all(
-      result.changes.map((change) =>
-        supabase
-          .from("planned_sessions")
-          .update({
-            lighten_family: change.family,
-            lighten_pct: change.intensityPct,
-          })
-          .eq("id", change.plannedSessionId),
-      ),
-    );
-    if (updates.some((u) => u.error)) return { ok: false, error: SAVE_FAILED };
-  }
 
   revalidatePath("/", "layout");
   redirect(`/calendar?week=${evaluated.swap.week.weekStart}`);

@@ -18,7 +18,7 @@ export function TodayHeader({
       >
         {formatDayLabel(today)}
       </time>
-      <span className="text-[13px] text-muted-foreground">
+      <span className="text-[13px] whitespace-nowrap text-muted-foreground">
         {formatWeekLabel(today)}
         {children}
       </span>

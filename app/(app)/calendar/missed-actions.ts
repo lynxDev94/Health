@@ -47,54 +47,21 @@ export async function moveMissedToToday(
   const { today, supabase } = await context();
   const id = uuidSchema.safeParse(plannedId);
   if (!id.success) return { ok: false, error: GONE };
-  const missed = await missedRow(supabase, id.data, today);
-  if (!missed) return { ok: false, error: GONE };
 
   await ensurePlan(supabase, today, today);
-  const { data: todayRow } = await supabase
-    .from("planned_sessions")
-    .select("id, type, title, routine_id, minutes")
-    .eq("date", today)
-    .maybeSingle();
-  if (!todayRow) return { ok: false, error: SAVE_FAILED };
-  const { count } = await supabase
-    .from("workout_sessions")
-    .select("id", { count: "exact", head: true })
-    .eq("planned_session_id", todayRow.id);
-  if (count !== 0) {
-    return { ok: false, error: "Today's planned session has already started." };
+  // One transaction; refused when today already holds a moved session or a workout.
+  const { error } = await supabase.rpc("move_missed_to_today", {
+    p_missed_id: id.data,
+    p_today: today,
+  });
+  if (error?.code === "P0002") return { ok: false, error: GONE };
+  if (error?.code === "55000") {
+    return {
+      ok: false,
+      error: "Today is already taken. Skip it or log it instead.",
+    };
   }
-
-  const { error } = await supabase
-    .from("planned_sessions")
-    .update({
-      type: missed.type,
-      title: missed.title,
-      routine_id: missed.routine_id,
-      minutes: missed.minutes,
-      source: "moved",
-      status: "planned",
-      swapped_from: {
-        type: todayRow.type,
-        title: todayRow.title,
-        routine_id: todayRow.routine_id,
-        minutes: todayRow.minutes,
-      },
-      lighten_family: null,
-      lighten_pct: null,
-    })
-    .eq("id", todayRow.id);
   if (error) return { ok: false, error: SAVE_FAILED };
-
-  const { error: missedError } = await supabase
-    .from("planned_sessions")
-    .update({
-      status: "moved",
-      missed_handled_at: new Date().toISOString(),
-      swapped_from: { moved_to: today },
-    })
-    .eq("id", missed.id);
-  if (missedError) return { ok: false, error: SAVE_FAILED };
 
   revalidatePath("/", "layout");
   return { ok: true };
@@ -172,10 +139,12 @@ export async function logMissed(input: MissedLogInput): Promise<ActionResult> {
     return { ok: false, error: SAVE_FAILED };
   }
 
-  await supabase
+  // The link already marks the day as done; this only stops the prompt asking again.
+  const { error: handledError } = await supabase
     .from("planned_sessions")
     .update({ missed_handled_at: new Date().toISOString() })
     .eq("id", missed.id);
+  if (handledError) console.error("Marking a missed day answered failed");
 
   revalidatePath("/", "layout");
   return { ok: true };

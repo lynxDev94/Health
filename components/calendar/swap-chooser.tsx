@@ -11,10 +11,7 @@ import {
   defaultSwapMinutes,
   swapOptions,
 } from "@/lib/rules/planning/swap-options";
-import {
-  SWAP_REASONS,
-  type SwapReason,
-} from "@/lib/rules/planning/swap-verdict";
+import { SWAP_REASONS, type SwapReason } from "@/lib/rules/planning/types";
 import { SESSION_LABELS, type SessionType } from "@/lib/workouts/constants";
 import { TYPE_DOT } from "@/lib/planning/type-styles";
 import { cn } from "@/lib/utils";

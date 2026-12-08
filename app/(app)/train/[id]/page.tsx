@@ -37,11 +37,9 @@ export default async function WorkoutPage({
   if (session.ended_at) redirect("/train");
 
   const title = SESSION_LABELS[session.type];
-  // A session started from a routine is logged set by set, whatever its type.
-  const mode =
-    session.routine_id && exercises.length > 0
-      ? "sets"
-      : SESSION_MODES[session.type];
+  // A session with exercises (from a routine or a repeat) is logged set by set,
+  // whatever its type; the routine link can be gone if the routine was deleted.
+  const mode = exercises.length > 0 ? "sets" : SESSION_MODES[session.type];
 
   if (mode === "timed") {
     const defaults =

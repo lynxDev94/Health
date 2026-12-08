@@ -8,7 +8,7 @@ import {
   type SessionType,
   TIMED_DEFAULTS,
 } from "@/lib/workouts/constants";
-import { getHistories } from "@/lib/workouts/queries";
+import { type HistoryEntry, getHistories } from "@/lib/workouts/queries";
 
 import { startTargetKg } from "./start-targets";
 
@@ -52,6 +52,15 @@ export async function startSessionFrom(
       ? TIMED_DEFAULTS[spec.type as keyof typeof TIMED_DEFAULTS]
       : null);
 
+  // History doesn't depend on the new session: load it alongside the insert.
+  // Without history the targets are simply left empty (the first set sets them).
+  const historiesPromise: Promise<Map<string, HistoryEntry[]>> =
+    spec.exercises.length > 0
+      ? getHistories(
+          userId,
+          spec.exercises.map((e) => e.exerciseId),
+        ).catch(() => new Map())
+      : Promise.resolve(new Map());
   const { data: session, error } = await supabase
     .from("workout_sessions")
     .insert({
@@ -77,10 +86,7 @@ export async function startSessionFrom(
   if (error || !session) return { ok: false, activeSessionId: null };
   if (spec.exercises.length === 0) return { ok: true, sessionId: session.id };
 
-  const histories = await getHistories(
-    userId,
-    spec.exercises.map((e) => e.exerciseId),
-  );
+  const histories = await historiesPromise;
   const { error: exercisesError } = await supabase
     .from("session_exercises")
     .insert(

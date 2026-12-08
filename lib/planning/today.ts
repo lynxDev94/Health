@@ -8,17 +8,12 @@ import { type MissedCandidate, missedDay } from "@/lib/rules/planning/missed";
 import { createClient } from "@/lib/supabase/server";
 import type { SessionType } from "@/lib/workouts/constants";
 
-import { getRoutine } from "./queries";
 import { planLabel } from "./view-model";
 import { loadWeek } from "./week";
 
 /** This week's plan for Today's header and card (one load per request). */
 export const getTodayWeek = cache(async (today: IsoDate) =>
   loadWeek(await createClient(), today, today),
-);
-
-export const getTodayRoutine = cache(async (routineId: string) =>
-  getRoutine(await createClient(), routineId),
 );
 
 export type MissedPrompt = {

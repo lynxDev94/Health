@@ -669,12 +669,34 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      apply_swap: {
+        Args: {
+          p_day_id: string;
+          p_lighten?: Json;
+          p_minutes?: number;
+          p_move_to_id?: string;
+          p_reason?: string;
+          p_routine_id?: string;
+          p_title?: string;
+          p_type?: string;
+        };
+        Returns: undefined;
+      };
       add_habit_amount: {
         Args: { p_date: string; p_habit_id: string };
         Returns: number;
       };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      move_missed_to_today: {
+        Args: { p_missed_id: string; p_today: string };
+        Returns: undefined;
+      };
+      move_routine_exercise: {
+        Args: { p_direction: string; p_id: string };
+        Returns: undefined;
+      };
+      remove_routine_exercise: { Args: { p_id: string }; Returns: undefined };
       set_active_program: {
         Args: { p_program_id: string };
         Returns: undefined;

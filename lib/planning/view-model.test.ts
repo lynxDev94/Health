@@ -20,6 +20,7 @@ function row(date: string, extra: Partial<PlannedRow> = {}): PlannedRow {
     title: null,
     routineId: null,
     routineName: null,
+    routineExercises: [],
     minutes: 55,
     note: null,
     source: "template",

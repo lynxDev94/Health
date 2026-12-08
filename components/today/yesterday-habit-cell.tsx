@@ -2,7 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 
-import { setHabitDoneToday } from "@/app/(app)/habits/actions";
+import { setHabitDone } from "@/app/(app)/habits/actions";
 import { cn } from "@/lib/utils";
 
 /** Yesterday's cell for a "do" habit: tap to tick (or untick) it after the fact. */
@@ -25,21 +25,22 @@ export function YesterdayHabitCell({
     <button
       type="button"
       aria-pressed={optimisticDone}
-      aria-label={
+      aria-label={[
         optimisticDone
           ? `${name}: done ${dayName}. Undo`
-          : `Mark ${name} done ${dayName}`
-      }
+          : `Mark ${name} done ${dayName}`,
+        error ? "Not saved, try again" : null,
+      ]
+        .filter(Boolean)
+        .join(". ")}
       onClick={() => {
         const next = !optimisticDone;
         setError(false);
         startTransition(async () => {
           setOptimisticDone(next);
-          const result = await setHabitDoneToday(
-            habitId,
-            next,
-            "yesterday",
-          ).catch(() => ({ ok: false as const }));
+          const result = await setHabitDone(habitId, next, "yesterday").catch(
+            () => ({ ok: false as const }),
+          );
           if (!result.ok) setError(true);
         });
       }}

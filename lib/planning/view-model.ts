@@ -84,7 +84,10 @@ function badgeFor(row: PlannedRow): string | null {
     const to = row.swappedFrom?.movedTo;
     return to ? `Moved to ${weekdayName(to)}` : "Moved";
   }
-  if (row.source === "swapped") return "Swapped";
+  if (row.source === "swapped") {
+    const to = row.swappedFrom?.movedTo;
+    return to ? `Moved to ${weekdayName(to)}` : "Swapped";
+  }
   if (row.source === "moved") return "Moved here";
   return null;
 }

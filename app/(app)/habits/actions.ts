@@ -128,7 +128,7 @@ const setDoneSchema = z.object({
  * Sets (not toggles) a check-off, so retries and double taps are safe. Today, or
  * yesterday for something done but not ticked in time; the server picks the date.
  */
-export async function setHabitDoneToday(
+export async function setHabitDone(
   habitId: string,
   done: boolean,
   day: "today" | "yesterday" = "today",

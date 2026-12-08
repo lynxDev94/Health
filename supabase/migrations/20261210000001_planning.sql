@@ -99,7 +99,10 @@ create table public.planned_sessions (
   -- set once the "missed session" prompt was answered, so it is asked only once
   missed_handled_at timestamptz,
   -- what was planned before a swap or move: {type, title, routine_id, minutes}
-  swapped_from jsonb check (swapped_from is null or jsonb_typeof(swapped_from) = 'object'),
+  swapped_from jsonb check (
+    swapped_from is null
+    or (jsonb_typeof(swapped_from) = 'object' and pg_column_size(swapped_from) <= 1024)
+  ),
   swap_reason text
     check (swap_reason in ('gym_busy', 'at_home', 'low_energy', 'short_on_time')),
   -- a swap's suggested change: train this family lighter on this day
@@ -145,6 +148,23 @@ $$;
 create trigger programs_validate
   before insert on public.programs
   for each row execute function public.programs_validate();
+
+create or replace function public.routines_validate()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if (select count(*) from public.routines where user_id = new.user_id) >= 100 then
+    raise exception 'at most 100 routines' using errcode = '23514';
+  end if;
+  return new;
+end;
+$;
+
+create trigger routines_validate
+  before insert on public.routines
+  for each row execute function public.routines_validate();
 
 create or replace function public.program_child_validate()
 returns trigger
@@ -330,7 +350,189 @@ begin
 end;
 $$;
 
+-- Multi-row plan changes run as one transaction each, so a failure never leaves a
+-- half-applied swap or move. The rules decide in TypeScript; these only write the
+-- result. All are security invoker: RLS and the validation triggers still apply.
+
+-- Saves a day swap: the swapped day, the rest day a session moves to (optional) and
+-- the days to train lighter, given as [{"id", "family", "pct"}].
+create or replace function public.apply_swap(
+  p_day_id uuid,
+  -- null (left out) means rest, or no routine, reason, move or change
+  p_type text default null,
+  p_title text default null,
+  p_routine_id uuid default null,
+  p_minutes smallint default null,
+  p_reason text default null,
+  p_move_to_id uuid default null,
+  p_lighten jsonb default null
+)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  day public.planned_sessions;
+  target public.planned_sessions;
+  original jsonb;
+begin
+  select * into day from public.planned_sessions
+  where id = p_day_id and user_id = uid and status = 'planned'
+  for update;
+  if not found then
+    raise exception 'planned day not found' using errcode = 'P0002';
+  end if;
+
+  if p_move_to_id is not null then
+    select * into target from public.planned_sessions
+    where id = p_move_to_id and user_id = uid and status = 'planned' and type is null
+      and date > day.date
+    for update;
+    if not found then
+      raise exception 'rest day not found' using errcode = 'P0002';
+    end if;
+    update public.planned_sessions set
+      type = day.type, title = day.title, routine_id = day.routine_id,
+      minutes = day.minutes, source = 'moved',
+      swapped_from = jsonb_build_object('type', target.type, 'title', target.title,
+        'routine_id', target.routine_id, 'minutes', target.minutes),
+      lighten_family = null, lighten_pct = null
+    where id = target.id;
+  end if;
+
+  -- Repeated swaps of a day keep the first plan as the original.
+  original := case
+    when day.source = 'swapped' and day.swapped_from is not null
+      then day.swapped_from - 'moved_to'
+    else jsonb_build_object('type', day.type, 'title', day.title,
+      'routine_id', day.routine_id, 'minutes', day.minutes)
+  end;
+  update public.planned_sessions set
+    type = p_type, title = p_title, routine_id = p_routine_id, minutes = p_minutes,
+    source = 'swapped',
+    swapped_from = original || case
+      when p_move_to_id is not null then jsonb_build_object('moved_to', target.date)
+      else '{}'::jsonb
+    end,
+    swap_reason = p_reason, lighten_family = null, lighten_pct = null
+  where id = day.id;
+
+  -- A lightened day counts as changed by hand: regenerating the plan keeps it.
+  update public.planned_sessions p set
+    lighten_family = l.family, lighten_pct = l.pct,
+    source = case when p.source = 'template' then 'edited' else p.source end
+  from jsonb_to_recordset(coalesce(p_lighten, '[]'::jsonb))
+    as l(id uuid, family text, pct smallint)
+  where p.id = l.id and p.user_id = uid and p.status = 'planned';
+end;
+$$;
+
+-- "Move to today" for a missed day. Refused (55000) when today already holds a moved
+-- session or a workout, so a second move never overwrites the first.
+create or replace function public.move_missed_to_today(p_missed_id uuid, p_today date)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  missed public.planned_sessions;
+  today_row public.planned_sessions;
+begin
+  select * into missed from public.planned_sessions
+  where id = p_missed_id and user_id = uid and date < p_today
+    and status = 'planned' and type is not null
+  for update;
+  if not found then
+    raise exception 'missed day not found' using errcode = 'P0002';
+  end if;
+  select * into today_row from public.planned_sessions
+  where user_id = uid and date = p_today
+  for update;
+  if not found then
+    raise exception 'no plan for today' using errcode = 'P0002';
+  end if;
+  if today_row.source = 'moved' or exists (
+    select 1 from public.workout_sessions
+    where user_id = uid and (planned_session_id = today_row.id or date = p_today)
+  ) then
+    raise exception 'today is already taken' using errcode = '55000';
+  end if;
+
+  update public.planned_sessions set
+    type = missed.type, title = missed.title, routine_id = missed.routine_id,
+    minutes = missed.minutes, source = 'moved', status = 'planned',
+    swapped_from = jsonb_build_object('type', today_row.type, 'title', today_row.title,
+      'routine_id', today_row.routine_id, 'minutes', today_row.minutes),
+    lighten_family = null, lighten_pct = null
+  where id = today_row.id;
+  update public.planned_sessions set
+    status = 'moved', missed_handled_at = now(),
+    swapped_from = jsonb_build_object('moved_to', p_today)
+  where id = missed.id;
+end;
+$$;
+
+-- Swaps a routine exercise with its neighbour in one statement (the unique position
+-- constraint is deferred, so no parking slot is needed).
+create or replace function public.move_routine_exercise(p_id uuid, p_direction text)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  self public.routine_exercises;
+  other public.routine_exercises;
+begin
+  if p_direction not in ('up', 'down') then
+    raise exception 'direction must be up or down' using errcode = '22023';
+  end if;
+  select * into self from public.routine_exercises
+  where id = p_id and user_id = uid
+  for update;
+  if not found then
+    raise exception 'exercise not found' using errcode = 'P0002';
+  end if;
+  select * into other from public.routine_exercises
+  where routine_id = self.routine_id and user_id = uid
+    and case when p_direction = 'up' then position < self.position
+             else position > self.position end
+  order by case when p_direction = 'up' then -position else position end
+  limit 1
+  for update;
+  if not found then
+    return;
+  end if;
+  update public.routine_exercises
+  set position = case when id = self.id then other.position else self.position end
+  where id in (self.id, other.id);
+end;
+$$;
+
+-- Removes a routine exercise and closes the gap, so positions stay 0..n-1.
+create or replace function public.remove_routine_exercise(p_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  removed public.routine_exercises;
+begin
+  delete from public.routine_exercises
+  where id = p_id and user_id = (select auth.uid())
+  returning * into removed;
+  if not found then
+    return;
+  end if;
+  update public.routine_exercises set position = position - 1
+  where routine_id = removed.routine_id and position > removed.position;
+end;
+$$;
+
 revoke execute on function public.programs_validate() from public, anon, authenticated;
+revoke execute on function public.routines_validate() from public, anon, authenticated;
 revoke execute on function public.program_child_validate() from public, anon, authenticated;
 revoke execute on function public.weekly_template_days_validate() from public, anon, authenticated;
 revoke execute on function public.routine_exercises_validate() from public, anon, authenticated;
@@ -340,6 +542,16 @@ revoke execute on function public.workout_sessions_lock_finished() from public, 
 revoke execute on function public.set_updated_at() from public, anon, authenticated;
 revoke execute on function public.set_active_program(uuid) from public, anon;
 grant execute on function public.set_active_program(uuid) to authenticated;
+revoke execute on function public.apply_swap(uuid, text, text, uuid, smallint, text, uuid, jsonb)
+  from public, anon;
+grant execute on function public.apply_swap(uuid, text, text, uuid, smallint, text, uuid, jsonb)
+  to authenticated;
+revoke execute on function public.move_missed_to_today(uuid, date) from public, anon;
+grant execute on function public.move_missed_to_today(uuid, date) to authenticated;
+revoke execute on function public.move_routine_exercise(uuid, text) from public, anon;
+grant execute on function public.move_routine_exercise(uuid, text) to authenticated;
+revoke execute on function public.remove_routine_exercise(uuid) from public, anon;
+grant execute on function public.remove_routine_exercise(uuid) to authenticated;
 
 -- Grants: explicit and minimal. ids, owners and timestamps are set by the database.
 revoke all on table public.programs, public.weekly_targets, public.routines,
@@ -427,8 +639,11 @@ create policy "planned_sessions: own rows"
 --   alter table public.workout_sessions drop column routine_id, drop column planned_session_id;
 --   drop table public.planned_sessions, public.weekly_template_days, public.weekly_targets,
 --     public.routine_exercises, public.routines, public.programs;
+--   drop function public.apply_swap(uuid, text, text, uuid, smallint, text, uuid, jsonb),
+--     public.move_missed_to_today(uuid, date), public.move_routine_exercise(uuid, text),
+--     public.remove_routine_exercise(uuid);
 --   drop function public.set_active_program(uuid), public.workout_sessions_refs_validate(),
 --     public.planned_sessions_validate(), public.routine_exercises_validate(),
 --     public.weekly_template_days_validate(), public.program_child_validate(),
---     public.programs_validate(), public.set_updated_at();
+--     public.programs_validate(), public.routines_validate(), public.set_updated_at();
 --   and restore public.workout_sessions_lock_finished() from 20261209000003_workouts.sql.

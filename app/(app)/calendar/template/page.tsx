@@ -46,6 +46,8 @@ export default async function TemplatePage({
         </h1>
       </header>
       <ProgramPicker
+        // A new program opens on its own page: start with the sheet closed.
+        key={selected.id}
         programs={programs.map((p) => ({
           id: p.id,
           name: p.name,

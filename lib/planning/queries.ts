@@ -55,6 +55,28 @@ export function toTargets(row: TargetsRow | null): WeeklyTargets {
   };
 }
 
+const TARGET_COLUMNS =
+  "strength_sessions, conditioning_sessions, mobility_sessions, load_target, push_target, pull_target, squat_target, hinge_target";
+
+/** The active program and its targets in one request (null when there is none yet). */
+export async function getActiveProgramWithTargets(
+  supabase: Supabase,
+): Promise<{ id: string; targets: WeeklyTargets } | null> {
+  const { data, error } = await supabase
+    .from("programs")
+    .select(`id, weekly_targets(${TARGET_COLUMNS})`)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw new Error("Could not load the active program.");
+  if (!data) return null;
+  const targets = data.weekly_targets as unknown as
+    TargetsRow | TargetsRow[] | null;
+  return {
+    id: data.id,
+    targets: toTargets(Array.isArray(targets) ? (targets[0] ?? null) : targets),
+  };
+}
+
 export async function getTargets(
   supabase: Supabase,
   programId: string,
@@ -185,6 +207,8 @@ export type PlannedRow = {
   title: string | null;
   routineId: string | null;
   routineName: string | null;
+  /** the routine's exercises in order (for Today's summary) */
+  routineExercises: { name: string; targetSets: number; targetReps: number }[];
   minutes: number | null;
   note: string | null;
   source: "template" | "edited" | "swapped" | "moved";
@@ -220,7 +244,12 @@ type PlannedQueryRow = {
   lighten_pct: number | null;
   routine: {
     name: string;
-    routine_exercises: { exercise: { movement_pattern: string | null } }[];
+    routine_exercises: {
+      position: number;
+      target_sets: number;
+      target_reps: number;
+      exercise: { name: string; movement_pattern: string | null };
+    }[];
   } | null;
 };
 
@@ -242,7 +271,7 @@ export async function getPlannedRange(
   const { data, error } = await supabase
     .from("planned_sessions")
     .select(
-      "id, date, program_id, type, title, routine_id, minutes, note, source, status, missed_handled_at, swapped_from, swap_reason, lighten_family, lighten_pct, routine:routines(name, routine_exercises(exercise:exercises!inner(movement_pattern)))",
+      "id, date, program_id, type, title, routine_id, minutes, note, source, status, missed_handled_at, swapped_from, swap_reason, lighten_family, lighten_pct, routine:routines(name, routine_exercises(position, target_sets, target_reps, exercise:exercises!inner(name, movement_pattern)))",
     )
     .gte("date", from)
     .lte("date", to)
@@ -256,6 +285,13 @@ export async function getPlannedRange(
     title: row.title,
     routineId: row.routine_id,
     routineName: row.routine?.name ?? null,
+    routineExercises: [...(row.routine?.routine_exercises ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((e) => ({
+        name: e.exercise.name,
+        targetSets: e.target_sets,
+        targetReps: e.target_reps,
+      })),
     minutes: row.minutes,
     note: row.note,
     source: row.source as PlannedRow["source"],

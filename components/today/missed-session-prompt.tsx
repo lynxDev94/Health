@@ -28,10 +28,13 @@ export function MissedSessionPrompt({
   const [minutes, setMinutes] = useState(String(defaultMinutes ?? 45));
   const [rpe, setRpe] = useState<number | null>(null);
   const [hidden, setHidden] = useState(false);
-  if (hidden) return null;
+  // Hidden at once; it comes back with the error if the save fails.
+  if (hidden && !error) return null;
 
-  const answer = (action: () => ReturnType<typeof skipMissed>) =>
-    run(action, () => setHidden(true));
+  const answer = (action: () => ReturnType<typeof skipMissed>) => {
+    setHidden(true);
+    run(action);
+  };
   const button =
     "min-h-11 rounded-full border border-track px-3.5 text-[13px] font-semibold disabled:opacity-50";
 

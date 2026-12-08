@@ -25,8 +25,6 @@ const INVALID = "Invalid request.";
 const NAME_TAKEN = "You already have a routine with that name.";
 const NAME_INVALID = "Name it (up to 60 characters).";
 const DEFAULT_ROUTINE_REPS = 8;
-/** Free slot while two exercises trade places (positions are unique per routine). */
-const PARKING_POSITION = 99;
 
 async function context() {
   await requireAppUser();
@@ -148,10 +146,10 @@ export async function removeRoutineExercise(id: string): Promise<ActionResult> {
   const supabase = await context();
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) return { ok: false, error: INVALID };
-  const { error } = await supabase
-    .from("routine_exercises")
-    .delete()
-    .eq("id", parsed.data);
+  // Deletes and closes the gap in one transaction, so positions stay 0..n-1.
+  const { error } = await supabase.rpc("remove_routine_exercise", {
+    p_id: parsed.data,
+  });
   if (error) return { ok: false, error: SAVE_FAILED };
   refresh();
   return { ok: true };
@@ -167,41 +165,12 @@ export async function moveRoutineExercise(
   if (!parsed.success || (direction !== "up" && direction !== "down")) {
     return { ok: false, error: INVALID };
   }
-  const { data: row } = await supabase
-    .from("routine_exercises")
-    .select("routine_id, position")
-    .eq("id", parsed.data)
-    .maybeSingle();
-  if (!row) return { ok: false, error: INVALID };
-
-  const neighbour = supabase
-    .from("routine_exercises")
-    .select("id, position")
-    .eq("routine_id", row.routine_id);
-  const { data: other } = await (
-    direction === "up"
-      ? neighbour
-          .lt("position", row.position)
-          .order("position", { ascending: false })
-      : neighbour.gt("position", row.position).order("position")
-  )
-    .limit(1)
-    .maybeSingle();
-  if (!other) return { ok: true };
-
-  // Three steps through a free slot: each request is its own transaction.
-  const steps = [
-    { id: parsed.data, position: PARKING_POSITION },
-    { id: other.id, position: row.position },
-    { id: parsed.data, position: other.position },
-  ];
-  for (const step of steps) {
-    const { error } = await supabase
-      .from("routine_exercises")
-      .update({ position: step.position })
-      .eq("id", step.id);
-    if (error) return { ok: false, error: SAVE_FAILED };
-  }
+  // One statement swaps both positions (the unique constraint is deferred).
+  const { error } = await supabase.rpc("move_routine_exercise", {
+    p_id: parsed.data,
+    p_direction: direction,
+  });
+  if (error) return { ok: false, error: SAVE_FAILED };
   refresh();
   return { ok: true };
 }

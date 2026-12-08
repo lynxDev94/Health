@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { IsoDate } from "@/lib/dates/iso-date";
+import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
 import {
   type Replacement,
   type SwapReason,
@@ -10,6 +11,7 @@ import {
 import type { createClient } from "@/lib/supabase/server";
 import { SESSION_LABELS, type SessionType } from "@/lib/workouts/constants";
 
+import { MAX_WEEKS_AHEAD } from "./constants";
 import { type PlannedRow, type Routine, getRoutine } from "./queries";
 import type { SwapChoice } from "./schema";
 import { type Week, loadWeek, toPlannedDay } from "./week";
@@ -51,6 +53,11 @@ export const SWAP_PROBLEMS: Record<SwapProblem, string> = {
   "no-free-day": "No rest day is left this week to move it to.",
 };
 
+/** The calendar plans MAX_WEEKS_AHEAD weeks ahead; nothing exists beyond this date. */
+export function lastPlannedDate(today: IsoDate): IsoDate {
+  return addDays(startOfIsoWeek(today), 7 * MAX_WEEKS_AHEAD + 6);
+}
+
 /** The next rest day after `date` in the same week, if any (and not before today). */
 export function nextRestDay(
   planned: readonly PlannedRow[],
@@ -85,6 +92,9 @@ export async function evaluateSwap(
   { ok: true; swap: EvaluatedSwap } | { ok: false; problem: SwapProblem }
 > {
   if (input.date < today) return { ok: false, problem: "past" };
+  if (input.date > lastPlannedDate(today)) {
+    return { ok: false, problem: "no-plan" };
+  }
   const week = await loadWeek(supabase, input.date, today);
   const day = week.planned.find((row) => row.date === input.date);
   if (!day) return { ok: false, problem: "no-plan" };

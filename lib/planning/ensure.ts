@@ -127,10 +127,19 @@ export async function regenerateFromToday(
     .eq("date", today)
     .maybeSingle();
   if (todayRow?.source === "template") {
-    const { count } = await supabase
-      .from("workout_sessions")
-      .select("id", { count: "exact", head: true })
-      .or(`planned_session_id.eq.${todayRow.id},date.eq.${today}`);
+    // Kept if a session is linked to it or any session started today.
+    const sessions = () =>
+      supabase
+        .from("workout_sessions")
+        .select("id", { count: "exact", head: true });
+    const [linked, startedToday] = await Promise.all([
+      sessions().eq("planned_session_id", todayRow.id),
+      sessions().eq("date", today),
+    ]);
+    const count =
+      linked.count === null || startedToday.count === null
+        ? null
+        : linked.count + startedToday.count;
     if (count === 0) {
       const { error: deleteError } = await supabase
         .from("planned_sessions")

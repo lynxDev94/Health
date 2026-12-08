@@ -36,10 +36,9 @@ export default async function TodayPage() {
         proteinEaten={todayPlaceholder.proteinEaten}
         proteinTarget={todayPlaceholder.proteinTarget}
       />
-      <Suspense fallback={null}>
-        <MissedSession today={today} />
-      </Suspense>
+      {/* One boundary: the missed-day prompt appears with the card, never pushing it down. */}
       <Suspense fallback={<TodaySessionSkeleton />}>
+        <MissedSession today={today} />
         <TodaySession userId={user.id} today={today} />
       </Suspense>
       <Suspense fallback={<TodayHabitsSkeleton />}>
