@@ -85,7 +85,7 @@ test("typed text goes to the scan screen and is estimated", async ({
   await page.goto("/food/new");
   const main = page.getByRole("main");
   await main
-    .getByLabel("OR TYPE WHAT YOU ATE")
+    .getByLabel("DESCRIBE WHAT YOU ATE")
     .fill("chicken, rice and a bit of oil");
   await main.getByRole("button", { name: "Estimate" }).click();
 
@@ -125,4 +125,73 @@ test("the daily limit shows its message and a manual fallback", async ({
   await expect(main.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await main.getByRole("link", { name: "Enter it manually" }).click();
   await expect(page).toHaveURL(/\/food\/new\/confirm\?source=manual/);
+});
+
+test("Estimate fills a manual item from its name", async ({ page }) => {
+  const name = `Chicken rice bowl ${Date.now()}`;
+  let body: unknown = null;
+  await page.route("**/api/py/food/scan/text", (route) => {
+    body = route.request().postDataJSON();
+    return route.fulfill({ contentType: "application/json", body: fixture });
+  });
+
+  await page.goto("/food/new");
+  await page.getByRole("link", { name: "Enter them manually" }).click();
+  await expect(page).toHaveURL(/\/food\/new\/confirm\?source=manual/);
+
+  const main = page.getByRole("main");
+  await main.getByLabel("ITEM", { exact: true }).fill(name);
+  await main
+    .getByRole("button", { name: "Estimate amount, kcal and protein" })
+    .click();
+
+  // The fixture's three parts become one food: 360 g at 165.5 kcal and 14.4 g protein per 100 g.
+  await expect(main.getByLabel("AMOUNT G")).toHaveValue("360");
+  await expect(main.getByLabel("KCAL", { exact: true })).toHaveValue("595.8");
+  await expect(main.getByLabel("PROTEIN G")).toHaveValue("51.8");
+  await expect(main.getByText(/Rough guess/)).toBeVisible();
+  // No amount was given, so only the name was sent.
+  expect(body).toEqual({ text: name });
+
+  // A smaller portion: the numbers follow the amount.
+  await main.getByLabel("AMOUNT G").fill("180");
+  await expect(main.getByLabel("KCAL", { exact: true })).toHaveValue("297.9");
+  await expect(main.getByLabel("PROTEIN G")).toHaveValue("25.9");
+
+  await main.getByRole("button", { name: "Done" }).click();
+  await expect(main.getByText("298 KCAL", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "SAVE TO LOG" }).click();
+  await expect(page).toHaveURL(/\/food\?date=/);
+  await expect(
+    page.getByRole("button", { name: `${name} 180 g` }),
+  ).toBeVisible();
+});
+
+test("a failed Estimate leaves the manual form usable", async ({ page }) => {
+  let body: unknown = null;
+  await page.route("**/api/py/food/scan/text", (route) => {
+    body = route.request().postDataJSON();
+    return route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "daily_limit",
+        message:
+          "You've used your 30 scans for the last 24 hours. Enter this meal manually.",
+      }),
+    });
+  });
+
+  await page.goto("/food/new/confirm?source=manual");
+  const main = page.getByRole("main");
+  await main.getByLabel("ITEM", { exact: true }).fill("Cepelinai");
+  await main.getByLabel("AMOUNT G").fill("300");
+  await main.getByRole("button", { name: "Estimate kcal and protein" }).click();
+
+  await expect(main.getByText(/used your 30 scans/)).toBeVisible();
+  // The amount the user gave goes with the name.
+  expect(body).toEqual({ text: "Cepelinai, 300 g" });
+  await main.getByLabel("KCAL", { exact: true }).fill("540");
+  await main.getByRole("button", { name: "Done" }).click();
+  await expect(main.getByText("540 KCAL", { exact: true })).toBeVisible();
 });

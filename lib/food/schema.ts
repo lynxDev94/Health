@@ -8,7 +8,7 @@ import {
   MAX_ITEMS,
   MEAL_TYPES,
   SAVED_NAME_MAX,
-  SCAN_SOURCES,
+  SCAN_LINKED_SOURCES,
 } from "./constants";
 
 export const BARCODE_PATTERN = /^\d{8,14}$/;
@@ -45,14 +45,15 @@ export const logMealSchema = z
       .min(1, "Name the saved meal.")
       .max(SAVED_NAME_MAX)
       .nullable(),
-    /** the AI scan the items came from (photo, label, text) */
+    /** the AI scan the items came from (photo, label, text, or a manual "Estimate") */
     foodScanId: z.uuid().nullable().optional(),
   })
   .refine(
-    (meal) =>
-      !meal.foodScanId ||
-      (SCAN_SOURCES as readonly string[]).includes(meal.source),
-    { message: "Only scanned meals link to a scan.", path: ["foodScanId"] },
+    (meal) => !meal.foodScanId || SCAN_LINKED_SOURCES.includes(meal.source),
+    {
+      message: "Only scanned or estimated meals link to a scan.",
+      path: ["foodScanId"],
+    },
   );
 
 export type LogMealInput = z.input<typeof logMealSchema>;

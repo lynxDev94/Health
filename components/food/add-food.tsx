@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState } from "react";
@@ -127,26 +127,8 @@ export function AddFood({
         </span>
       </Link>
 
-      <div className="grid grid-cols-3 gap-2.5">
-        <Tile
-          href={`/food/new/barcode?${query}`}
-          label="Barcode"
-          icon={<BarcodeIcon />}
-        />
-        <Tile
-          href={`/food/new/scan?kind=label&${query}`}
-          label="Label"
-          icon={<LabelIcon />}
-        />
-        <Tile
-          href={`/food/new/confirm?source=manual&${query}`}
-          label="Manual"
-          icon={<Plus size={24} aria-hidden="true" />}
-        />
-      </div>
-
       <form
-        className="flex flex-col gap-1.5"
+        className="flex flex-col gap-2.5 rounded-[22px] bg-surface p-4"
         onSubmit={(event) => {
           event.preventDefault();
           const text = described.trim();
@@ -157,28 +139,54 @@ export function AddFood({
       >
         <label
           htmlFor="describe"
-          className="text-xs font-semibold tracking-[0.08em] text-muted-foreground"
+          className="font-display text-[22px] leading-none font-extrabold tracking-[0.02em]"
         >
-          OR TYPE WHAT YOU ATE
+          DESCRIBE WHAT YOU ATE
         </label>
-        <div className="flex gap-2">
-          <input
-            id="describe"
-            value={described}
-            maxLength={500}
-            onChange={(event) => setDescribed(event.target.value)}
-            placeholder="2 eggs, rye bread, coffee with milk"
-            className="h-12.5 min-w-0 flex-1 rounded-[14px] border border-track bg-surface px-3.5 text-[15px]"
-          />
-          <button
-            type="submit"
-            disabled={!described.trim()}
-            className="h-12.5 rounded-[14px] bg-inverse px-4 text-sm font-bold text-inverse-foreground disabled:opacity-50"
-          >
-            Estimate
-          </button>
-        </div>
+        <textarea
+          id="describe"
+          rows={2}
+          value={described}
+          maxLength={500}
+          onChange={(event) => setDescribed(event.target.value)}
+          placeholder="2 eggs, rye bread, coffee with milk"
+          className="min-h-20 resize-none rounded-[14px] border border-track bg-background px-3.5 py-3 text-[15px]"
+        />
+        <button
+          type="submit"
+          disabled={!described.trim()}
+          className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-inverse text-[15px] font-bold text-inverse-foreground disabled:opacity-50"
+        >
+          <Sparkles size={18} aria-hidden="true" />
+          Estimate
+        </button>
+        <p className="text-xs text-muted-foreground">
+          We estimate kcal and protein; you check before saving.
+        </p>
       </form>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <Tile
+          href={`/food/new/barcode?${query}`}
+          label="Barcode"
+          icon={<BarcodeIcon />}
+        />
+        <Tile
+          href={`/food/new/scan?kind=label&${query}`}
+          label="Label"
+          icon={<LabelIcon />}
+        />
+      </div>
+
+      <p className="-mt-1 text-center text-sm text-muted-foreground">
+        Know the numbers?{" "}
+        <Link
+          href={`/food/new/confirm?source=manual&${query}`}
+          className="inline-flex min-h-11 items-center font-semibold text-primary-text underline-offset-4 hover:underline"
+        >
+          Enter them manually
+        </Link>
+      </p>
 
       <SavedMeals saved={saved} date={date} mealType={mealType} />
     </>

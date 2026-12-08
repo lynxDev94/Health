@@ -23,7 +23,7 @@ test("log a manual meal and see it on Today and in the food log", async ({
 
   await page.getByRole("link", { name: /ADD FOOD/ }).click();
   await expect(page).toHaveURL(/\/food\/new/);
-  await page.getByRole("link", { name: "Manual", exact: true }).click();
+  await page.getByRole("link", { name: "Enter them manually" }).click();
   await expect(page).toHaveURL(/\/food\/new\/confirm/);
 
   await page.getByLabel("ITEM", { exact: true }).fill(name);

@@ -1,14 +1,14 @@
 "use client";
 
 import { CircleAlert, Info, Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
 import { Chip } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import {
   type DraftItem,
-  ITEM_NAME_MAX,
+  linkedScanId,
   type LoggableSource,
   MAX_ITEMS,
   MEAL_TYPE_SHORT,
@@ -17,13 +17,14 @@ import {
   SAVED_NAME_MAX,
 } from "@/lib/food/constants";
 import { formatNumber } from "@/lib/format-number";
-import { per100FromPortion, scalePer100 } from "@/lib/rules/nutrition/portion";
+import { scalePer100 } from "@/lib/rules/nutrition/portion";
 import type { Macros } from "@/lib/rules/nutrition/types";
 import { logMeal } from "@/app/(app)/food/actions";
 
 import { GramsStepper } from "./grams-stepper";
+import { type FormItem, ItemForm } from "./item-form";
 
-type EditorItem = DraftItem & { editing: boolean };
+type EditorItem = FormItem & { editing: boolean };
 
 type MealEditorProps = {
   date: string;
@@ -65,6 +66,11 @@ export function MealEditor(props: MealEditorProps) {
   const editing = items.some((item) => item.editing);
   const canSave =
     items.length > 0 && !editing && (!save || saveName.trim() !== "");
+  const foodScanId = linkedScanId(
+    props.source,
+    props.foodScanId,
+    items.map((item) => item.scanId),
+  );
 
   const update = (key: string, change: Partial<EditorItem>) =>
     setItems((list) =>
@@ -86,7 +92,7 @@ export function MealEditor(props: MealEditorProps) {
           barcode,
         })),
         saveAs: save ? saveName : null,
-        foodScanId: props.foodScanId ?? null,
+        foodScanId,
       }),
     );
 
@@ -296,159 +302,5 @@ function ItemRow({
       </div>
       <GramsStepper name={item.name} grams={item.grams} onChange={onGrams} />
     </li>
-  );
-}
-
-const MACRO_FIELDS = [
-  { key: "kcal", label: "KCAL", max: 900 },
-  { key: "protein", label: "PROTEIN G", max: 100 },
-  { key: "carbs", label: "CARBS G", max: 100 },
-  { key: "fat", label: "FAT G", max: 100 },
-] as const;
-
-const parseNumber = (text: string) => {
-  const trimmed = text.trim().replace(",", ".");
-  if (trimmed === "") return 0;
-  const value = Number(trimmed);
-  return Number.isFinite(value) && value >= 0 ? value : null;
-};
-
-/** Name, amount and what that amount contains; stored as per-100 g values. */
-function ItemForm({
-  item,
-  onDone,
-  onRemove,
-}: {
-  item: EditorItem;
-  onDone: (change: Pick<DraftItem, "name" | "grams" | "per100">) => void;
-  onRemove: () => void;
-}) {
-  const id = useId();
-  const portion = scalePer100(item.per100, item.grams);
-  const [name, setName] = useState(item.name);
-  const [grams, setGrams] = useState(String(item.grams));
-  const [values, setValues] = useState<Record<keyof Macros, string>>({
-    kcal: item.per100.kcal ? String(portion.kcal) : "",
-    protein: item.per100.protein ? String(portion.protein) : "",
-    carbs: item.per100.carbs ? String(portion.carbs) : "",
-    fat: item.per100.fat ? String(portion.fat) : "",
-  });
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const done = () => {
-    const amount = parseNumber(grams);
-    if (!name.trim()) return setProblem("Give the item a name.");
-    if (amount === null || amount < 0.1 || amount > 5000)
-      return setProblem("Enter the amount in grams (0.1–5000).");
-    const parsed = MACRO_FIELDS.map((field) => parseNumber(values[field.key]));
-    if (parsed.some((value) => value === null))
-      return setProblem("Enter numbers only.");
-    const [kcal = 0, protein = 0, carbs = 0, fat = 0] = parsed.map(
-      (v) => v ?? 0,
-    );
-    const per100 = per100FromPortion({ kcal, protein, carbs, fat }, amount);
-    const tooHigh = MACRO_FIELDS.find((field) => per100[field.key] > field.max);
-    if (tooHigh)
-      return setProblem(
-        `That's more than ${tooHigh.max} ${tooHigh.key === "kcal" ? "kcal" : "g"} per 100 g. Check the amount.`,
-      );
-    onDone({ name: name.trim(), grams: Math.round(amount * 10) / 10, per100 });
-  };
-
-  return (
-    <li className="flex flex-col gap-2.5 border-b border-border py-3 last:border-b-0">
-      <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor={`${id}-name`}
-          className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
-        >
-          ITEM
-        </label>
-        <input
-          id={`${id}-name`}
-          value={name}
-          maxLength={ITEM_NAME_MAX}
-          placeholder="e.g. Chicken breast"
-          autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
-          className={inputClass}
-        />
-      </div>
-      <div className="grid grid-cols-[1fr_2fr] items-end gap-2">
-        <NumberField
-          id={`${id}-grams`}
-          label="AMOUNT G"
-          value={grams}
-          onChange={setGrams}
-        />
-        <p className="pb-3 text-xs text-muted-foreground">
-          Values below are for this amount.
-        </p>
-      </div>
-      <div className="grid grid-cols-4 gap-2">
-        {MACRO_FIELDS.map((field) => (
-          <NumberField
-            key={field.key}
-            id={`${id}-${field.key}`}
-            label={field.label}
-            value={values[field.key]}
-            onChange={(value) =>
-              setValues((v) => ({ ...v, [field.key]: value }))
-            }
-          />
-        ))}
-      </div>
-      {problem ? (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      ) : null}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={done}
-          className="h-11 flex-1 rounded-xl bg-inverse text-sm font-bold text-inverse-foreground"
-        >
-          Done
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="h-11 rounded-xl border border-track px-4 text-sm font-semibold"
-        >
-          Remove
-        </button>
-      </div>
-    </li>
-  );
-}
-
-function NumberField({
-  id,
-  label,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label
-        htmlFor={id}
-        className="truncate text-[10px] font-bold tracking-[0.08em] text-muted-foreground"
-      >
-        {label}
-      </label>
-      <input
-        id={id}
-        inputMode="decimal"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClass} h-11 px-2.5`}
-      />
-    </div>
   );
 }

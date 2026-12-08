@@ -40,6 +40,9 @@
 
 ## AI food scan follow-ups (Phase 3b)
 
+- [x] **Estimate in the manual form, Describe above Manual** (2026-12-08): see decisions.md.
+- [ ] **Tie a meal's source to its scan in the database** (security review L1): in a new migration, make `meals_scan_validate` also require `new.source in ('photo','label','text','manual')`.
+
 - [ ] **Eval photos:** add 6 weighed meal photos to `evals/food_scan/images/` (mixed plate, nutrition label, bowl, breakfast, snack, packaged item) and fill in `expected` in `evals/food_scan/cases.json`; rerun the eval to set the v1 baseline.
 - [ ] **Port `lib/rules` to Python** (CLAUDE.md, Phase 3): rule by rule, with the TypeScript tests as the spec.
 - [ ] **Langfuse tracing** (Phase 4, with the coach); until then `food_scans` plus the JSON log line is the trace.
