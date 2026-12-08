@@ -1,12 +1,17 @@
+import Link from "next/link";
+
 import { formatDayLabel, formatWeekLabel } from "@/lib/format";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { getTodayWeek } from "@/lib/planning/today";
 
 export function TodayHeader({
   today,
+  initial,
   children,
 }: {
   today: IsoDate;
+  /** first letter of the name, for the Body & goals button */
+  initial: string;
   /** the week's "n of m sessions", streamed in */
   children: React.ReactNode;
 }) {
@@ -18,10 +23,17 @@ export function TodayHeader({
       >
         {formatDayLabel(today)}
       </time>
-      <span className="text-[13px] whitespace-nowrap text-muted-foreground">
+      <span className="ml-auto text-[13px] whitespace-nowrap text-muted-foreground">
         {formatWeekLabel(today)}
         {children}
       </span>
+      <Link
+        href="/body"
+        aria-label="Body and goals"
+        className="ml-3 flex size-11 shrink-0 items-center justify-center rounded-full bg-inverse text-base font-extrabold text-inverse-foreground"
+      >
+        <span aria-hidden="true">{initial}</span>
+      </Link>
     </header>
   );
 }

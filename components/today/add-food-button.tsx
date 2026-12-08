@@ -1,11 +1,11 @@
+import Link from "next/link";
+
 import { CameraIcon, PlusIcon } from "@/components/icons";
 
-// Food logging arrives in Phase 3; the button is a placeholder until then.
 export function AddFoodButton() {
   return (
-    <button
-      type="button"
-      aria-disabled="true"
+    <Link
+      href="/food/new"
       className="mt-1 flex h-14 items-center gap-3 rounded-button border-2 border-primary bg-surface px-4 text-left text-foreground"
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
@@ -16,10 +16,10 @@ export function AddFoodButton() {
           ADD FOOD
         </span>
         <span className="text-xs text-muted-foreground">
-          Photo · barcode · label · type it
+          Barcode · saved meals · manual
         </span>
       </span>
       <PlusIcon size={18} />
-    </button>
+    </Link>
   );
 }
