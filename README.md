@@ -2,6 +2,8 @@
 
 Personal health app for two people: workout tracking (gym, kettlebells, shadowboxing, conditioning), habit streaks, food logging for calories and protein, and an AI trainer.
 
+Production: https://health-workout-rho.vercel.app (sign-in limited to the allowlist).
+
 See `CLAUDE.md` for the rules, `docs/decisions.md` for the reasons and `docs/design/` for the screens.
 
 ## Status
@@ -11,6 +13,8 @@ Phase 0 (foundation): Google login with an email allowlist, theme tokens, the Lo
 Phase 1 (habits): do / avoid / amount habits with streaks, milestones and challenges, `/habits`, `/habits/new`, edit and archive, and real habit data on Today.
 
 Phase 2a (workouts): exercise database (1,326 exercises with movement patterns), gym logging with last time, progression targets and a rest timer, exercise swap, interval timer for boxing / kettlebell / conditioning, stopwatch for mobility and YouTube, exercise detail with est. 1RM chart, and the real session on Today.
+
+Phase 2b (weekly plan): programs with weekly targets and a template, a calendar (week and month), day swap with a rule-based verdict, routines with pre-filled target weights, missed-session prompts, and the plan on Today.
 
 ## Stack
 
