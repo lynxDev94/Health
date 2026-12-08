@@ -335,6 +335,186 @@ begin
 end $$;
 reset role;
 
+-- 9. Exercises: allowlisted users read, nobody writes; outsiders and anon see nothing.
+--    The media bucket is private and readable only by allowlisted users.
+do $$
+declare b record;
+begin
+  select public, file_size_limit into b from storage.buckets where id = 'exercise-media';
+  if not found then raise exception 'FAIL: exercise-media bucket missing'; end if;
+  if b.public then raise exception 'FAIL: exercise-media bucket is public'; end if;
+end $$;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.exercises;
+    raise exception 'FAIL: anon can query exercises';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.exercises;
+  if n <> 0 then raise exception 'FAIL: outsider sees % exercises', n; end if;
+  select count(*) into n from storage.objects where bucket_id = 'exercise-media';
+  if n <> 0 then raise exception 'FAIL: outsider sees % media objects', n; end if;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.exercises;
+  if n < 1000 then raise exception 'FAIL: allowed user sees only % exercises', n; end if;
+  begin
+    update public.exercises set name = 'x' where id = '0025';
+    raise exception 'FAIL: allowed user can update exercises';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.exercises (id, source, name, slug) values ('x', 'exercises_dataset', 'x', 'x');
+    raise exception 'FAIL: allowed user can insert exercises';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('exercise-media', 'gifs/planted.gif');
+    raise exception 'FAIL: allowed user can upload media';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- 10. Workouts: the partner (e5) has a session with an exercise and a set; a1 must not
+--     see, change or add to it, and a1 can have only one active session.
+insert into public.workout_sessions (id, user_id, type, date)
+values ('00000000-0000-4000-8000-00000000d009', '00000000-0000-4000-8000-0000000000e5', 'gym', current_date);
+insert into public.session_exercises (id, session_id, user_id, exercise_id, position)
+values ('00000000-0000-4000-8000-00000000d019', '00000000-0000-4000-8000-00000000d009', '00000000-0000-4000-8000-0000000000e5', '0025', 0);
+insert into public.sets (session_exercise_id, user_id, set_number, weight_kg, reps, done)
+values ('00000000-0000-4000-8000-00000000d019', '00000000-0000-4000-8000-0000000000e5', 1, 60, 8, true);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int; own_session uuid; own_exercise uuid;
+begin
+  select count(*) into n from public.workout_sessions;
+  if n <> 0 then raise exception 'FAIL: a1 sees % sessions of another user', n; end if;
+  select count(*) into n from public.session_exercises;
+  if n <> 0 then raise exception 'FAIL: a1 sees % session exercises of another user', n; end if;
+  select count(*) into n from public.sets;
+  if n <> 0 then raise exception 'FAIL: a1 sees % sets of another user', n; end if;
+
+  update public.workout_sessions set rpe = 1 where id = '00000000-0000-4000-8000-00000000d009';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 updated the partner''s session'; end if;
+  delete from public.sets;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s sets'; end if;
+
+  -- Adding an exercise to the partner's session, in a1's own name.
+  begin
+    insert into public.session_exercises (session_id, exercise_id, position)
+    values ('00000000-0000-4000-8000-00000000d009', '0025', 1);
+    raise exception 'FAIL: a1 added to the partner''s session';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  -- Logging a set on the partner's exercise.
+  begin
+    insert into public.sets (session_exercise_id, set_number, reps)
+    values ('00000000-0000-4000-8000-00000000d019', 2, 5);
+    raise exception 'FAIL: a1 logged a set on the partner''s session';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  -- Creating a session in the partner's name.
+  begin
+    insert into public.workout_sessions (user_id, type, date)
+    values ('00000000-0000-4000-8000-0000000000e5', 'gym', current_date);
+    raise exception 'FAIL: a1 created a session for the partner';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Own session works; a second active one is refused; far-off dates are refused.
+  insert into public.workout_sessions (type, date) values ('gym', current_date) returning id into own_session;
+  begin
+    insert into public.workout_sessions (type, date) values ('boxing', current_date);
+    raise exception 'FAIL: a1 started a second active session';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.workout_sessions (type, date) values ('gym', current_date + 30);
+    raise exception 'FAIL: session accepted a month in the future';
+  exception when check_violation then null;
+  end;
+  insert into public.session_exercises (session_id, exercise_id, position)
+  values (own_session, '0025', 0) returning id into own_exercise;
+  insert into public.sets (session_exercise_id, set_number, weight_kg, reps, done)
+  values (own_exercise, 1, 60, 8, true);
+
+  -- The database sets owners and timestamps.
+  begin
+    update public.workout_sessions set started_at = now() - interval '1 day' where id = own_session;
+    raise exception 'FAIL: a1 changed started_at';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- A finished session is locked: no reopening, no new or changed sets.
+  update public.workout_sessions
+  set ended_at = now(), duration_seconds = 60, rpe = 7
+  where id = own_session;
+  begin
+    update public.workout_sessions set ended_at = null, duration_seconds = null where id = own_session;
+    raise exception 'FAIL: a1 reopened a finished session';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.workout_sessions set rpe = 3 where id = own_session;
+    raise exception 'FAIL: a1 changed a finished session';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.sets (session_exercise_id, set_number, reps) values (own_exercise, 2, 5);
+    raise exception 'FAIL: a1 added a set to a finished session';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.sets set reps = 12 where session_exercise_id = own_exercise;
+    raise exception 'FAIL: a1 changed a set in a finished session';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.session_exercises (session_id, exercise_id, position) values (own_session, '0025', 1);
+    raise exception 'FAIL: a1 added an exercise to a finished session';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- 11. Outsider sees no workouts and cannot start one.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.workout_sessions;
+  if n <> 0 then raise exception 'FAIL: outsider sees % sessions', n; end if;
+  begin
+    insert into public.workout_sessions (type, date) values ('gym', current_date);
+    raise exception 'FAIL: outsider started a session';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

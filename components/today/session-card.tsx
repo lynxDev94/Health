@@ -1,39 +1,97 @@
-import { SwapIcon } from "@/components/icons";
-import type { TodayPlaceholder } from "@/lib/placeholder/today";
+import Link from "next/link";
 
-type SessionCardProps = { session: TodayPlaceholder["session"] };
+import type { IsoDate } from "@/lib/dates/iso-date";
+import { sessionLoad } from "@/lib/rules/workouts/session-load";
+import { SESSION_LABELS } from "@/lib/workouts/constants";
+import {
+  type SessionRow,
+  getActiveSession,
+  getSessionsOn,
+} from "@/lib/workouts/queries";
 
-export function SessionCard({ session }: SessionCardProps) {
+/** Loads today's workout on its own so the rest of Today doesn't wait for it. */
+export async function TodaySession({
+  userId,
+  today,
+}: {
+  userId: string;
+  today: IsoDate;
+}) {
+  const [active, todays] = await Promise.all([
+    getActiveSession(userId),
+    getSessionsOn(userId, today),
+  ]);
+  const finished = todays.filter((s) => s.ended_at !== null);
+  return <SessionCard active={active} finished={finished} />;
+}
+
+export function TodaySessionSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading today's session"
+      className="h-[193px] animate-pulse rounded-card bg-muted"
+    />
+  );
+}
+
+type SessionCardProps = { active: SessionRow | null; finished: SessionRow[] };
+
+export function SessionCard({ active, finished }: SessionCardProps) {
+  const latest = finished[0];
+  const minutes =
+    finished.reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0) / 60;
+  const load = finished.reduce(
+    (sum, s) =>
+      sum +
+      (s.rpe !== null && s.duration_seconds !== null
+        ? sessionLoad({ rpe: s.rpe, durationSeconds: s.duration_seconds })
+        : 0),
+    0,
+  );
+
+  const content = active
+    ? {
+        eyebrow: "Today · in progress",
+        title: SESSION_LABELS[active.type],
+        summary: "Pick up where you left off.",
+        href: `/train/${active.id}`,
+        action: "Resume workout",
+      }
+    : latest
+      ? {
+          eyebrow: `Today · done · ${Math.round(minutes)} min`,
+          title: finished.map((s) => SESSION_LABELS[s.type]).join(" + "),
+          summary: `${finished.length === 1 && latest.rpe !== null ? `RPE ${latest.rpe} · ` : ""}load ${load}`,
+          href: "/train",
+          action: "Start another",
+        }
+      : {
+          eyebrow: "Today · no session yet",
+          title: "Train",
+          summary: "Gym, kettlebell, boxing, mobility or a YouTube class.",
+          href: "/train",
+          action: "Start a workout",
+        };
+
   return (
     <section
       aria-label="Today's session"
       className="flex flex-col gap-2.5 rounded-card bg-primary p-4 text-primary-foreground"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-bold tracking-[0.1em] uppercase">
-          Today · {session.type} · {session.minutes} min
-        </span>
-        <button
-          type="button"
-          aria-disabled="true"
-          aria-label="Swap session"
-          className="flex h-11 items-center gap-1.5 rounded-full border-2 border-primary-foreground px-3.5 text-[13px] font-semibold"
-        >
-          <SwapIcon size={16} strokeWidth={2.2} />
-          Swap
-        </button>
-      </div>
-      <h2 className="font-display text-5xl leading-[0.9] font-extrabold uppercase">
-        {session.title}
+      <span className="text-xs font-bold tracking-[0.1em] uppercase">
+        {content.eyebrow}
+      </span>
+      <h2 className="line-clamp-1 font-display text-5xl leading-[0.9] font-extrabold uppercase">
+        {content.title}
       </h2>
-      <p className="text-sm font-medium">{session.summary}</p>
-      <button
-        type="button"
-        aria-disabled="true"
-        className="h-13 rounded-button bg-primary-foreground text-base font-semibold text-primary"
+      <p className="text-sm font-medium">{content.summary}</p>
+      <Link
+        href={content.href}
+        className="flex h-13 items-center justify-center rounded-button bg-primary-foreground text-base font-semibold text-primary"
       >
-        Start workout
-      </button>
+        {content.action}
+      </Link>
     </section>
   );
 }

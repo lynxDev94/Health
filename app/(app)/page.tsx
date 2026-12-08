@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { CalorieSummary } from "@/components/today/calorie-summary";
-import { SessionCard } from "@/components/today/session-card";
+import {
+  TodaySession,
+  TodaySessionSkeleton,
+} from "@/components/today/session-card";
 import {
   TodayHabits,
   TodayHabitsSkeleton,
@@ -32,7 +35,9 @@ export default async function TodayPage() {
         proteinEaten={todayPlaceholder.proteinEaten}
         proteinTarget={todayPlaceholder.proteinTarget}
       />
-      <SessionCard session={todayPlaceholder.session} />
+      <Suspense fallback={<TodaySessionSkeleton />}>
+        <TodaySession userId={user.id} today={today} />
+      </Suspense>
       <Suspense fallback={<TodayHabitsSkeleton />}>
         <TodayHabits userId={user.id} today={today} />
       </Suspense>

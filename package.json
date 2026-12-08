@@ -14,7 +14,9 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:types": "node scripts/db-types.mjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "exercises:generate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/exercises/generate.mjs",
+    "exercises:import-media": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/exercises/import-media.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
