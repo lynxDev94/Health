@@ -217,9 +217,11 @@ export type Database = {
           id: string;
           note: string | null;
           position: number;
+          rest_seconds: number | null;
           session_id: string;
           target_reps: number | null;
           target_sets: number | null;
+          target_weight_kg: number | null;
           user_id: string;
         };
         ComputedFields: never;
@@ -229,9 +231,11 @@ export type Database = {
           id?: string;
           note?: string | null;
           position: number;
+          rest_seconds?: number | null;
           session_id: string;
           target_reps?: number | null;
           target_sets?: number | null;
+          target_weight_kg?: number | null;
           user_id?: string;
         };
         Update: {
@@ -240,9 +244,11 @@ export type Database = {
           id?: string;
           note?: string | null;
           position?: number;
+          rest_seconds?: number | null;
           session_id?: string;
           target_reps?: number | null;
           target_sets?: number | null;
+          target_weight_kg?: number | null;
           user_id?: string;
         };
         Relationships: [
@@ -312,7 +318,9 @@ export type Database = {
           ended_at: string | null;
           id: string;
           notes: string | null;
+          planned_session_id: string | null;
           rest_seconds: number | null;
+          routine_id: string | null;
           rounds: number | null;
           rpe: number | null;
           started_at: string;
@@ -329,7 +337,9 @@ export type Database = {
           ended_at?: string | null;
           id?: string;
           notes?: string | null;
+          planned_session_id?: string | null;
           rest_seconds?: number | null;
+          routine_id?: string | null;
           rounds?: number | null;
           rpe?: number | null;
           started_at?: string;
@@ -345,7 +355,9 @@ export type Database = {
           ended_at?: string | null;
           id?: string;
           notes?: string | null;
+          planned_session_id?: string | null;
           rest_seconds?: number | null;
+          routine_id?: string | null;
           rounds?: number | null;
           rpe?: number | null;
           started_at?: string;
@@ -354,7 +366,303 @@ export type Database = {
           work_seconds?: number | null;
           youtube_url?: string | null;
         };
+        Relationships: [
+          {
+            foreignKeyName: "workout_sessions_planned_session_id_fkey";
+            columns: ["planned_session_id"];
+            isOneToOne: false;
+            referencedRelation: "planned_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "workout_sessions_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      planned_sessions: {
+        Row: {
+          created_at: string;
+          date: string;
+          id: string;
+          lighten_family: string | null;
+          lighten_pct: number | null;
+          minutes: number | null;
+          missed_handled_at: string | null;
+          note: string | null;
+          program_id: string | null;
+          routine_id: string | null;
+          source: string;
+          status: string;
+          swap_reason: string | null;
+          swapped_from: Json | null;
+          title: string | null;
+          type: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          date: string;
+          id?: string;
+          lighten_family?: string | null;
+          lighten_pct?: number | null;
+          minutes?: number | null;
+          missed_handled_at?: string | null;
+          note?: string | null;
+          program_id?: string | null;
+          routine_id?: string | null;
+          source?: string;
+          status?: string;
+          swap_reason?: string | null;
+          swapped_from?: Json | null;
+          title?: string | null;
+          type?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          date?: string;
+          id?: string;
+          lighten_family?: string | null;
+          lighten_pct?: number | null;
+          minutes?: number | null;
+          missed_handled_at?: string | null;
+          note?: string | null;
+          program_id?: string | null;
+          routine_id?: string | null;
+          source?: string;
+          status?: string;
+          swap_reason?: string | null;
+          swapped_from?: Json | null;
+          title?: string | null;
+          type?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "planned_sessions_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "programs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "planned_sessions_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      programs: {
+        Row: {
+          created_at: string;
+          id: string;
+          is_active: boolean;
+          name: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
         Relationships: [];
+      };
+      routine_exercises: {
+        Row: {
+          exercise_id: string;
+          id: string;
+          position: number;
+          rest_seconds: number | null;
+          routine_id: string;
+          target_reps: number;
+          target_sets: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          exercise_id: string;
+          id?: string;
+          position: number;
+          rest_seconds?: number | null;
+          routine_id: string;
+          target_reps: number;
+          target_sets: number;
+          user_id?: string;
+        };
+        Update: {
+          exercise_id?: string;
+          id?: string;
+          position?: number;
+          rest_seconds?: number | null;
+          routine_id?: string;
+          target_reps?: number;
+          target_sets?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "routine_exercises_exercise_id_fkey";
+            columns: ["exercise_id"];
+            isOneToOne: false;
+            referencedRelation: "exercises";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "routine_exercises_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      routines: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          type: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          type: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          type?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      weekly_targets: {
+        Row: {
+          conditioning_sessions: number;
+          hinge_target: number;
+          load_target: number;
+          mobility_sessions: number;
+          program_id: string;
+          pull_target: number;
+          push_target: number;
+          squat_target: number;
+          strength_sessions: number;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          conditioning_sessions?: number;
+          hinge_target?: number;
+          load_target?: number;
+          mobility_sessions?: number;
+          program_id: string;
+          pull_target?: number;
+          push_target?: number;
+          squat_target?: number;
+          strength_sessions?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          conditioning_sessions?: number;
+          hinge_target?: number;
+          load_target?: number;
+          mobility_sessions?: number;
+          program_id?: string;
+          pull_target?: number;
+          push_target?: number;
+          squat_target?: number;
+          strength_sessions?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "weekly_targets_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: true;
+            referencedRelation: "programs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      weekly_template_days: {
+        Row: {
+          minutes: number | null;
+          note: string | null;
+          program_id: string;
+          routine_id: string | null;
+          title: string | null;
+          type: string | null;
+          user_id: string;
+          weekday: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          minutes?: number | null;
+          note?: string | null;
+          program_id: string;
+          routine_id?: string | null;
+          title?: string | null;
+          type?: string | null;
+          user_id?: string;
+          weekday: number;
+        };
+        Update: {
+          minutes?: number | null;
+          note?: string | null;
+          program_id?: string;
+          routine_id?: string | null;
+          title?: string | null;
+          type?: string | null;
+          user_id?: string;
+          weekday?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "weekly_template_days_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "programs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "weekly_template_days_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
       };
     };
     Views: {
@@ -367,6 +675,10 @@ export type Database = {
       };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      set_active_program: {
+        Args: { p_program_id: string };
+        Returns: undefined;
+      };
       latest_habit_slips: {
         Args: { p_today: string };
         Returns: {

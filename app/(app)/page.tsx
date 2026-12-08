@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { CalorieSummary } from "@/components/today/calorie-summary";
+import { MissedSession } from "@/components/today/missed-session-card";
 import {
   TodaySession,
   TodaySessionSkeleton,
@@ -10,7 +11,7 @@ import {
   TodayHabits,
   TodayHabitsSkeleton,
 } from "@/components/today/today-habits";
-import { TodayHeader } from "@/components/today/today-header";
+import { TodayHeader, WeekSessions } from "@/components/today/today-header";
 import { WeighInTile } from "@/components/today/weigh-in-tile";
 import { requireAppUser } from "@/lib/auth/session";
 import { todayInZone } from "@/lib/dates/today-in-zone";
@@ -24,17 +25,20 @@ export default async function TodayPage() {
 
   return (
     <>
-      <TodayHeader
-        today={today}
-        sessionsDone={todayPlaceholder.sessionsDone}
-        sessionsTarget={todayPlaceholder.sessionsTarget}
-      />
+      <TodayHeader today={today}>
+        <Suspense fallback={null}>
+          <WeekSessions today={today} />
+        </Suspense>
+      </TodayHeader>
       <CalorieSummary
         kcalEaten={todayPlaceholder.kcalEaten}
         kcalTarget={todayPlaceholder.kcalTarget}
         proteinEaten={todayPlaceholder.proteinEaten}
         proteinTarget={todayPlaceholder.proteinTarget}
       />
+      <Suspense fallback={null}>
+        <MissedSession today={today} />
+      </Suspense>
       <Suspense fallback={<TodaySessionSkeleton />}>
         <TodaySession userId={user.id} today={today} />
       </Suspense>

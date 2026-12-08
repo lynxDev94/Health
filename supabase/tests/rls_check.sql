@@ -515,6 +515,186 @@ begin
 end $$;
 reset role;
 
+-- 12. Planning: the partner (e5) has a program with targets and a template day, a routine
+--     with an exercise and a planned session. a1 must not see, change or reference them.
+insert into public.programs (id, user_id, name, is_active)
+values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000e5', 'Partner plan', true);
+insert into public.weekly_targets (program_id, user_id)
+values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000e5');
+insert into public.routines (id, user_id, name, type)
+values ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-0000000000e5', 'Partner push', 'gym');
+insert into public.routine_exercises (routine_id, user_id, exercise_id, position, target_sets, target_reps)
+values ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-0000000000e5', '0025', 0, 3, 8);
+insert into public.weekly_template_days (program_id, user_id, weekday, type, routine_id, minutes)
+values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000000e5', 1, 'gym',
+  '00000000-0000-4000-8000-00000000f002', 50);
+insert into public.planned_sessions (id, user_id, date, type, routine_id, minutes)
+values ('00000000-0000-4000-8000-00000000f003', '00000000-0000-4000-8000-0000000000e5', current_date,
+  'gym', '00000000-0000-4000-8000-00000000f002', 50);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int; own_program uuid; second_program uuid; own_routine uuid; own_planned uuid;
+  own_session uuid;
+begin
+  select count(*) into n from public.programs;
+  if n <> 0 then raise exception 'FAIL: a1 sees % programs of another user', n; end if;
+  select count(*) into n from public.weekly_targets;
+  if n <> 0 then raise exception 'FAIL: a1 sees % weekly targets of another user', n; end if;
+  select count(*) into n from public.routines;
+  if n <> 0 then raise exception 'FAIL: a1 sees % routines of another user', n; end if;
+  select count(*) into n from public.routine_exercises;
+  if n <> 0 then raise exception 'FAIL: a1 sees % routine exercises of another user', n; end if;
+  select count(*) into n from public.weekly_template_days;
+  if n <> 0 then raise exception 'FAIL: a1 sees % template days of another user', n; end if;
+  select count(*) into n from public.planned_sessions;
+  if n <> 0 then raise exception 'FAIL: a1 sees % planned sessions of another user', n; end if;
+
+  update public.programs set name = 'x' where id = '00000000-0000-4000-8000-00000000f001';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 renamed the partner''s program'; end if;
+  delete from public.planned_sessions;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s planned sessions'; end if;
+  delete from public.routines;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted the partner''s routines'; end if;
+
+  -- Activating the partner's program through the RPC.
+  begin
+    perform public.set_active_program('00000000-0000-4000-8000-00000000f001');
+    raise exception 'FAIL: a1 activated the partner''s program';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Own program, routine and plan work.
+  insert into public.programs (name, is_active) values ('My plan', true) returning id into own_program;
+  insert into public.programs (name) values ('Second') returning id into second_program;
+  insert into public.weekly_targets (program_id) values (own_program);
+  insert into public.routines (name, type) values ('Push', 'gym') returning id into own_routine;
+  insert into public.routine_exercises (routine_id, exercise_id, position, target_sets, target_reps)
+  values (own_routine, '0025', 0, 3, 8);
+  insert into public.weekly_template_days (program_id, weekday, type, routine_id, minutes)
+  values (own_program, 1, 'gym', own_routine, 50);
+  insert into public.planned_sessions (date, program_id, type, routine_id, minutes)
+  values (current_date, own_program, 'gym', own_routine, 50) returning id into own_planned;
+
+  -- Exactly one active program; the RPC switches it.
+  begin
+    update public.programs set is_active = true where id = second_program;
+    raise exception 'FAIL: a1 has two active programs';
+  exception when unique_violation then null;
+  end;
+  perform public.set_active_program(second_program);
+  select count(*) into n from public.programs where is_active;
+  if n <> 1 then raise exception 'FAIL: % active programs after switching', n; end if;
+
+  -- Targets, template days, routine exercises and plans can't hang off the partner's rows.
+  begin
+    insert into public.weekly_targets (program_id) values ('00000000-0000-4000-8000-00000000f001');
+    raise exception 'FAIL: a1 set targets on the partner''s program';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.weekly_template_days (program_id, weekday, type)
+    values ('00000000-0000-4000-8000-00000000f001', 2, 'gym');
+    raise exception 'FAIL: a1 added a template day to the partner''s program';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.weekly_template_days (program_id, weekday, type, routine_id)
+    values (own_program, 2, 'gym', '00000000-0000-4000-8000-00000000f002');
+    raise exception 'FAIL: a1 used the partner''s routine in a template';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.routine_exercises (routine_id, exercise_id, position, target_sets, target_reps)
+    values ('00000000-0000-4000-8000-00000000f002', '0025', 1, 3, 8);
+    raise exception 'FAIL: a1 added an exercise to the partner''s routine';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    update public.planned_sessions set routine_id = '00000000-0000-4000-8000-00000000f002'
+    where id = own_planned;
+    raise exception 'FAIL: a1 planned the partner''s routine';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.planned_sessions (date, program_id, type)
+    values (current_date + 1, '00000000-0000-4000-8000-00000000f001', 'gym');
+    raise exception 'FAIL: a1 planned under the partner''s program';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.planned_sessions (date, type) values (current_date + 200, 'gym');
+    raise exception 'FAIL: planned session accepted 200 days ahead';
+  exception when check_violation then null;
+  end;
+
+  -- Sessions can link only to the user's own routine and plan.
+  begin
+    insert into public.workout_sessions (type, date, routine_id)
+    values ('gym', current_date, '00000000-0000-4000-8000-00000000f002');
+    raise exception 'FAIL: a1 started a session from the partner''s routine';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.workout_sessions (type, date, planned_session_id)
+    values ('gym', current_date, '00000000-0000-4000-8000-00000000f003');
+    raise exception 'FAIL: a1 linked a session to the partner''s plan';
+  exception when insufficient_privilege or foreign_key_violation then null;
+  end;
+
+  -- A finished session linked to a routine and plan: deleting both clears the links only.
+  -- (Section 10 left a1 with a finished session, so this one is the active one.)
+  insert into public.workout_sessions (type, date, routine_id, planned_session_id)
+  values ('gym', current_date, own_routine, own_planned) returning id into own_session;
+  update public.workout_sessions set ended_at = now(), duration_seconds = 60, rpe = 7
+  where id = own_session;
+  delete from public.planned_sessions where id = own_planned;
+  delete from public.routines where id = own_routine;
+  select count(*) into n from public.workout_sessions
+  where id = own_session and routine_id is null and planned_session_id is null and rpe = 7;
+  if n <> 1 then raise exception 'FAIL: deleting a routine or plan did not clear the session links'; end if;
+  begin
+    update public.workout_sessions set routine_id = null, rpe = 2 where id = own_session;
+    raise exception 'FAIL: a1 changed a finished session while clearing a link';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Owners and ids come from the database.
+  begin
+    update public.planned_sessions set user_id = '00000000-0000-4000-8000-0000000000e5';
+    raise exception 'FAIL: a1 changed a planned session owner';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- 13. Outsider sees no planning rows and cannot create a program.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.programs;
+  if n <> 0 then raise exception 'FAIL: outsider sees % programs', n; end if;
+  select count(*) into n from public.planned_sessions;
+  if n <> 0 then raise exception 'FAIL: outsider sees % planned sessions', n; end if;
+  begin
+    insert into public.programs (name) values ('Sneaky');
+    raise exception 'FAIL: outsider created a program';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.routines (name, type) values ('Sneaky', 'gym');
+    raise exception 'FAIL: outsider created a routine';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

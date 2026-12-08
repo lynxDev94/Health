@@ -23,6 +23,9 @@ const dbProjects: Project[] = [
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // The db specs share one test user (one active-session slot, one plan): run them one
+  // at a time.
+  workers: withSupabase ? 1 : undefined,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: isCI ? "github" : "list",

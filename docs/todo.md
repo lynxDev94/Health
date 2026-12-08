@@ -13,3 +13,11 @@
 - [ ] **Fewer round trips per tap:** one SQL function for the per-exercise history (instead of one query per exercise), one for swap options (narrow columns, counts in SQL), and cache signed thumbnail URLs for most of their 2-hour life so thumbnails aren't re-downloaded after every refresh.
 - [ ] **Split the large client components:** `timed-session.tsx` (ring, round bar, controls, a run hook; only the ticking display should re-render 5×/s) and `gym-session.tsx` (header, sets table).
 - [x] **Generator writes a new migration** for future data changes instead of overwriting `…0002_exercises_data.sql` (take an `--out` argument or refuse to overwrite).
+
+## Planning follow-ups (Phase 2b)
+
+- [ ] **Coach text on the swap verdict** (Phase 4): fill `CoachNoteSlot` from the swap verdict data; "CHECK PLAN" becomes "CHECK WITH COACH".
+- [ ] **Ask coach to plan** and the **weekly review banner** on the calendar (Phase 4).
+- [ ] **Month tiles for protein and weight** once food logging (Phase 3) and weigh-ins exist.
+- [ ] **Edit a single planned day** (type, minutes, note) without going through a swap.
+- [ ] **Habits on Monday:** ticking yesterday only works when yesterday is in this week's grid; add a way to tick last Sunday.

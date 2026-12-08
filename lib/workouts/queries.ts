@@ -41,10 +41,12 @@ export type SessionRow = {
   rounds: number | null;
   work_seconds: number | null;
   rest_seconds: number | null;
+  routine_id: string | null;
+  planned_session_id: string | null;
 };
 
 const SESSION_COLUMNS =
-  "id, type, date, started_at, ended_at, duration_seconds, rpe, notes, youtube_url, rounds, work_seconds, rest_seconds";
+  "id, type, date, started_at, ended_at, duration_seconds, rpe, notes, youtube_url, rounds, work_seconds, rest_seconds, routine_id, planned_session_id";
 
 export type SetRow = {
   id: string;
@@ -61,6 +63,8 @@ export type SessionExerciseRow = {
   note: string | null;
   target_sets: number | null;
   target_reps: number | null;
+  target_weight_kg: number | null;
+  rest_seconds: number | null;
   exercise: ExerciseRow;
   sets: SetRow[];
 };
@@ -94,7 +98,7 @@ export async function getSession(
     supabase
       .from("session_exercises")
       .select(
-        `id, position, note, target_sets, target_reps, exercise:exercises!inner(${EXERCISE_COLUMNS}), sets(id, set_number, weight_kg, reps, done, created_at)`,
+        `id, position, note, target_sets, target_reps, target_weight_kg, rest_seconds, exercise:exercises!inner(${EXERCISE_COLUMNS}), sets(id, set_number, weight_kg, reps, done, created_at)`,
       )
       .eq("user_id", userId)
       .eq("session_id", sessionId)

@@ -6,6 +6,15 @@ import { redirect } from "next/navigation";
 import { requireAppUser } from "@/lib/auth/session";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
+import { ensurePlan } from "@/lib/planning/ensure";
+import { getRoutine } from "@/lib/planning/queries";
+import { routineFromSession } from "@/lib/planning/routine-from-session";
+import { routineNameSchema } from "@/lib/planning/schema";
+import {
+  type StartResult,
+  startSessionFrom,
+} from "@/lib/planning/start-session";
+import type { Family } from "@/lib/rules/planning/types";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_TARGET_SETS,
@@ -598,4 +607,176 @@ export async function getSwapOptions(
       bestMatch: index === 0,
     };
   });
+}
+
+const START_FAILED = "Couldn't start the workout. Try again.";
+
+/** Starts today's planned session, with the routine's exercises and target weights. */
+export async function startPlannedSession(): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  await ensurePlan(supabase, today, today);
+  const { data: planned } = await supabase
+    .from("planned_sessions")
+    .select("id, type, routine_id, lighten_family, lighten_pct")
+    .eq("date", today)
+    .maybeSingle();
+  const type = sessionTypeSchema.safeParse(planned?.type);
+  if (!planned || !type.success) {
+    return { ok: false, error: "Nothing is planned for today." };
+  }
+  const routine = planned.routine_id
+    ? await getRoutine(supabase, planned.routine_id)
+    : null;
+
+  const result = await startSessionFrom(supabase, user.id, {
+    type: type.data,
+    date: today,
+    routineId: routine?.id ?? null,
+    plannedSessionId: planned.id,
+    exercises: (routine?.exercises ?? []).map((e) => ({
+      exerciseId: e.exerciseId,
+      movementPattern: e.movementPattern,
+      equipment: e.equipment,
+      targetSets: e.targetSets,
+      targetReps: e.targetReps,
+      restSeconds: e.restSeconds,
+    })),
+    timed: null,
+    lighten:
+      planned.lighten_family && planned.lighten_pct
+        ? {
+            family: planned.lighten_family as Family,
+            pct: planned.lighten_pct,
+          }
+        : null,
+  });
+  return finishStart(result);
+}
+
+/** Starts a new session like a finished one: same type, routine, exercises and timer. */
+export async function repeatSession(sessionId: string): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { ok: false, error: INVALID };
+
+  const { data: source } = await supabase
+    .from("workout_sessions")
+    .select(
+      "type, routine_id, rounds, work_seconds, rest_seconds, session_exercises(exercise_id, position, target_sets, target_reps, rest_seconds, exercise:exercises!inner(movement_pattern, equipment), sets(done))",
+    )
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .not("ended_at", "is", null)
+    .maybeSingle();
+  const type = sessionTypeSchema.safeParse(source?.type);
+  if (!source || !type.success) return { ok: false, error: INVALID };
+
+  const exercises = [...source.session_exercises]
+    .sort((a, b) => a.position - b.position)
+    .map((e) => ({
+      exerciseId: e.exercise_id,
+      movementPattern: e.exercise.movement_pattern,
+      equipment: e.exercise.equipment,
+      targetSets: Math.max(
+        1,
+        e.target_sets ?? e.sets.filter((s) => s.done).length,
+      ),
+      targetReps: e.target_reps,
+      restSeconds: e.rest_seconds,
+    }));
+  const result = await startSessionFrom(supabase, user.id, {
+    type: type.data,
+    date: today,
+    routineId: source.routine_id,
+    plannedSessionId: null,
+    exercises,
+    timed:
+      source.rounds !== null &&
+      source.work_seconds !== null &&
+      source.rest_seconds !== null
+        ? {
+            rounds: source.rounds,
+            workSeconds: source.work_seconds,
+            restSeconds: source.rest_seconds,
+          }
+        : null,
+    lighten: null,
+  });
+  return finishStart(result);
+}
+
+function finishStart(result: StartResult): ActionResult {
+  if (!result.ok) {
+    if (result.activeSessionId) redirect(`/train/${result.activeSessionId}`);
+    return { ok: false, error: START_FAILED };
+  }
+  revalidatePath("/", "layout");
+  redirect(`/train/${result.sessionId}`);
+}
+
+/** Saves a finished session's exercises as a new routine. */
+export async function saveSessionAsRoutine(
+  sessionId: string,
+  name: string,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionId);
+  const routineName = routineNameSchema.safeParse(name);
+  if (!id.success) return { ok: false, error: INVALID };
+  if (!routineName.success) {
+    return { ok: false, error: "Name it (up to 60 characters)." };
+  }
+
+  const { data: session } = await supabase
+    .from("workout_sessions")
+    .select(
+      "type, session_exercises(exercise_id, position, target_reps, rest_seconds, sets(reps, done))",
+    )
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .not("ended_at", "is", null)
+    .maybeSingle();
+  if (!session) return { ok: false, error: INVALID };
+  const drafts = routineFromSession(
+    session.session_exercises.map((e) => ({
+      exerciseId: e.exercise_id,
+      position: e.position,
+      targetReps: e.target_reps,
+      restSeconds: e.rest_seconds,
+      sets: e.sets,
+    })),
+  ).slice(0, MAX_EXERCISES_PER_SESSION);
+  if (drafts.length === 0) {
+    return { ok: false, error: "This session has no exercises to save." };
+  }
+
+  const { data: routine, error } = await supabase
+    .from("routines")
+    .insert({ name: routineName.data, type: session.type })
+    .select("id")
+    .single();
+  if (error?.code === "23505") {
+    return { ok: false, error: "You already have a routine with that name." };
+  }
+  if (error || !routine) return { ok: false, error: SAVE_FAILED };
+
+  const { error: exercisesError } = await supabase
+    .from("routine_exercises")
+    .insert(
+      drafts.map((d) => ({
+        routine_id: routine.id,
+        exercise_id: d.exerciseId,
+        position: d.position,
+        target_sets: d.targetSets,
+        target_reps: d.targetReps,
+        rest_seconds: d.restSeconds,
+      })),
+    );
+  if (exercisesError) {
+    await supabase.from("routines").delete().eq("id", routine.id);
+    return { ok: false, error: SAVE_FAILED };
+  }
+
+  revalidatePath("/train", "layout");
+  return { ok: true };
 }

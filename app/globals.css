@@ -46,6 +46,22 @@
   --input: var(--track);
   --ring: var(--primary);
 
+  /* Session type colours (calendar dots and outlines). */
+  --type-gym: var(--primary);
+  --type-kettlebell: var(--accent-gold);
+  --type-boxing: var(--foreground);
+  --type-conditioning: var(--accent-ice);
+  --type-mobility: var(--muted-foreground);
+
+  /* Swap verdict "OK with one change". */
+  --warning: var(--accent-gold);
+  --warning-surface: color-mix(
+    in oklab,
+    var(--accent-gold) 12%,
+    var(--surface)
+  );
+  --warning-border: color-mix(in oklab, var(--accent-gold) 45%, var(--surface));
+
   --radius: 1rem;
 
   color-scheme: dark;
@@ -67,6 +83,9 @@
   /* Volt and Gold are unreadable as text on white; darken accent text in light mode. */
   --primary-text: color-mix(in oklab, var(--primary) 55%, #000);
   --destructive: #c62828;
+  --type-kettlebell: #b8900a;
+  --type-conditioning: #2b7bc0;
+  --warning: #8a6a00;
 
   color-scheme: light;
 }
@@ -85,6 +104,14 @@
 }
 
 @theme inline {
+  --color-type-gym: var(--type-gym);
+  --color-type-kettlebell: var(--type-kettlebell);
+  --color-type-boxing: var(--type-boxing);
+  --color-type-conditioning: var(--type-conditioning);
+  --color-type-mobility: var(--type-mobility);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-border: var(--warning-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-foreground-soft: var(--foreground-soft);

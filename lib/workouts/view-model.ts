@@ -29,6 +29,10 @@ export type ExerciseInput = {
   note: string | null;
   targetSets: number | null;
   targetReps: number | null;
+  /** set when the session was started from a plan (progression, maybe lightened) */
+  storedTargetKg?: number | null;
+  /** the routine's rest time for this exercise */
+  restSeconds?: number | null;
   sets: {
     id: string;
     setNumber: number;
@@ -68,6 +72,8 @@ export type ExerciseView = {
   suggested: { weightKg: number | null; reps: number | null };
   /** "3 × 10 · 45 kg" for the up-next list */
   plan: string;
+  /** rest between sets, null for the default */
+  restSeconds: number | null;
   sets: SetView[];
   doneSets: number;
 };
@@ -91,7 +97,11 @@ export function buildExerciseView(
     lowerBody: isLowerBody(input.movementPattern),
     kettlebell: input.equipment === "kettlebell",
   });
-  const target = progression ? toTarget(progression) : null;
+  const target = withStoredTarget(
+    progression ? toTarget(progression) : null,
+    input.storedTargetKg ?? null,
+    input.targetReps,
+  );
 
   const previousDone = previous?.sets.filter((s) => s.done) ?? [];
   const sets: SetView[] = [...input.sets]
@@ -122,6 +132,7 @@ export function buildExerciseView(
     target,
     suggested,
     plan: plan(input, target),
+    restSeconds: input.restSeconds ?? null,
     sets,
     doneSets: sets.filter((s) => s.done).length,
   };
@@ -146,6 +157,27 @@ function toTarget(
     alternative: alternative
       ? `or ${formatKg(alternative.weightKg)} kg × ${alternative.reps}`
       : null,
+  };
+}
+
+/**
+ * A target weight stored on the slot (a planned session, maybe lightened by a swap)
+ * wins over today's progression; lighter than progression reads "lighter today".
+ */
+function withStoredTarget(
+  target: ExerciseView["target"],
+  storedKg: number | null,
+  targetReps: number | null,
+): ExerciseView["target"] {
+  if (storedKg === null) return target;
+  const reps = target?.reps ?? targetReps;
+  if (reps === null) return target;
+  if (target && storedKg === target.weightKg) return target;
+  return {
+    weightKg: storedKg,
+    reps,
+    delta: target && storedKg < target.weightKg ? "lighter today" : null,
+    alternative: null,
   };
 }
 

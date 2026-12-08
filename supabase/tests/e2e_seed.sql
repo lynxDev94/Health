@@ -63,3 +63,36 @@ insert into public.allowed_emails (email) values ('e2e@example.test');
 
 insert into public.profiles (user_id, display_name, timezone)
 values ('00000000-0000-4000-8000-00000000e2e0', 'E2E Tester', 'UTC');
+
+-- Phase 2b: an active program with default targets, two routines and a template with a
+-- session on every weekday, so the planning e2e finds a planned session whatever day CI
+-- runs on.
+insert into public.programs (id, user_id, name, is_active)
+values ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 'My plan', true);
+
+insert into public.weekly_targets (program_id, user_id)
+values ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0');
+
+insert into public.routines (id, user_id, name, type) values
+  ('00000000-0000-4000-8000-00000000e211', '00000000-0000-4000-8000-00000000e2e0', 'Push day', 'gym'),
+  ('00000000-0000-4000-8000-00000000e212', '00000000-0000-4000-8000-00000000e2e0', 'Pull + legs', 'gym');
+
+insert into public.routine_exercises
+  (routine_id, user_id, exercise_id, position, target_sets, target_reps, rest_seconds)
+values
+  ('00000000-0000-4000-8000-00000000e211', '00000000-0000-4000-8000-00000000e2e0', '0025', 0, 3, 8, 120),
+  ('00000000-0000-4000-8000-00000000e211', '00000000-0000-4000-8000-00000000e2e0', '0091', 1, 3, 10, 90),
+  ('00000000-0000-4000-8000-00000000e212', '00000000-0000-4000-8000-00000000e2e0', '0027', 0, 3, 8, 90),
+  ('00000000-0000-4000-8000-00000000e212', '00000000-0000-4000-8000-00000000e2e0', '0652', 1, 3, 6, 90),
+  ('00000000-0000-4000-8000-00000000e212', '00000000-0000-4000-8000-00000000e2e0', '0043', 2, 3, 8, 120);
+
+insert into public.weekly_template_days
+  (program_id, user_id, weekday, type, title, routine_id, minutes, note)
+values
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 1, 'gym', 'Push day', '00000000-0000-4000-8000-00000000e211', 55, null),
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 2, 'boxing', 'Shadowboxing', null, 35, null),
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 3, 'gym', 'Pull + legs', '00000000-0000-4000-8000-00000000e212', 60, null),
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 4, 'mobility', 'Mobility', null, 20, null),
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 5, 'gym', 'Push day', '00000000-0000-4000-8000-00000000e211', 55, null),
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 6, 'kettlebell', 'Kettlebell', null, 30, null),
+  ('00000000-0000-4000-8000-00000000e201', '00000000-0000-4000-8000-00000000e2e0', 7, 'youtube', 'YouTube workout', null, 30, 'any follow-along');
