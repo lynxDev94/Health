@@ -10,12 +10,22 @@ async function discardActiveSession(page: Page) {
   const resume = page.getByRole("link", { name: "Resume workout" });
   if (!(await resume.isVisible())) return;
   await resume.click();
-  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
   page.once("dialog", (dialog) => void dialog.accept());
-  await page
-    .getByRole("dialog", { name: "Finish workout" })
-    .getByRole("button", { name: "Discard workout" })
-    .click();
+  // A timer session that hasn't started has Discard on its setup screen; a gym session
+  // (or a started timer) discards from the Finish sheet.
+  const discardOnSetup = page.getByRole("button", { name: "Discard workout" });
+  const finish = page.getByRole("button", { name: "Finish", exact: true });
+  await expect(discardOnSetup.or(finish).first()).toBeVisible();
+  if (await discardOnSetup.isVisible()) {
+    await discardOnSetup.click();
+  } else {
+    await finish.click();
+    await page
+      .getByRole("dialog", { name: "Finish workout" })
+      .getByRole("button", { name: "Discard workout" })
+      .click();
+  }
   await expect(page).toHaveURL(/\/train$/);
 }
 
@@ -114,7 +124,7 @@ test("log a boxing class without the timer", async ({ page }) => {
   const form = page.getByRole("region", { name: "Log without timer" });
   await form.getByLabel("Duration (minutes)").fill("45");
   await form.getByRole("button", { name: "6 of 10" }).click();
-  await expect(form.getByText("6 × 45 min = load 270")).toBeVisible();
+  await expect(form.getByText("Training load 270 (45 min × 6)")).toBeVisible();
   await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
 
   await expect(page).toHaveURL(/\/$/);
