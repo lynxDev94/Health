@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAppUser } from "@/lib/auth/session";
 import { isoDateSchema } from "@/lib/dates/iso-date";
 import { todayInZone } from "@/lib/dates/today-in-zone";
+import { ESTIMATED_SOURCES } from "@/lib/food/constants";
 import { isLoggableDate } from "@/lib/food/dates";
 import {
   gramsSchema,
@@ -49,8 +50,9 @@ export async function logMeal(input: LogMealInput): Promise<ActionOutcome> {
     p_meal_type: meal.mealType,
     p_name: "",
     p_source: meal.source,
-    p_estimated: false,
+    p_estimated: ESTIMATED_SOURCES.includes(meal.source),
     p_items: items,
+    p_food_scan_id: meal.foodScanId ?? undefined,
   });
   if (error) return { ok: false, error: SAVE_FAILED };
 

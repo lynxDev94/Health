@@ -113,6 +113,61 @@ export type Database = {
         };
         Relationships: [];
       };
+      food_scans: {
+        Row: {
+          cache_read_tokens: number | null;
+          cache_write_tokens: number | null;
+          created_at: string;
+          error_code: string | null;
+          finished_at: string | null;
+          id: string;
+          input_tokens: number | null;
+          kind: string;
+          latency_ms: number | null;
+          model: string;
+          output_tokens: number | null;
+          prompt_version: string;
+          result: Json | null;
+          status: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cache_read_tokens?: number | null;
+          cache_write_tokens?: number | null;
+          created_at?: string;
+          error_code?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          input_tokens?: number | null;
+          kind: string;
+          latency_ms?: number | null;
+          model: string;
+          output_tokens?: number | null;
+          prompt_version: string;
+          result?: Json | null;
+          status?: string;
+          user_id?: string;
+        };
+        Update: {
+          cache_read_tokens?: number | null;
+          cache_write_tokens?: number | null;
+          created_at?: string;
+          error_code?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          input_tokens?: number | null;
+          kind?: string;
+          latency_ms?: number | null;
+          model?: string;
+          output_tokens?: number | null;
+          prompt_version?: string;
+          result?: Json | null;
+          status?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       habit_logs: {
         Row: {
           created_at: string;
@@ -275,6 +330,7 @@ export type Database = {
           created_at: string;
           date: string;
           estimated: boolean;
+          food_scan_id: string | null;
           id: string;
           meal_type: string;
           name: string | null;
@@ -286,6 +342,7 @@ export type Database = {
           created_at?: string;
           date: string;
           estimated?: boolean;
+          food_scan_id?: string | null;
           id?: string;
           meal_type: string;
           name?: string | null;
@@ -296,13 +353,22 @@ export type Database = {
           created_at?: string;
           date?: string;
           estimated?: boolean;
+          food_scan_id?: string | null;
           id?: string;
           meal_type?: string;
           name?: string | null;
           source?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "meals_food_scan_id_fkey";
+            columns: ["food_scan_id"];
+            isOneToOne: false;
+            referencedRelation: "food_scans";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       planned_sessions: {
         Row: {
@@ -1007,6 +1073,20 @@ export type Database = {
         Returns: undefined;
       };
       delete_meal_item: { Args: { p_item_id: string }; Returns: undefined };
+      finish_food_scan: {
+        Args: {
+          p_cache_read_tokens: number;
+          p_cache_write_tokens: number;
+          p_error_code: string;
+          p_id: string;
+          p_input_tokens: number;
+          p_latency_ms: number;
+          p_output_tokens: number;
+          p_result: Json;
+          p_status: string;
+        };
+        Returns: undefined;
+      };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
       latest_habit_slips: {
@@ -1020,6 +1100,7 @@ export type Database = {
         Args: {
           p_date: string;
           p_estimated: boolean;
+          p_food_scan_id?: string;
           p_items: Json;
           p_meal_type: string;
           p_name: string;
@@ -1052,6 +1133,15 @@ export type Database = {
       set_active_program: {
         Args: { p_program_id: string };
         Returns: undefined;
+      };
+      start_food_scan: {
+        Args: {
+          p_daily_limit: number;
+          p_kind: string;
+          p_model: string;
+          p_prompt_version: string;
+        };
+        Returns: string;
       };
     };
     Enums: {

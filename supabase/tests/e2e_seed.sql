@@ -152,3 +152,9 @@ insert into public.allowed_emails (email) values ('onboard@example.test');
 
 insert into public.profiles (user_id, display_name, timezone)
 values ('00000000-0000-4000-8000-00000000e2e1', 'New Tester', 'UTC');
+
+-- A finished AI scan for the main test user. e2e/food-scan.db.spec.ts mocks the Python API
+-- (no real model in tests) and returns this id, so saving the meal can link to it.
+insert into public.food_scans (id, user_id, kind, status, prompt_version, model)
+values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-00000000e2e0',
+  'photo', 'ok', 'food_scan.v1', 'e2e-mock');

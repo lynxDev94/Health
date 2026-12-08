@@ -35,3 +35,14 @@
 - [ ] **Optimistic intake strip** (perf H1 rest): after a one-tap saved meal, lower "kcal left" on Add food before the refresh arrives.
 - [ ] **Per-day meal cap** (security L3): limit meals per user per day in the date-window trigger.
 - [ ] **Fewer reads on Today** (perf L7, L9, L10): reuse the session's profile row for the goal fields, a SQL day-totals query instead of full meal rows, narrower revalidation than `revalidatePath("/", "layout")`.
+
+## AI food scan follow-ups (Phase 3b)
+
+- [ ] **Eval photos:** add 6 weighed meal photos to `evals/food_scan/images/` (mixed plate, nutrition label, bowl, breakfast, snack, packaged item) and fill in `expected` in `evals/food_scan/cases.json`; rerun the eval to set the v1 baseline.
+- [ ] **Port `lib/rules` to Python** (CLAUDE.md, Phase 3): rule by rule, with the TypeScript tests as the spec.
+- [ ] **Langfuse tracing** (Phase 4, with the coach); until then `food_scans` plus the JSON log line is the trace.
+- [ ] **Validate `profiles.timezone`** (security review): it is free text; add a trigger checking it against `pg_timezone_names` in a new migration, so an invalid zone can't break date calculations.
+- [ ] **Is prompt caching paying off?** Two users scanning hours apart mostly miss the 5-minute cache. After a few weeks: `select avg((cache_read_tokens > 0)::int) from food_scans`. Under ~20 %: drop `cache_control` (prompt v2) or keep it on purpose, and record the choice.
+- [ ] **Pin GitHub Actions to commit SHAs** in `ci.yml` and `evals.yml` (the evals job holds `ANTHROPIC_API_KEY`), and set a spend limit on the CI key.
+- [ ] **Faster resize on low-end phones:** decode large photos scaled down (`createImageBitmap` with `resizeWidth`/`resizeHeight`) or in a worker with `OffscreenCanvas`.
+- [ ] **Compare estimate vs saved:** a query over `food_scans.result` and the linked `meals` to see how much users correct the AI (feeds future evals).

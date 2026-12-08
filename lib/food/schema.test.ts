@@ -24,7 +24,7 @@ describe("logMealSchema", () => {
 
   it("refuses empty meals, unknown sources and impossible values", () => {
     expect(logMealSchema.safeParse({ ...meal, items: [] }).success).toBe(false);
-    expect(logMealSchema.safeParse({ ...meal, source: "photo" }).success).toBe(
+    expect(logMealSchema.safeParse({ ...meal, source: "fax" }).success).toBe(
       false,
     );
     expect(
@@ -42,6 +42,22 @@ describe("logMealSchema", () => {
         ...meal,
         items: [{ ...item, barcode: "12ab" }],
       }).success,
+    ).toBe(false);
+  });
+
+  it("links only scanned meals to a scan", () => {
+    const scanId = "00000000-0000-4000-8000-00000000f001";
+    expect(
+      logMealSchema.safeParse({ ...meal, source: "photo", foodScanId: scanId })
+        .success,
+    ).toBe(true);
+    expect(
+      logMealSchema.safeParse({ ...meal, source: "manual", foodScanId: scanId })
+        .success,
+    ).toBe(false);
+    expect(
+      logMealSchema.safeParse({ ...meal, source: "text", foodScanId: "x" })
+        .success,
     ).toBe(false);
   });
 

@@ -56,3 +56,10 @@ next-env.d.ts
 
 # barcode reader wasm, copied from node_modules by scripts/copy-zxing-wasm.mjs
 /public/zxing/
+
+# python
+/.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

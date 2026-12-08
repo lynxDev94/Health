@@ -24,6 +24,18 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // FastAPI (api/index.py) serves /api/py/*. In dev it runs separately: `npm run dev:py`.
+  async rewrites() {
+    return [
+      {
+        source: "/api/py/:path*",
+        destination:
+          process.env.NODE_ENV === "development"
+            ? "http://127.0.0.1:8000/api/py/:path*"
+            : "/api/",
+      },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
