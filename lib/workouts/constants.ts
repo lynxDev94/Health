@@ -67,3 +67,11 @@ export const MOVEMENT_LABELS: Record<string, string> = {
   conditioning: "Conditioning",
   mobility: "Mobility",
 };
+
+/** Messages for finish-time problems, shared by the finish form and the action. */
+export const FINISH_TIME_ERRORS = {
+  "confirm-end":
+    "This session has been open over 4 hours. Confirm when you finished.",
+  "end-before-start": "The end time must be after the start.",
+  "end-in-future": "The end time can't be in the future.",
+} as const;

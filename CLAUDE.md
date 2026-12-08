@@ -88,3 +88,4 @@ The owner is an experienced TypeScript/React developer learning Python through t
 - Phases: 0 setup (Next.js, Supabase, Google login + allowlist, Today shell; no Python) → 1 habits → 2 workouts + exercise DB → 3 food scan + daily totals (FastAPI and Python introduced here, business rules ported) → 4 coach chat + workout generation + weekly review.
 - After each feature, run the review agents in `.claude/agents/` before committing: `code-reviewer` always, `security-reviewer` for auth, database, API, AI or upload changes, `performance-reviewer` for UI, data fetching, new endpoints or AI calls. Fix Critical/High findings before committing.
 - Record any new technical decision in `docs/decisions.md`.
+- **Never edit an applied migration.** Once a file in `supabase/migrations/` is on production (or merged to main), change the schema or data only with a new migration. Generated data migrations follow the same rule: `npm run exercises:generate` writes a new file.

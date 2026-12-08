@@ -2,7 +2,7 @@
 
 import { ChevronDown, Mic, Minus, Plus, Volume2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type Phase,
@@ -15,27 +15,27 @@ import { type Sounds, createSounds } from "@/lib/workouts/audio";
 import { COMBO_INTERVALS, comboAt } from "@/lib/workouts/combos";
 import type { TimedDefaults } from "@/lib/workouts/constants";
 import { formatClock, formatCountdown } from "@/lib/workouts/format";
+import {
+  type IntervalRun,
+  TIMED_LIMITS,
+  parseIntervalState,
+} from "@/lib/workouts/timer-state";
+import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
 
 import { FinishForm } from "./finish-form";
 import { useWakeLock } from "./use-wake-lock";
+import { WorkoutsSkeleton } from "./workouts-skeleton";
 
 type TimedSessionProps = {
   sessionId: string;
   title: string;
+  startedAt: string;
   initial: TimedDefaults;
   /** boxing: combo calls during work rounds */
   combos: boolean;
 };
 
-type Run =
-  | { status: "setup" }
-  | {
-      status: "running";
-      startedAt: number;
-      pausedMs: number;
-      pausedAt: number | null;
-    }
-  | { status: "done"; activeMs: number };
+type Run = IntervalRun;
 
 const RING_RADIUS = 112;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -43,16 +43,28 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 export function TimedSession({
   sessionId,
   title,
+  startedAt,
   initial,
   combos,
 }: TimedSessionProps) {
-  const [config, setConfig] = useState(initial);
-  const [run, setRun] = useState<Run>({ status: "setup" });
-  const [now, setNow] = useState(0);
+  const [stored, setStored] = useStoredTimer(sessionId, parseIntervalState);
+  const hydrated = useHydrated();
+  const config = stored?.config ?? initial;
+  const run: Run = stored?.run ?? { status: "setup" };
+  const setRun = (next: Run) => setStored({ config, run: next });
+  const setConfig = useCallback(
+    (next: TimedDefaults) =>
+      setStored({ config: next, run: { status: "setup" } }),
+    [setStored],
+  );
+  // Audio only starts from a tap: after a reload the running timer needs one.
+  const [soundReady, setSoundReady] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [bellOn, setBellOn] = useState(true);
   const [voiceOn, setVoiceOn] = useState(false);
   const [comboEvery, setComboEvery] = useState<number>(30);
   const sounds = useRef<Sounds | null>(null);
+  const playedCues = useRef(new Set<string>());
 
   const schedule = useMemo(() => buildSchedule(config), [config]);
 
@@ -91,6 +103,7 @@ export function TimedSession({
     combos,
     comboEvery,
     sounds,
+    played: playedCues,
   });
 
   function finishEarly() {
@@ -98,10 +111,24 @@ export function TimedSession({
     setRun({ status: "done", activeMs: elapsedMs });
   }
 
-  function start() {
+  function enableSound(): Sounds {
     sounds.current ??= createSounds();
     sounds.current.unlock();
-    if (bellOn) sounds.current.bell();
+    setSoundReady(true);
+    return sounds.current;
+  }
+
+  /** After a reload: sound back on, without replaying cues already due. */
+  function resumeSound() {
+    for (const key of dueCueKeys(schedule, elapsedMs, comboEvery)) {
+      playedCues.current.add(key);
+    }
+    enableSound();
+  }
+
+  function start() {
+    const s = enableSound();
+    if (bellOn) s.bell();
     const at = Date.now();
     setNow(at);
     setRun({ status: "running", startedAt: at, pausedMs: 0, pausedAt: null });
@@ -120,6 +147,8 @@ export function TimedSession({
           },
     );
   }
+
+  if (!hydrated) return <WorkoutsSkeleton label="Loading workout" />;
 
   const phase = state.done ? null : state.phase;
   const phaseLength = phase ? phase.endMs - phase.startMs : 1;
@@ -291,6 +320,17 @@ export function TimedSession({
         </div>
       ) : null}
 
+      {status === "running" && !soundReady && (bellOn || voiceOn) ? (
+        <button
+          type="button"
+          onClick={resumeSound}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong text-[13px] font-semibold text-foreground-soft"
+        >
+          <Volume2 size={16} aria-hidden="true" />
+          Tap to turn the sound back on
+        </button>
+      ) : null}
+
       {run.status === "setup" ? (
         <button
           type="button"
@@ -322,7 +362,7 @@ export function TimedSession({
         <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
           <FinishForm
             sessionId={sessionId}
-            durationSeconds={Math.round(elapsedMs / 1000)}
+            startedAt={startedAt}
             extra={{
               activeSeconds: Math.round(elapsedMs / 1000),
               timed: config,
@@ -400,22 +440,26 @@ function ToggleButton({
 }
 
 const SETTINGS = [
-  { key: "rounds", label: "Rounds", step: 1, min: 1, max: 30, format: String },
+  {
+    key: "rounds",
+    label: "Rounds",
+    step: 1,
+    format: String,
+    ...TIMED_LIMITS.rounds,
+  },
   {
     key: "workSeconds",
     label: "Work",
     step: 10,
-    min: 10,
-    max: 600,
     format: formatClock,
+    ...TIMED_LIMITS.workSeconds,
   },
   {
     key: "restSeconds",
     label: "Rest",
     step: 10,
-    min: 0,
-    max: 300,
     format: formatClock,
+    ...TIMED_LIMITS.restSeconds,
   },
 ] as const;
 
@@ -482,6 +526,8 @@ type CueInput = {
   combos: boolean;
   comboEvery: number;
   sounds: React.RefObject<Sounds | null>;
+  /** cue keys already played (or skipped) */
+  played: React.RefObject<Set<string>>;
 };
 
 /** Plays each cue once: bell at phase changes, 10 s warning, combo chime and call. */
@@ -495,8 +541,8 @@ function useCues({
   combos,
   comboEvery,
   sounds,
+  played,
 }: CueInput) {
-  const played = useRef(new Set<string>());
   useEffect(() => {
     if (finished && !played.current.has("end")) {
       played.current.add("end");
@@ -532,5 +578,25 @@ function useCues({
     combos,
     comboEvery,
     sounds,
+    played,
   ]);
+}
+
+/** Keys of the cues due at this moment (same keys as useCues plays). */
+function dueCueKeys(
+  schedule: Phase[],
+  elapsedMs: number,
+  comboEvery: number,
+): string[] {
+  const state = stateAt(schedule, elapsedMs);
+  if (state.done) return ["end"];
+  const keys = [`phase-${state.index}`];
+  if (state.warning) keys.push(`warn-${state.index}`);
+  if (state.phase.kind === "work") {
+    const n = Math.floor(
+      (elapsedMs - state.phase.startMs) / (comboEvery * 1000),
+    );
+    keys.push(`combo-${state.index}-${n}`);
+  }
+  return keys;
 }

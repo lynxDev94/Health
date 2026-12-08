@@ -51,14 +51,28 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
   ]);
   await page.getByLabel("Set 1 weight in kg").fill("60");
   await page.getByLabel("Set 1 reps").fill("8");
-  await page.getByRole("button", { name: "Complete set 1" }).click();
+  await Promise.all([
+    waitForAction(page),
+    page.getByRole("button", { name: "Complete set 1" }).click(),
+  ]);
   await expect(
     page.getByRole("button", {
       name: "Set 1 of barbell bench press done. Undo",
     }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("region", { name: "Rest timer" })).toBeVisible();
+  const restTimer = page.getByRole("region", { name: "Rest timer" });
+  await expect(restTimer).toBeVisible();
+
+  // The rest timer survives a reload (stored per session in the browser).
+  await page.reload();
+  await expect(restTimer).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Set 1 of barbell bench press done. Undo",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Skip" }).click();
+  await expect(restTimer).toBeHidden();
 
   // Set 2 is pre-filled from set 1.
   await Promise.all([
