@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
+import { cn } from "@/lib/utils";
 import { StepShell } from "@/components/onboarding/step-shell";
 import { Chip, ChipGroup } from "@/components/ui/chip";
 import { Field, inputClass, UnitInput } from "@/components/ui/field";
@@ -102,7 +103,15 @@ export function ProfileSectionForm({
   const { title, subtitle } = COPY[section];
 
   return (
-    <form action={formAction} noValidate className="flex flex-col gap-4.5">
+    <form
+      action={formAction}
+      noValidate
+      // Editing from Body & goals: a single form column (long inputs read badly stretched).
+      className={cn(
+        "flex flex-col gap-4.5",
+        frame.kind === "edit" && "md:max-w-2xl",
+      )}
+    >
       {frame.kind === "onboarding" ? (
         <StepShell
           step={frame.step}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
+import { Column, Columns } from "@/components/layout/columns";
 import { StartPlannedButton } from "@/components/calendar/start-planned-button";
 import { SessionMenu } from "@/components/workouts/session-menu";
 import { StartSession } from "@/components/workouts/start-session";
@@ -45,103 +46,108 @@ export default async function TrainPage() {
         </Link>
       </header>
 
-      {active ? (
-        <section
-          aria-label="Workout in progress"
-          className="flex flex-col gap-2.5 rounded-card bg-primary p-4 text-primary-foreground"
-        >
-          <span className="text-xs font-bold tracking-[0.1em] uppercase">
-            In progress
-          </span>
-          <h2 className="font-display text-5xl leading-[0.9] font-extrabold uppercase">
-            {SESSION_LABELS[active.type]}
-          </h2>
-          <p className="text-sm font-medium">
-            Started {formatTime(active.started_at, user.timezone)}
-          </p>
-          {forgotten ? (
-            <p className="flex items-start gap-1.5 text-sm font-semibold">
-              <TriangleAlert
-                size={16}
-                className="mt-0.5 shrink-0"
-                aria-hidden="true"
-              />
-              {forgotten}
-            </p>
-          ) : null}
-          <Link
-            href={`/train/${active.id}`}
-            className="flex h-13 items-center justify-center rounded-button bg-primary-foreground text-base font-semibold text-primary"
-          >
-            Resume workout
-          </Link>
-        </section>
-      ) : (
-        <>
-          {plannedToday && !doneToday ? (
+      <Columns>
+        <Column>
+          {active ? (
             <section
-              aria-label="Today's plan"
-              className="flex items-center justify-between gap-3 rounded-[18px] bg-surface p-4"
+              aria-label="Workout in progress"
+              className="flex flex-col gap-2.5 rounded-card bg-primary p-4 text-primary-foreground"
             >
-              <span className="min-w-0">
-                <span className="block text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
-                  TODAY&apos;S PLAN
-                </span>
-                <span className="block truncate text-sm font-semibold">
-                  {planLabel(plannedToday)}
-                </span>
+              <span className="text-xs font-bold tracking-[0.1em] uppercase">
+                In progress
               </span>
-              <StartPlannedButton className="h-11 shrink-0 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">
-                Start
-              </StartPlannedButton>
+              <h2 className="font-display text-5xl leading-[0.9] font-extrabold uppercase">
+                {SESSION_LABELS[active.type]}
+              </h2>
+              <p className="text-sm font-medium">
+                Started {formatTime(active.started_at, user.timezone)}
+              </p>
+              {forgotten ? (
+                <p className="flex items-start gap-1.5 text-sm font-semibold">
+                  <TriangleAlert
+                    size={16}
+                    className="mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {forgotten}
+                </p>
+              ) : null}
+              <Link
+                href={`/train/${active.id}`}
+                className="flex h-13 items-center justify-center rounded-button bg-primary-foreground text-base font-semibold text-primary"
+              >
+                Resume workout
+              </Link>
+            </section>
+          ) : (
+            <>
+              {plannedToday && !doneToday ? (
+                <section
+                  aria-label="Today's plan"
+                  className="flex items-center justify-between gap-3 rounded-[18px] bg-surface p-4"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
+                      TODAY&apos;S PLAN
+                    </span>
+                    <span className="block truncate text-sm font-semibold">
+                      {planLabel(plannedToday)}
+                    </span>
+                  </span>
+                  <StartPlannedButton className="h-11 shrink-0 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">
+                    Start
+                  </StartPlannedButton>
+                </section>
+              ) : null}
+              <StartSession types={SESSION_TYPES} />
+            </>
+          )}
+        </Column>
+        <Column>
+          {recent.length > 0 ? (
+            <section
+              aria-labelledby="recent-heading"
+              className="flex flex-col gap-1.5"
+            >
+              <h2
+                id="recent-heading"
+                className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+              >
+                RECENT
+              </h2>
+              <ul className="rounded-[18px] bg-surface px-3.5">
+                {recent.map((s) => (
+                  <li
+                    key={s.id}
+                    className="flex items-center justify-between gap-3 border-b border-border py-3 text-sm last:border-b-0"
+                  >
+                    <span>
+                      <span className="font-semibold">
+                        {SESSION_LABELS[s.type]}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {formatDate(s.date)}
+                      </span>
+                    </span>
+                    <span className="ml-auto text-muted-foreground">
+                      {Math.round((s.duration_seconds ?? 0) / 60)} min
+                      {s.rpe !== null && s.duration_seconds !== null
+                        ? ` · load ${sessionLoad({ rpe: s.rpe, durationSeconds: s.duration_seconds })}`
+                        : null}
+                    </span>
+                    <SessionMenu
+                      sessionId={s.id}
+                      label={`${SESSION_LABELS[s.type]} · ${formatDate(s.date)}`}
+                      canSaveRoutine={s.type === "gym" || s.routine_id !== null}
+                    />
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
-          <StartSession types={SESSION_TYPES} />
-        </>
-      )}
-
-      {recent.length > 0 ? (
-        <section
-          aria-labelledby="recent-heading"
-          className="flex flex-col gap-1.5"
-        >
-          <h2
-            id="recent-heading"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
-          >
-            RECENT
-          </h2>
-          <ul className="rounded-[18px] bg-surface px-3.5">
-            {recent.map((s) => (
-              <li
-                key={s.id}
-                className="flex items-center justify-between gap-3 border-b border-border py-3 text-sm last:border-b-0"
-              >
-                <span>
-                  <span className="font-semibold">
-                    {SESSION_LABELS[s.type]}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {formatDate(s.date)}
-                  </span>
-                </span>
-                <span className="ml-auto text-muted-foreground">
-                  {Math.round((s.duration_seconds ?? 0) / 60)} min
-                  {s.rpe !== null && s.duration_seconds !== null
-                    ? ` · load ${sessionLoad({ rpe: s.rpe, durationSeconds: s.duration_seconds })}`
-                    : null}
-                </span>
-                <SessionMenu
-                  sessionId={s.id}
-                  label={`${SESSION_LABELS[s.type]} · ${formatDate(s.date)}`}
-                  canSaveRoutine={s.type === "gym" || s.routine_id !== null}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+        </Column>
+      </Columns>
     </div>
   );
 }

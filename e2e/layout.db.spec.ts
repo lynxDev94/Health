@@ -31,6 +31,8 @@ const SCREENS = [
   "/body",
   "/settings",
   "/coach",
+  "/exercises/barbell-bench-press",
+  "/train/follow-along",
 ] as const;
 
 const MD = 768;
@@ -104,7 +106,7 @@ for (const viewport of VIEWPORTS) {
         const calories = page.getByRole("region", {
           name: "Calories and protein",
         });
-        const week = page.getByRole("region", { name: "THIS WEEK" });
+        const week = page.getByRole("region", { name: "Week progress" });
         await expect(week).toBeVisible();
         const left = await calories.boundingBox();
         const right = await week.boundingBox();

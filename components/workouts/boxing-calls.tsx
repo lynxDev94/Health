@@ -86,11 +86,11 @@ export function CallCard({
   paceMs: number;
 }) {
   return (
-    <div className="rounded-2xl bg-surface px-4 py-3">
-      <span className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+    <div className="rounded-2xl bg-surface px-4 py-3 lg:px-6 lg:py-5">
+      <span className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase lg:text-[13px]">
         {call.theme.name}
       </span>
-      <p className="mt-1 font-display text-[28px] leading-tight font-extrabold tabular-nums">
+      <p className="mt-1 font-display text-[28px] leading-tight font-extrabold tabular-nums md:text-[40px] lg:text-[64px]">
         {call.kind === "combo" ? shownCall(call.combo) : "Get set"}
       </p>
       <div className="mt-2.5 h-1 rounded-full bg-track">
@@ -112,7 +112,7 @@ export function NextRoundCard({ name }: { name: string }) {
       <span className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
         Next round
       </span>
-      <p className="mt-1 text-[17px] font-semibold">{name}</p>
+      <p className="mt-1 text-[17px] font-semibold lg:text-2xl">{name}</p>
     </div>
   );
 }

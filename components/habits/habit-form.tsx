@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ChevronLeft, Minus, Plus } from "lucide-react";
 import { type ReactNode, useActionState, useState } from "react";
 
+import { Column, Columns } from "@/components/layout/columns";
 import type { HabitFormState } from "@/app/(app)/habits/actions";
 import { CHALLENGE_OPTIONS, NAME_MAX, UNIT_MAX } from "@/lib/habits/constants";
 import type { Habit, HabitFrequency, HabitType } from "@/lib/habits/types";
@@ -82,148 +83,156 @@ export function HabitForm({ action, habit, children }: HabitFormProps) {
         <span className="size-11" aria-hidden="true" />
       </header>
 
-      <Field label="NAME" htmlFor="habit-name" error={errors.name}>
-        <input
-          id="habit-name"
-          name="name"
-          required
-          maxLength={NAME_MAX}
-          defaultValue={initial.name}
-          autoComplete="off"
-          aria-invalid={errors.name ? true : undefined}
-          className={inputClass}
-        />
-      </Field>
-
-      <fieldset className="flex flex-col gap-2" disabled={isEdit}>
-        <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
-          TYPE{isEdit ? " (FIXED)" : ""}
-        </legend>
-        <div className="grid grid-cols-3 gap-2">
-          {TYPE_OPTIONS.map((option) => (
-            <label
-              key={option.value}
-              className={cn(
-                "flex h-22 cursor-pointer flex-col items-start justify-between rounded-2xl p-3 has-[:disabled]:cursor-default has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
-                type === option.value
-                  ? "border-2 border-primary bg-muted"
-                  : "border border-track bg-surface",
-              )}
-            >
-              <input
-                type="radio"
-                name="type"
-                value={option.value}
-                checked={type === option.value}
-                onChange={() => {
-                  setType(option.value);
-                  if (option.value === "avoid") setFrequency("daily");
-                }}
-                className="sr-only"
-              />
-              <span className="text-sm font-bold">{option.label}</span>
-              <span className="text-[11px] text-muted-foreground">
-                {option.hint}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {/* A disabled fieldset isn't submitted; the edit action still needs the type. */}
-      {isEdit ? <input type="hidden" name="type" value={type} /> : null}
-
-      {type === "amount" ? (
-        <div className="grid grid-cols-3 gap-2">
-          <Field
-            label="DAILY TARGET"
-            htmlFor="habit-target"
-            error={errors.target}
-          >
+      {/* lg up: what the habit is on the left, how often and Save on the right. */}
+      <Columns>
+        <Column className="lg:gap-4.5">
+          <Field label="NAME" htmlFor="habit-name" error={errors.name}>
             <input
-              id="habit-target"
-              name="target"
-              inputMode="decimal"
-              defaultValue={initial.target}
-              aria-invalid={errors.target ? true : undefined}
+              id="habit-name"
+              name="name"
+              required
+              maxLength={NAME_MAX}
+              defaultValue={initial.name}
+              autoComplete="off"
+              aria-invalid={errors.name ? true : undefined}
               className={inputClass}
             />
           </Field>
-          <Field label="UNIT" htmlFor="habit-unit" error={errors.unit}>
-            <input
-              id="habit-unit"
-              name="unit"
-              maxLength={UNIT_MAX}
-              placeholder="steps"
-              defaultValue={initial.unit}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="+ ADDS" htmlFor="habit-step" error={errors.step}>
-            <input
-              id="habit-step"
-              name="step"
-              inputMode="decimal"
-              defaultValue={initial.step}
-              aria-invalid={errors.step ? true : undefined}
-              className={inputClass}
-            />
-          </Field>
-        </div>
-      ) : null}
 
-      {type === "avoid" ? (
-        <input type="hidden" name="frequency" value="daily" />
-      ) : (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
-            HOW OFTEN
-          </legend>
-          <div className="grid grid-cols-3 gap-1.5">
-            {FREQUENCY_OPTIONS.map((option) => (
-              <PillRadio
-                key={option.value}
-                name="frequency"
-                value={option.value}
-                checked={frequency === option.value}
-                onSelect={() => setFrequency(option.value)}
+          <fieldset className="flex flex-col gap-2" disabled={isEdit}>
+            <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
+              TYPE{isEdit ? " (FIXED)" : ""}
+            </legend>
+            <div className="grid grid-cols-3 gap-2">
+              {TYPE_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className={cn(
+                    "flex h-22 cursor-pointer flex-col items-start justify-between rounded-2xl p-3 has-[:disabled]:cursor-default has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
+                    type === option.value
+                      ? "border-2 border-primary bg-muted"
+                      : "border border-track bg-surface",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="type"
+                    value={option.value}
+                    checked={type === option.value}
+                    onChange={() => {
+                      setType(option.value);
+                      if (option.value === "avoid") setFrequency("daily");
+                    }}
+                    className="sr-only"
+                  />
+                  <span className="text-sm font-bold">{option.label}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {option.hint}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {/* A disabled fieldset isn't submitted; the edit action still needs the type. */}
+          {isEdit ? <input type="hidden" name="type" value={type} /> : null}
+
+          {type === "amount" ? (
+            <div className="grid grid-cols-3 gap-2">
+              <Field
+                label="DAILY TARGET"
+                htmlFor="habit-target"
+                error={errors.target}
               >
-                {option.label}
-              </PillRadio>
-            ))}
-          </div>
-          {frequency === "per_week" ? (
-            <PerWeekStepper value={perWeek} onChange={setPerWeek} />
+                <input
+                  id="habit-target"
+                  name="target"
+                  inputMode="decimal"
+                  defaultValue={initial.target}
+                  aria-invalid={errors.target ? true : undefined}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="UNIT" htmlFor="habit-unit" error={errors.unit}>
+                <input
+                  id="habit-unit"
+                  name="unit"
+                  maxLength={UNIT_MAX}
+                  placeholder="steps"
+                  defaultValue={initial.unit}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="+ ADDS" htmlFor="habit-step" error={errors.step}>
+                <input
+                  id="habit-step"
+                  name="step"
+                  inputMode="decimal"
+                  defaultValue={initial.step}
+                  aria-invalid={errors.step ? true : undefined}
+                  className={inputClass}
+                />
+              </Field>
+            </div>
           ) : null}
-          {frequency === "set_days" ? (
-            <DayToggles defaultDays={initial.days} />
+        </Column>
+        <Column className="lg:gap-4.5">
+          {type === "avoid" ? (
+            <input type="hidden" name="frequency" value="daily" />
+          ) : (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
+                HOW OFTEN
+              </legend>
+              <div className="grid grid-cols-3 gap-1.5">
+                {FREQUENCY_OPTIONS.map((option) => (
+                  <PillRadio
+                    key={option.value}
+                    name="frequency"
+                    value={option.value}
+                    checked={frequency === option.value}
+                    onSelect={() => setFrequency(option.value)}
+                  >
+                    {option.label}
+                  </PillRadio>
+                ))}
+              </div>
+              {frequency === "per_week" ? (
+                <PerWeekStepper value={perWeek} onChange={setPerWeek} />
+              ) : null}
+              {frequency === "set_days" ? (
+                <DayToggles defaultDays={initial.days} />
+              ) : null}
+              <FieldError
+                message={
+                  errors.frequency ?? errors.perWeekTarget ?? errors.days
+                }
+              />
+            </fieldset>
+          )}
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
+              CHALLENGE LENGTH (OPTIONAL)
+            </legend>
+            <ChallengeOptions defaultValue={initial.challengeDays} />
+          </fieldset>
+
+          {state.error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {state.error}
+            </p>
           ) : null}
-          <FieldError
-            message={errors.frequency ?? errors.perWeekTarget ?? errors.days}
-          />
-        </fieldset>
-      )}
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
-          CHALLENGE LENGTH (OPTIONAL)
-        </legend>
-        <ChallengeOptions defaultValue={initial.challengeDays} />
-      </fieldset>
-
-      {state.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {state.error}
-        </p>
-      ) : null}
-
-      <button
-        type="submit"
-        disabled={pending}
-        className="h-13.5 w-full rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
-      >
-        {pending ? "SAVING…" : isEdit ? "SAVE CHANGES" : "CREATE HABIT"}
-      </button>
-      {children}
+          <button
+            type="submit"
+            disabled={pending}
+            className="h-13.5 w-full rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
+          >
+            {pending ? "SAVING…" : isEdit ? "SAVE CHANGES" : "CREATE HABIT"}
+          </button>
+          {children}
+        </Column>
+      </Columns>
     </form>
   );
 }

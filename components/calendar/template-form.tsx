@@ -95,7 +95,7 @@ export function TemplateForm({
           ? "Saving updates today (unless started) and the days ahead; days you changed by hand stay."
           : "It's used once this program is active."}
       </p>
-      <ol className="flex flex-col gap-3">
+      <ol className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-x-8">
         {days.map((day) => {
           const name = DAYS[day.weekday - 1]!;
           return (

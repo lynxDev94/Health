@@ -50,7 +50,7 @@ export function RoutineEditor({
     <div className="flex flex-col gap-3.5">
       <section
         aria-label="Routine"
-        className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
+        className="flex flex-col gap-2 rounded-[18px] bg-surface p-4 lg:max-w-2xl"
       >
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Name
@@ -100,7 +100,7 @@ export function RoutineEditor({
             No exercises yet.
           </p>
         ) : (
-          <ol className="flex flex-col gap-2">
+          <ol className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
             {routine.exercises.map((exercise, index) => (
               <ExerciseRow
                 key={exercise.id}
@@ -116,7 +116,7 @@ export function RoutineEditor({
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="flex h-12 items-center justify-center gap-2 rounded-button border border-track text-sm font-semibold"
+          className="flex h-12 items-center justify-center gap-2 rounded-button border border-track text-sm font-semibold hover:bg-muted lg:self-start lg:px-8"
         >
           <Plus size={16} aria-hidden="true" /> Add exercise
         </button>
@@ -140,7 +140,7 @@ export function RoutineEditor({
             run(() => deleteRoutine(routine.id));
           }
         }}
-        className="h-12 rounded-button text-sm font-semibold text-destructive"
+        className="h-12 rounded-button text-sm font-semibold text-destructive lg:self-start lg:px-8"
       >
         Delete routine
       </button>

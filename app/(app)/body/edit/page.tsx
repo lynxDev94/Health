@@ -59,7 +59,7 @@ export default async function EditBodyPage() {
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeader title="Edit goals" href="/body" />
-      <ul className="rounded-[18px] bg-surface px-3.5 py-0.5">
+      <ul className="rounded-[18px] bg-surface px-3.5 py-0.5 md:max-w-2xl">
         {rows.map((row) => (
           <li key={row.href} className="border-b border-border last:border-b-0">
             <Link href={row.href} className="flex min-h-13 items-center gap-3">
@@ -76,7 +76,7 @@ export default async function EditBodyPage() {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground md:max-w-2xl">
         Targets are recalculated from your profile and latest weigh-in whenever
         either changes.
       </p>

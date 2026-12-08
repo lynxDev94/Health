@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
+import { Column, Columns } from "@/components/layout/columns";
 import { AvoidHeroCard } from "@/components/habits/avoid-hero-card";
 import { DailyHabitList } from "@/components/habits/daily-habit-list";
 import { HabitHeatmap } from "@/components/habits/habit-heatmap";
@@ -49,12 +50,16 @@ export default async function HabitsPage() {
       {view.isEmpty ? (
         <HabitsEmptyState />
       ) : (
-        <>
-          {view.avoidHero ? <AvoidHeroCard view={view.avoidHero} /> : null}
-          <DailyHabitList habits={view.daily} />
-          <WeeklyHabitList habits={view.weekly} />
-          <HabitHeatmap days={view.heatmap} />
-        </>
+        <Columns>
+          <Column>
+            {view.avoidHero ? <AvoidHeroCard view={view.avoidHero} /> : null}
+            <DailyHabitList habits={view.daily} />
+          </Column>
+          <Column>
+            <WeeklyHabitList habits={view.weekly} />
+            <HabitHeatmap days={view.heatmap} />
+          </Column>
+        </Columns>
       )}
     </div>
   );

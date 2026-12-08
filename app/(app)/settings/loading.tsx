@@ -1,8 +1,12 @@
 /** Settings-shaped placeholder: account header, the goals card, theme and time. */
 export default function Loading() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-4">
-      <div className="flex items-center gap-3.5">
+    <div
+      aria-busy="true"
+      aria-label="Loading"
+      className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8"
+    >
+      <div className="flex items-center gap-3.5 lg:col-span-2">
         <div className="size-14 shrink-0 rounded-full bg-muted" />
         <div className="flex flex-1 flex-col gap-2">
           <div className="h-7 w-40 rounded-cell bg-muted" />

@@ -24,12 +24,15 @@ export default async function RoutinesPage() {
         </h1>
       </header>
       {routines.length > 0 ? (
-        <ul className="rounded-[18px] bg-surface px-3.5">
+        <ul className="rounded-[18px] bg-surface px-3.5 md:grid md:grid-cols-2 md:gap-3 md:bg-transparent md:px-0 lg:grid-cols-3">
           {routines.map((r) => (
-            <li key={r.id} className="border-b border-border last:border-b-0">
+            <li
+              key={r.id}
+              className="border-b border-border last:border-b-0 md:rounded-[18px] md:border-b-0 md:bg-surface"
+            >
               <Link
                 href={`/train/routines/${r.id}`}
-                className="flex min-h-14 items-center gap-3 py-2.5"
+                className="flex min-h-14 items-center gap-3 py-2.5 md:rounded-[18px] md:px-3.5 md:hover:bg-muted"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">

@@ -72,7 +72,7 @@ export default async function CalendarWeekPage({
       <WeekList rows={rows} />
       <Link
         href="/calendar/template"
-        className="flex h-13 items-center justify-center rounded-button border border-track text-base font-semibold"
+        className="flex h-13 items-center justify-center rounded-button border border-track text-base font-semibold hover:bg-muted lg:self-start lg:px-8"
       >
         Edit template
       </Link>

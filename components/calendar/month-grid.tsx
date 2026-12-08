@@ -7,8 +7,9 @@ import {
 } from "@/lib/planning/view-model";
 import { startOfIsoWeek } from "@/lib/dates/iso-date-math";
 import { cn } from "@/lib/utils";
+import { SESSION_LABELS, type SessionType } from "@/lib/workouts/constants";
 
-const HEADINGS = ["M", "T", "W", "T", "F", "S", "S"];
+const HEADINGS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function cellLabel(cell: MonthCell): string {
   const date = new Intl.DateTimeFormat("en-GB", {
@@ -31,18 +32,21 @@ export function MonthGrid({ cells }: { cells: MonthCell[] }) {
         aria-hidden="true"
         className="grid grid-cols-7 text-center text-[11px] font-bold text-muted-foreground"
       >
-        {HEADINGS.map((h, i) => (
-          <span key={i}>{h}</span>
+        {HEADINGS.map((h) => (
+          <span key={h}>
+            {h.slice(0, 1)}
+            <span className="hidden md:inline">{h.slice(1)}</span>
+          </span>
         ))}
       </div>
-      <ol aria-label="Days" className="grid grid-cols-7 gap-1">
+      <ol aria-label="Days" className="grid grid-cols-7 gap-1 lg:gap-1.5">
         {cells.map((cell) => (
           <li key={cell.date}>
             <Link
               href={`/calendar?week=${startOfIsoWeek(cell.date)}`}
               aria-label={cellLabel(cell)}
               className={cn(
-                "flex h-13 flex-col items-center justify-center gap-1 rounded-cell",
+                "flex h-13 flex-col items-center justify-center gap-1 rounded-cell md:h-20 lg:h-28 lg:items-stretch lg:justify-start lg:p-2 lg:hover:ring-2 lg:hover:ring-track",
                 cell.isToday
                   ? "bg-inverse text-inverse-foreground"
                   : "bg-surface",
@@ -50,7 +54,7 @@ export function MonthGrid({ cells }: { cells: MonthCell[] }) {
               )}
             >
               <span className="text-sm font-semibold">{cell.dayNumber}</span>
-              <span aria-hidden="true" className="flex h-1.5 gap-0.5">
+              <span aria-hidden="true" className="flex h-1.5 gap-0.5 lg:hidden">
                 {cell.done.slice(0, 3).map((type, i) => (
                   <span
                     key={i}
@@ -66,6 +70,7 @@ export function MonthGrid({ cells }: { cells: MonthCell[] }) {
                   />
                 ) : null}
               </span>
+              <CellLabels done={cell.done} planned={cell.planned} />
             </Link>
           </li>
         ))}
@@ -82,6 +87,40 @@ export function MonthGrid({ cells }: { cells: MonthCell[] }) {
         <Legend dot="border border-foreground-soft" label="Planned" />
       </ul>
     </div>
+  );
+}
+
+/** Wide screens: the sessions by name instead of dots (at most three lines). */
+function CellLabels({
+  done,
+  planned,
+}: {
+  done: readonly SessionType[];
+  planned: SessionType | null;
+}) {
+  const items = [
+    ...done.map((type) => ({ type, planned: false })),
+    ...(planned ? [{ type: planned, planned: true }] : []),
+  ].slice(0, 3);
+  return (
+    <span aria-hidden="true" className="hidden flex-col gap-1 lg:flex">
+      {items.map((item, i) => (
+        <span
+          key={i}
+          className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight"
+        >
+          <span
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              item.planned
+                ? cn("border", TYPE_OUTLINE[item.type])
+                : TYPE_DOT[item.type],
+            )}
+          />
+          <span className="truncate">{SESSION_LABELS[item.type]}</span>
+        </span>
+      ))}
+    </span>
   );
 }
 

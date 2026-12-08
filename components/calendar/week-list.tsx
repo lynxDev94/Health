@@ -12,16 +12,20 @@ import { StartPlannedButton } from "./start-planned-button";
 
 export function WeekList({ rows }: { rows: DayRow[] }) {
   return (
-    <ol aria-label="Days" className="flex flex-col">
+    // Phones and iPad portrait: one row per day. lg up: seven day columns side by side.
+    <ol
+      aria-label="Days"
+      className="flex flex-col lg:grid lg:grid-cols-7 lg:gap-2"
+    >
       {rows.map((row) => (
         <li
           key={row.date}
           aria-current={row.isToday ? "date" : undefined}
-          className="flex items-center gap-3 border-b border-border py-1.5"
+          className="flex items-center gap-3 border-b border-border py-1.5 lg:min-h-52 lg:flex-col lg:items-stretch lg:gap-3 lg:rounded-[18px] lg:border-b-0 lg:bg-surface lg:p-3 lg:aria-[current=date]:ring-2 lg:aria-[current=date]:ring-primary"
         >
           <div
             className={cn(
-              "w-10 shrink-0 text-center",
+              "w-10 shrink-0 text-center lg:flex lg:w-auto lg:items-baseline lg:gap-1.5 lg:text-left",
               row.isToday ? "text-primary-text" : "text-muted-foreground",
             )}
           >
@@ -35,14 +39,19 @@ export function WeekList({ rows }: { rows: DayRow[] }) {
               {row.dayNumber}
             </p>
           </div>
-          <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1.5">
+          <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1.5 lg:justify-start lg:gap-2.5">
             {row.done.map((item) => (
-              <p key={item.id} className="flex items-center gap-2 text-sm">
+              <p
+                key={item.id}
+                className="flex items-center gap-2 text-sm lg:flex-wrap lg:items-start"
+              >
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-inverse text-inverse-foreground">
                   <Check size={14} strokeWidth={3} aria-label="done" />
                 </span>
-                <span className="flex-1 truncate">{item.label}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="flex-1 truncate lg:min-w-0 lg:basis-[calc(100%-1.75rem)] lg:whitespace-normal">
+                  {item.label}
+                </span>
+                <span className="text-xs text-muted-foreground lg:pl-7">
                   {item.detail}
                 </span>
               </p>
@@ -53,9 +62,10 @@ export function WeekList({ rows }: { rows: DayRow[] }) {
             <Link
               href={`/calendar/swap/${row.date}`}
               aria-label={`Swap ${row.weekdayName}`}
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-track text-foreground-soft"
+              className="flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-track text-foreground-soft hover:bg-muted lg:w-full lg:text-sm lg:font-semibold"
             >
               <ArrowLeftRight size={18} strokeWidth={2} aria-hidden="true" />
+              <span className="hidden lg:inline">Swap</span>
             </Link>
           ) : null}
         </li>
@@ -81,7 +91,7 @@ function PlanLine({ row }: { row: DayRow }) {
     <div className="flex flex-col gap-0.5">
       <div
         className={cn(
-          "flex items-center gap-2 text-sm",
+          "flex items-center gap-2 text-sm lg:flex-wrap lg:items-start",
           plan.inactive ? "text-muted-foreground" : "font-semibold",
         )}
       >
@@ -93,12 +103,15 @@ function PlanLine({ row }: { row: DayRow }) {
           )}
         />
         <span
-          className={cn("flex-1 truncate", plan.inactive && "line-through")}
+          className={cn(
+            "flex-1 truncate lg:min-w-0 lg:basis-[calc(100%-1.75rem)] lg:whitespace-normal",
+            plan.inactive && "line-through",
+          )}
         >
           {plan.label}
         </span>
         {plan.badge ? (
-          <span className="text-xs font-normal text-muted-foreground">
+          <span className="text-xs font-normal text-muted-foreground lg:pl-7">
             {plan.badge}
           </span>
         ) : null}

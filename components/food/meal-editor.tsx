@@ -4,6 +4,7 @@ import { CircleAlert, Info, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
+import { Column, Columns } from "@/components/layout/columns";
 import { Chip } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import {
@@ -17,6 +18,7 @@ import {
   SAVED_NAME_MAX,
 } from "@/lib/food/constants";
 import { formatNumber } from "@/lib/format-number";
+import { cn } from "@/lib/utils";
 import { scalePer100 } from "@/lib/rules/nutrition/portion";
 import type { Macros } from "@/lib/rules/nutrition/types";
 import { logMeal } from "@/app/(app)/food/actions";
@@ -96,162 +98,186 @@ export function MealEditor(props: MealEditorProps) {
       }),
     );
 
+  // lg up: the items on the left, totals and Save on the right (the totals render in
+  // both columns, each hidden on the other layout, so phones keep their order).
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex flex-col gap-1">
-        <div className="font-display text-[44px] leading-[0.9] font-extrabold">
-          {formatNumber(Math.round(totals.kcal))}
-          <span className="text-xl text-muted-foreground"> KCAL</span>
-        </div>
-        <div className="text-[15px] font-semibold text-primary-text">
-          {Math.round(totals.protein)} g protein
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {Math.round(totals.carbs)} g carbs · {Math.round(totals.fat)} g fat
-        </div>
-      </div>
+      <Columns className="lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Column className="lg:gap-3.5">
+          <MealTotals totals={totals} className="lg:hidden" />
 
-      {props.note ? (
-        <p className="flex items-start gap-2.5 rounded-xl bg-surface px-3 py-2.5 text-[13px] leading-snug text-foreground-soft">
-          <Info
-            size={18}
-            aria-hidden="true"
-            className="mt-px shrink-0 text-muted-foreground"
-          />
-          {props.note}
-        </p>
-      ) : null}
-
-      {items.length > 0 ? (
-        <ul className="rounded-[18px] bg-surface px-3.5 py-0.5">
-          {items.map((item) =>
-            item.editing ? (
-              <ItemForm
-                key={item.key}
-                item={item}
-                onDone={(change) =>
-                  // Checked by the user: the "rough guess" tag goes.
-                  update(item.key, {
-                    ...change,
-                    editing: false,
-                    confidence: undefined,
-                  })
-                }
-                onRemove={() => remove(item.key)}
+          {props.note ? (
+            <p className="flex items-start gap-2.5 rounded-xl bg-surface px-3 py-2.5 text-[13px] leading-snug text-foreground-soft">
+              <Info
+                size={18}
+                aria-hidden="true"
+                className="mt-px shrink-0 text-muted-foreground"
               />
-            ) : (
-              <ItemRow
-                key={item.key}
-                item={item}
-                onGrams={(grams) => update(item.key, { grams })}
-                onEdit={() => update(item.key, { editing: true })}
-                onRemove={() => remove(item.key)}
-              />
-            ),
-          )}
-        </ul>
-      ) : null}
+              {props.note}
+            </p>
+          ) : null}
 
-      {items.length < MAX_ITEMS ? (
-        <button
-          type="button"
-          onClick={() =>
-            setItems((list) => [
-              ...list,
-              {
-                key: newKey(),
-                name: "",
-                grams: 100,
-                per100: EMPTY,
-                barcode: null,
-                editing: true,
-              },
-            ])
-          }
-          className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-border-strong text-sm font-semibold"
-        >
-          <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
-          {items.length ? "Add missing item" : "Add an item"}
-        </button>
-      ) : null}
+          {items.length > 0 ? (
+            <ul className="rounded-[18px] bg-surface px-3.5 py-0.5">
+              {items.map((item) =>
+                item.editing ? (
+                  <ItemForm
+                    key={item.key}
+                    item={item}
+                    onDone={(change) =>
+                      // Checked by the user: the "rough guess" tag goes.
+                      update(item.key, {
+                        ...change,
+                        editing: false,
+                        confidence: undefined,
+                      })
+                    }
+                    onRemove={() => remove(item.key)}
+                  />
+                ) : (
+                  <ItemRow
+                    key={item.key}
+                    item={item}
+                    onGrams={(grams) => update(item.key, { grams })}
+                    onEdit={() => update(item.key, { editing: true })}
+                    onRemove={() => remove(item.key)}
+                  />
+                ),
+              )}
+            </ul>
+          ) : null}
 
-      <fieldset>
-        <legend className="sr-only">Meal</legend>
-        <div className="grid grid-cols-4 gap-1">
-          {MEAL_TYPES.map((value) => (
-            <Chip
-              key={value}
-              type="radio"
-              name="mealType"
-              value={value}
-              checked={mealType === value}
-              onChange={() => setMealType(value)}
-              className="h-11 px-0 text-xs"
+          {items.length < MAX_ITEMS ? (
+            <button
+              type="button"
+              onClick={() =>
+                setItems((list) => [
+                  ...list,
+                  {
+                    key: newKey(),
+                    name: "",
+                    grams: 100,
+                    per100: EMPTY,
+                    barcode: null,
+                    editing: true,
+                  },
+                ])
+              }
+              className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-dashed border-border-strong text-sm font-semibold"
             >
-              {MEAL_TYPE_SHORT[value]}
-            </Chip>
-          ))}
-        </div>
-      </fieldset>
+              <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+              {items.length ? "Add missing item" : "Add an item"}
+            </button>
+          ) : null}
+        </Column>
+        <Column className="lg:sticky lg:top-8 lg:gap-3.5">
+          <MealTotals totals={totals} className="hidden lg:flex" />
+          <fieldset>
+            <legend className="sr-only">Meal</legend>
+            <div className="grid grid-cols-4 gap-1">
+              {MEAL_TYPES.map((value) => (
+                <Chip
+                  key={value}
+                  type="radio"
+                  name="mealType"
+                  value={value}
+                  checked={mealType === value}
+                  onChange={() => setMealType(value)}
+                  className="h-11 px-0 text-xs"
+                >
+                  {MEAL_TYPE_SHORT[value]}
+                </Chip>
+              ))}
+            </div>
+          </fieldset>
 
-      <label className="flex min-h-11 items-center gap-2.5 text-sm">
-        <input
-          type="checkbox"
-          checked={save}
-          onChange={(event) => setSave(event.target.checked)}
-          className="size-5 accent-primary"
-        />
-        Save as a meal for one-tap logging
-      </label>
-      {save ? (
-        <input
-          aria-label="Saved meal name"
-          placeholder="Name, e.g. Usual breakfast"
-          maxLength={SAVED_NAME_MAX}
-          value={saveName}
-          onChange={(event) => setSaveName(event.target.value)}
-          className={inputClass}
-        />
-      ) : null}
+          <label className="flex min-h-11 items-center gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={save}
+              onChange={(event) => setSave(event.target.checked)}
+              className="size-5 accent-primary"
+            />
+            Save as a meal for one-tap logging
+          </label>
+          {save ? (
+            <input
+              aria-label="Saved meal name"
+              placeholder="Name, e.g. Usual breakfast"
+              maxLength={SAVED_NAME_MAX}
+              value={saveName}
+              onChange={(event) => setSaveName(event.target.value)}
+              className={inputClass}
+            />
+          ) : null}
 
-      <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] -mx-5 flex flex-col gap-2.5 border-t border-border bg-surface px-5 pt-3.5 pb-3 md:bottom-0 md:mx-0 md:rounded-t-[18px]">
-        {props.kcalLeft !== null && props.proteinLeft !== null ? (
-          <p className="flex justify-between text-[13px] text-muted-foreground">
-            <span>
-              After this:{" "}
-              <b className="font-semibold text-foreground">
-                {formatNumber(
-                  Math.abs(Math.round(props.kcalLeft - totals.kcal)),
-                )}{" "}
-                kcal
-              </b>{" "}
-              {props.kcalLeft - totals.kcal < 0 ? "over" : "left"}
-            </span>
-            <span>
-              <b className="font-semibold text-primary-text">
-                {Math.max(0, Math.round(props.proteinLeft - totals.protein))} g
-              </b>{" "}
-              protein to go
-            </span>
-          </p>
-        ) : null}
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : editing ? (
-          <p className="text-xs text-muted-foreground">
-            Tap Done on the item first.
-          </p>
-        ) : null}
-        <button
-          type="button"
-          disabled={!canSave || pending}
-          onClick={submit}
-          className="h-13.5 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-50"
-        >
-          {pending ? "SAVING…" : "SAVE TO LOG"}
-        </button>
+          <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] -mx-5 flex flex-col gap-2.5 border-t border-border bg-surface px-5 pt-3.5 pb-3 md:bottom-0 md:mx-0 md:rounded-t-[18px] lg:static lg:rounded-[18px] lg:border-t-0 lg:p-4">
+            {props.kcalLeft !== null && props.proteinLeft !== null ? (
+              <p className="flex justify-between text-[13px] text-muted-foreground">
+                <span>
+                  After this:{" "}
+                  <b className="font-semibold text-foreground">
+                    {formatNumber(
+                      Math.abs(Math.round(props.kcalLeft - totals.kcal)),
+                    )}{" "}
+                    kcal
+                  </b>{" "}
+                  {props.kcalLeft - totals.kcal < 0 ? "over" : "left"}
+                </span>
+                <span>
+                  <b className="font-semibold text-primary-text">
+                    {Math.max(
+                      0,
+                      Math.round(props.proteinLeft - totals.protein),
+                    )}{" "}
+                    g
+                  </b>{" "}
+                  protein to go
+                </span>
+              </p>
+            ) : null}
+            {error ? (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            ) : editing ? (
+              <p className="text-xs text-muted-foreground">
+                Tap Done on the item first.
+              </p>
+            ) : null}
+            <button
+              type="button"
+              disabled={!canSave || pending}
+              onClick={submit}
+              className="h-13.5 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-50"
+            >
+              {pending ? "SAVING…" : "SAVE TO LOG"}
+            </button>
+          </div>
+        </Column>
+      </Columns>
+    </div>
+  );
+}
+
+function MealTotals({
+  totals,
+  className,
+}: {
+  totals: Macros;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <div className="font-display text-[44px] leading-[0.9] font-extrabold">
+        {formatNumber(Math.round(totals.kcal))}
+        <span className="text-xl text-muted-foreground"> KCAL</span>
+      </div>
+      <div className="text-[15px] font-semibold text-primary-text">
+        {Math.round(totals.protein)} g protein
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {Math.round(totals.carbs)} g carbs · {Math.round(totals.fat)} g fat
       </div>
     </div>
   );

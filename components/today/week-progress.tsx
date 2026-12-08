@@ -23,14 +23,11 @@ export async function WeekProgress({ today }: { today: IsoDate }) {
 
   return (
     <section
-      aria-labelledby="week-progress-title"
+      aria-label="Week progress"
       className="hidden flex-col gap-3 rounded-card bg-surface p-4 lg:flex"
     >
       <div className="flex items-baseline justify-between">
-        <h2
-          id="week-progress-title"
-          className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
-        >
+        <h2 className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
           THIS WEEK
         </h2>
         <Link

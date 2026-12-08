@@ -43,7 +43,7 @@ export function StartSession({ types }: { types: readonly SessionType[] }) {
       >
         START A WORKOUT
       </h2>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
         {types.map((type) => {
           const content = (
             <>

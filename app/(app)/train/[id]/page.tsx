@@ -93,10 +93,11 @@ export default async function WorkoutPage({
       user.id,
       exercises.map((e) => e.exercise.id),
     ),
+    // GIFs too: the current exercise shows its animation from lg up (phones load
+    // only the thumbnail, see ExerciseThumb).
     resolveExerciseMedia(
       supabase,
       exercises.map((e) => e.exercise),
-      { thumbsOnly: true },
     ),
   ]);
 
@@ -131,6 +132,7 @@ export default async function WorkoutPage({
       session.id,
     ),
     thumbSrc: media.get(e.exercise.id)?.thumbSrc ?? null,
+    mediaSrc: media.get(e.exercise.id)?.src ?? null,
     attribution: media.get(e.exercise.id)?.attribution ?? null,
   }));
 

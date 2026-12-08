@@ -10,6 +10,7 @@ import {
   useTransition,
 } from "react";
 
+import { Column, Columns } from "@/components/layout/columns";
 import { saveAppearance } from "@/app/(app)/settings/actions";
 import { SettingsGroup } from "@/components/settings/settings-list";
 import { Chip } from "@/components/ui/chip";
@@ -84,58 +85,63 @@ export function ThemeSettings({
 
   return (
     <div data-accent={look.accent} className="flex flex-col gap-7">
-      {before}
-      <SettingsGroup id="theme-title" title="THEME">
-        <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
-          <fieldset className="flex gap-3">
-            <legend className="sr-only">Accent colour</legend>
-            {ACCENTS.map((value) => (
-              <label
-                key={value}
-                data-accent={value}
-                className={cn(
-                  // Centres the sr-only radio inside the swatch (its static position).
-                  "flex size-11 cursor-pointer items-center justify-center rounded-full bg-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
-                  look.accent === value && "border-3 border-foreground",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="accent"
-                  value={value}
-                  checked={look.accent === value}
-                  onChange={() => save({ accent: value })}
-                  aria-label={`${ACCENT_NAMES[value]} theme`}
-                  className="sr-only"
-                />
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="flex flex-wrap gap-1.5">
-            <legend className="sr-only">Colour mode</legend>
-            {COLOR_MODES.map((value) => (
-              <Chip
-                key={value}
-                type="radio"
-                name="colorMode"
-                value={value}
-                checked={look.colorMode === value}
-                onChange={() => save({ colorMode: value })}
-              >
-                {MODE_LABELS[value]}
-              </Chip>
-            ))}
-          </fieldset>
-          <p aria-live="polite" className="min-h-0 text-sm">
-            {error ? (
-              <span className="text-destructive">{error}</span>
-            ) : pending ? (
-              <span className="sr-only">Saving…</span>
-            ) : null}
-          </p>
-        </div>
-      </SettingsGroup>
-      {after}
+      {/* lg up: account and goals on the left; theme, time and Log out on the right. */}
+      <Columns>
+        <Column className="lg:gap-7">{before}</Column>
+        <Column className="lg:gap-7">
+          <SettingsGroup id="theme-title" title="THEME">
+            <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
+              <fieldset className="flex gap-3">
+                <legend className="sr-only">Accent colour</legend>
+                {ACCENTS.map((value) => (
+                  <label
+                    key={value}
+                    data-accent={value}
+                    className={cn(
+                      // Centres the sr-only radio inside the swatch (its static position).
+                      "flex size-11 cursor-pointer items-center justify-center rounded-full bg-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
+                      look.accent === value && "border-3 border-foreground",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="accent"
+                      value={value}
+                      checked={look.accent === value}
+                      onChange={() => save({ accent: value })}
+                      aria-label={`${ACCENT_NAMES[value]} theme`}
+                      className="sr-only"
+                    />
+                  </label>
+                ))}
+              </fieldset>
+              <fieldset className="flex flex-wrap gap-1.5">
+                <legend className="sr-only">Colour mode</legend>
+                {COLOR_MODES.map((value) => (
+                  <Chip
+                    key={value}
+                    type="radio"
+                    name="colorMode"
+                    value={value}
+                    checked={look.colorMode === value}
+                    onChange={() => save({ colorMode: value })}
+                  >
+                    {MODE_LABELS[value]}
+                  </Chip>
+                ))}
+              </fieldset>
+              <p aria-live="polite" className="min-h-0 text-sm">
+                {error ? (
+                  <span className="text-destructive">{error}</span>
+                ) : pending ? (
+                  <span className="sr-only">Saving…</span>
+                ) : null}
+              </p>
+            </div>
+          </SettingsGroup>
+          {after}
+        </Column>
+      </Columns>
     </div>
   );
 }

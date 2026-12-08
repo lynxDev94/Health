@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Play } from "lucide-react";
 import { z } from "zod";
 
+import { Column, Columns } from "@/components/layout/columns";
 import { BackButton } from "@/components/workouts/back-button";
 import { type ChartPoint, E1rmChart } from "@/components/workouts/e1rm-chart";
 import { ExerciseThumb } from "@/components/workouts/exercise-thumb";
@@ -66,164 +67,172 @@ export default async function ExercisePage({
         <span className="w-11 shrink-0" />
       </header>
 
-      <figure className="flex flex-col gap-1">
-        <div className="flex h-60 items-center justify-center overflow-hidden rounded-[20px] bg-muted">
-          {own?.src ? (
-            // eslint-disable-next-line @next/next/no-img-element -- private signed URL, must not hit the image optimiser
-            <img
-              src={own.src}
-              alt={`${exercise.name} demonstration`}
-              fetchPriority="high"
-              decoding="async"
-              className="size-full object-contain"
-            />
-          ) : (
-            <span className="flex flex-col items-center gap-1.5 text-muted-foreground">
-              <Play size={36} fill="currentColor" aria-hidden="true" />
-              <span className="text-xs">No animation yet</span>
-            </span>
-          )}
-        </div>
-        {own?.attribution ? (
-          <figcaption className="text-right text-[10px] text-muted-foreground">
-            {own.attribution}
-          </figcaption>
-        ) : null}
-      </figure>
-
-      <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-        {exercise.equipment ? (
-          <Tag>{capitalise(exercise.equipment)}</Tag>
-        ) : null}
-        {exercise.movement_pattern ? (
-          <Tag>{MOVEMENT_LABELS[exercise.movement_pattern]}</Tag>
-        ) : null}
-        {exercise.primary_muscles.map((m) => (
-          <Tag key={m} primary>
-            {capitalise(m)}
-          </Tag>
-        ))}
-        {exercise.secondary_muscles.slice(0, 4).map((m) => (
-          <Tag key={m} outline>
-            {capitalise(m)}
-          </Tag>
-        ))}
-      </ul>
-
-      {exercise.instructions.length > 0 ? (
-        <section aria-labelledby="how-to" className="flex flex-col gap-2">
-          <h2
-            id="how-to"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
-          >
-            HOW TO
-          </h2>
-          <ol className="flex flex-col gap-2">
-            {exercise.instructions.map((step, i) => (
-              <li key={i} className="flex gap-2.5 text-sm leading-[1.4]">
-                <span className="font-display text-lg leading-none font-extrabold text-primary-text">
-                  {i + 1}
+      <Columns className="lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Column className="lg:sticky lg:top-8">
+          <figure className="flex flex-col gap-1">
+            <div className="flex h-60 items-center justify-center overflow-hidden rounded-[20px] bg-muted md:h-80 lg:h-96">
+              {own?.src ? (
+                // eslint-disable-next-line @next/next/no-img-element -- private signed URL, must not hit the image optimiser
+                <img
+                  src={own.src}
+                  alt={`${exercise.name} demonstration`}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="size-full object-contain"
+                />
+              ) : (
+                <span className="flex flex-col items-center gap-1.5 text-muted-foreground">
+                  <Play size={36} fill="currentColor" aria-hidden="true" />
+                  <span className="text-xs">No animation yet</span>
                 </span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
-      <a
-        href={youtube}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-track text-sm font-semibold"
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="2" y="5" width="20" height="14" rx="4" />
-          <path d="M10 9l5 3-5 3z" fill="currentColor" />
-        </svg>
-        Watch on YouTube
-      </a>
-
-      <section
-        aria-labelledby="progress"
-        className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
-      >
-        <div className="flex items-baseline justify-between">
-          <h2
-            id="progress"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
-          >
-            MY PROGRESS · EST. 1-REP MAX
-          </h2>
-          {progress.change ? (
-            <span className="text-[13px] font-bold text-primary-text">
-              {progress.change}
-            </span>
-          ) : null}
-        </div>
-        {progress.latest ? (
-          <div className="flex items-end gap-3.5">
-            <div>
-              <div className="font-display text-4xl leading-[0.9] font-extrabold">
-                {formatKg(progress.latest)}
-                <span className="text-base text-muted-foreground"> KG</span>
-              </div>
-              {progress.bestSet ? (
-                <div className="mt-1 text-[11px] text-muted-foreground">
-                  Best set {progress.bestSet}
-                </div>
-              ) : null}
+              )}
             </div>
-            <E1rmChart points={progress.points} />
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Log a weighted set to see your progress.
-          </p>
-        )}
-      </section>
+            {own?.attribution ? (
+              <figcaption className="text-right text-[10px] text-muted-foreground">
+                {own.attribution}
+              </figcaption>
+            ) : null}
+          </figure>
 
-      {alternatives.length > 0 ? (
-        <section aria-labelledby="alternatives" className="flex flex-col gap-2">
-          <h2
-            id="alternatives"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
-          >
-            ALTERNATIVES
-          </h2>
-          <ul className="grid grid-cols-3 gap-2">
-            {alternatives.map((alt) => (
-              <li key={alt.id}>
-                <Link
-                  href={`/exercises/${alt.slug}`}
-                  className="flex h-full flex-col gap-1.5 rounded-[14px] border border-track bg-surface p-2"
-                >
-                  <ExerciseThumb
-                    src={media.get(alt.id)?.thumbSrc ?? null}
-                    className="h-11 w-full rounded-[10px]"
-                  />
-                  <span className="text-xs leading-[1.3] font-semibold capitalize">
-                    {alt.name}
-                  </span>
-                </Link>
-              </li>
+          <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
+            {exercise.equipment ? (
+              <Tag>{capitalise(exercise.equipment)}</Tag>
+            ) : null}
+            {exercise.movement_pattern ? (
+              <Tag>{MOVEMENT_LABELS[exercise.movement_pattern]}</Tag>
+            ) : null}
+            {exercise.primary_muscles.map((m) => (
+              <Tag key={m} primary>
+                {capitalise(m)}
+              </Tag>
+            ))}
+            {exercise.secondary_muscles.slice(0, 4).map((m) => (
+              <Tag key={m} outline>
+                {capitalise(m)}
+              </Tag>
             ))}
           </ul>
-          <MediaCredits
-            attributions={alternatives.map(
-              (a) => media.get(a.id)?.attribution ?? null,
+        </Column>
+        <Column>
+          {exercise.instructions.length > 0 ? (
+            <section aria-labelledby="how-to" className="flex flex-col gap-2">
+              <h2
+                id="how-to"
+                className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+              >
+                HOW TO
+              </h2>
+              <ol className="flex flex-col gap-2">
+                {exercise.instructions.map((step, i) => (
+                  <li key={i} className="flex gap-2.5 text-sm leading-[1.4]">
+                    <span className="font-display text-lg leading-none font-extrabold text-primary-text">
+                      {i + 1}
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+          <a
+            href={youtube}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-track text-sm font-semibold"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2" y="5" width="20" height="14" rx="4" />
+              <path d="M10 9l5 3-5 3z" fill="currentColor" />
+            </svg>
+            Watch on YouTube
+          </a>
+
+          <section
+            aria-labelledby="progress"
+            className="flex flex-col gap-2 rounded-[18px] bg-surface p-4"
+          >
+            <div className="flex items-baseline justify-between">
+              <h2
+                id="progress"
+                className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+              >
+                MY PROGRESS · EST. 1-REP MAX
+              </h2>
+              {progress.change ? (
+                <span className="text-[13px] font-bold text-primary-text">
+                  {progress.change}
+                </span>
+              ) : null}
+            </div>
+            {progress.latest ? (
+              <div className="flex items-end gap-3.5">
+                <div>
+                  <div className="font-display text-4xl leading-[0.9] font-extrabold">
+                    {formatKg(progress.latest)}
+                    <span className="text-base text-muted-foreground"> KG</span>
+                  </div>
+                  {progress.bestSet ? (
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      Best set {progress.bestSet}
+                    </div>
+                  ) : null}
+                </div>
+                <E1rmChart points={progress.points} />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Log a weighted set to see your progress.
+              </p>
             )}
-          />
-        </section>
-      ) : null}
+          </section>
+
+          {alternatives.length > 0 ? (
+            <section
+              aria-labelledby="alternatives"
+              className="flex flex-col gap-2"
+            >
+              <h2
+                id="alternatives"
+                className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+              >
+                ALTERNATIVES
+              </h2>
+              <ul className="grid grid-cols-3 gap-2">
+                {alternatives.map((alt) => (
+                  <li key={alt.id}>
+                    <Link
+                      href={`/exercises/${alt.slug}`}
+                      className="flex h-full flex-col gap-1.5 rounded-[14px] border border-track bg-surface p-2"
+                    >
+                      <ExerciseThumb
+                        src={media.get(alt.id)?.thumbSrc ?? null}
+                        className="h-11 w-full rounded-[10px]"
+                      />
+                      <span className="text-xs leading-[1.3] font-semibold capitalize">
+                        {alt.name}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <MediaCredits
+                attributions={alternatives.map(
+                  (a) => media.get(a.id)?.attribution ?? null,
+                )}
+              />
+            </section>
+          ) : null}
+        </Column>
+      </Columns>
     </div>
   );
 }
