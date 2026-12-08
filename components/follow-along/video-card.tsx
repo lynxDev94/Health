@@ -1,10 +1,10 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { removeUserVideo } from "@/app/(app)/train/follow-along/actions";
-import { startFollowAlong } from "@/app/(app)/train/actions";
 import {
   KIND_LABELS,
   LEVEL_LABELS,
@@ -14,7 +14,7 @@ import { thumbnailUrl } from "@/lib/follow-along/video-url";
 import { videoMinutes } from "@/lib/rules/follow-along/library";
 import { callAction } from "@/lib/workouts/call-action";
 
-/** A library video: tap to start it as a workout; own videos can be removed. */
+/** A library video: tap to watch it (nothing is logged until Done); own ones can be removed. */
 export function VideoCard({ video }: { video: Video }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -31,11 +31,9 @@ export function VideoCard({ video }: { video: Video }) {
 
   return (
     <li className="flex flex-col overflow-hidden rounded-[18px] bg-surface">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => run(() => startFollowAlong(video.id))}
-        className="flex flex-col text-left disabled:opacity-60"
+      <Link
+        href={`/train/follow-along/${video.id}`}
+        className="flex flex-col text-left"
       >
         <span className="relative block aspect-video w-full bg-track">
           {/* eslint-disable-next-line @next/next/no-img-element -- small YouTube still, lazy; no optimiser round trip */}
@@ -52,7 +50,7 @@ export function VideoCard({ video }: { video: Video }) {
         </span>
         <span className="flex flex-col gap-1 p-3.5">
           <span className="line-clamp-2 text-[15px] leading-snug font-semibold">
-            {pending ? "Starting…" : video.title}
+            {video.title}
           </span>
           <span className="truncate text-xs text-muted-foreground">
             {[
@@ -65,7 +63,7 @@ export function VideoCard({ video }: { video: Video }) {
               .join(" · ")}
           </span>
         </span>
-      </button>
+      </Link>
       {video.own ? (
         <button
           type="button"

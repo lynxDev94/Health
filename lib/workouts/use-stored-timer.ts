@@ -2,56 +2,111 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-// One key for the one active session: a timer saved for another session is ignored
-// and replaced, so stale entries never pile up. Only timestamps and timer settings
-// are stored, nothing personal.
-const KEY = "health:workout-timer:v1";
+// One slot per kind: the open workout's timer, and the follow-along video being
+// watched (no session until it is logged). A value saved for another session or video
+// is ignored and replaced, so stale entries never pile up. Only timestamps and timer
+// settings are stored, nothing personal.
+const WORKOUT_KEY = "health:workout-timer:v1";
+const WATCH_KEY = "health:follow-along-watch:v1";
 
-const listeners = new Set<() => void>();
-// Mirrors storage, and keeps the timer working when storage is unavailable
-// (private mode, quota): it then just doesn't survive a reload.
-let memory: string | null | undefined;
+type Slot = {
+  key: string;
+  listeners: Set<() => void>;
+  // Mirrors storage, and keeps the timer working when storage is unavailable
+  // (private mode, quota): it then just doesn't survive a reload.
+  memory: string | null | undefined;
+  getSnapshot: () => string | null;
+  subscribe: (listener: () => void) => () => void;
+  write: (value: string | null) => void;
+};
 
-function readStorage(): string | null {
+function createSlot(key: string): Slot {
+  const slot: Slot = {
+    key,
+    listeners: new Set(),
+    memory: undefined,
+    getSnapshot: () => {
+      if (slot.memory === undefined) slot.memory = readStorage(key);
+      return slot.memory;
+    },
+    subscribe: (listener) => {
+      if (slot.listeners.size === 0) {
+        window.addEventListener("storage", onStorage);
+      }
+      slot.listeners.add(listener);
+      return () => {
+        slot.listeners.delete(listener);
+        if (slot.listeners.size === 0) {
+          window.removeEventListener("storage", onStorage);
+        }
+      };
+    },
+    write: (value) => {
+      slot.memory = value;
+      try {
+        if (value === null) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, value);
+      } catch {
+        // Storage full or blocked: the in-memory copy still works.
+      }
+      notify();
+    },
+  };
+  function notify() {
+    for (const listener of slot.listeners) listener();
+  }
+  function onStorage(event: StorageEvent) {
+    if (event.key !== key) return;
+    slot.memory = event.newValue;
+    notify();
+  }
+  return slot;
+}
+
+function readStorage(key: string): string | null {
   try {
-    return window.localStorage.getItem(KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function getSnapshot(): string | null {
-  if (memory === undefined) memory = readStorage();
-  return memory;
-}
-
-function write(value: string | null): void {
-  memory = value;
-  try {
-    if (value === null) window.localStorage.removeItem(KEY);
-    else window.localStorage.setItem(KEY, value);
-  } catch {
-    // Storage full or blocked: the in-memory copy still works.
-  }
-  for (const listener of listeners) listener();
-}
-
-function onStorage(event: StorageEvent): void {
-  if (event.key !== KEY) return;
-  memory = event.newValue;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener("storage", onStorage);
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
-  };
-}
+const workoutSlot = createSlot(WORKOUT_KEY);
+const watchSlot = createSlot(WATCH_KEY);
 
 const serverSnapshot = () => null;
+
+function useSlot<T>(
+  slot: Slot,
+  owner: string,
+  parse: (value: unknown) => T | null,
+): [T | null, (next: T | null) => void] {
+  const raw = useSyncExternalStore(
+    slot.subscribe,
+    slot.getSnapshot,
+    serverSnapshot,
+  );
+  const value = useMemo(() => {
+    if (raw === null) return null;
+    try {
+      const stored: unknown = JSON.parse(raw);
+      if (!isRecord(stored) || stored.sessionId !== owner) return null;
+      return parse(stored.state);
+    } catch {
+      return null;
+    }
+  }, [raw, owner, parse]);
+  const set = useCallback(
+    (next: T | null) =>
+      slot.write(
+        next === null
+          ? null
+          : JSON.stringify({ sessionId: owner, state: next }),
+      ),
+    [slot, owner],
+  );
+  return [value, set];
+}
 
 /**
  * Timer state for one session that survives leaving the screen, a reload or the app
@@ -62,28 +117,25 @@ export function useStoredTimer<T>(
   sessionId: string,
   parse: (value: unknown) => T | null,
 ): [T | null, (next: T | null) => void] {
-  const raw = useSyncExternalStore(subscribe, getSnapshot, serverSnapshot);
-  const value = useMemo(() => {
-    if (raw === null) return null;
-    try {
-      const stored: unknown = JSON.parse(raw);
-      if (!isRecord(stored) || stored.sessionId !== sessionId) return null;
-      return parse(stored.state);
-    } catch {
-      return null;
-    }
-  }, [raw, sessionId, parse]);
-  const set = useCallback(
-    (next: T | null) =>
-      write(next === null ? null : JSON.stringify({ sessionId, state: next })),
-    [sessionId],
-  );
-  return [value, set];
+  return useSlot(workoutSlot, sessionId, parse);
+}
+
+/**
+ * The time a follow-along video has played, kept per video until it is logged,
+ * discarded or another video is watched. Separate from the workout timer, so trying
+ * a video never touches an open workout.
+ */
+export function useStoredWatch<T>(
+  videoId: string,
+  parse: (value: unknown) => T | null,
+): [T | null, (next: T | null) => void] {
+  return useSlot(watchSlot, videoId, parse);
 }
 
 /** Forgets any stored timer (on sign-out, so a shared browser keeps nothing). */
 export function clearStoredTimer(): void {
-  write(null);
+  workoutSlot.write(null);
+  watchSlot.write(null);
 }
 
 const noSubscription = () => () => {};

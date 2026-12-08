@@ -6,6 +6,11 @@ import { redirect } from "next/navigation";
 import { requireAppUser } from "@/lib/auth/session";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import { findVideo } from "@/lib/follow-along/queries";
+import {
+  type FollowAlongLogInput,
+  followAlongLogSchema,
+} from "@/lib/follow-along/schema";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
 import { ensurePlan } from "@/lib/planning/ensure";
 import { getRoutine } from "@/lib/planning/queries";
@@ -52,7 +57,6 @@ import {
   sessionTypeSchema,
   setValuesSchema,
   uuidSchema,
-  videoIdSchema,
 } from "@/lib/workouts/schema";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -670,18 +674,8 @@ export async function startPlannedSession(): Promise<ActionResult> {
         `/train/follow-along${filtersQuery({ kind: null, level: null, length: lengthForMinutes(planned.minutes) })}`,
       );
     }
-    return finishStart(
-      await startSessionFrom(supabase, user.id, {
-        type: "follow_along",
-        date: today,
-        routineId: null,
-        plannedSessionId: planned.id,
-        videoId: video.id,
-        exercises: [],
-        timed: null,
-        lighten: null,
-      }),
-    );
+    // Trying a video opens no session: it is logged on Done (logFollowAlong).
+    redirect(`/train/follow-along/${video.id}`);
   }
   const routine = planned.routine_id
     ? await getRoutine(supabase, planned.routine_id)
@@ -713,36 +707,115 @@ export async function startPlannedSession(): Promise<ActionResult> {
 }
 
 /**
- * Starts a follow-along video from the library. When today's plan is a follow-along,
- * the session counts as it.
+ * Logs a follow-along on Done: the session is created and finished here, so trying a
+ * video and backing out leaves nothing. When today's plan is a follow-along not yet
+ * done, this counts as it (only finished sessions mark a day done).
  */
-export async function startFollowAlong(videoId: string): Promise<ActionResult> {
+export async function logFollowAlong(
+  input: FollowAlongLogInput,
+): Promise<ActionResult> {
   const { user, today, supabase } = await context();
-  const id = videoIdSchema.safeParse(videoId);
-  const video = id.success ? await findVideo(supabase, id.data) : null;
+  const parsed = followAlongLogSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
+  }
+  const { videoId, logged, rpe, notes } = parsed.data;
+  const [video, plannedSessionId] = await Promise.all([
+    findVideo(supabase, videoId),
+    followAlongPlanToday(supabase, today),
+  ]);
   if (!video) return { ok: false, error: "That video isn't in the library." };
-
-  const { data: planned } = await supabase
-    .from("planned_sessions")
-    .select("id, type, status, workout_sessions(id)")
+  // A save whose answer was lost (a dropped signal) and is sent again logs once.
+  const { data: justLogged } = await supabase
+    .from("workout_sessions")
+    .select("id")
+    .eq("type", "follow_along")
+    .eq("video_id", video.id)
     .eq("date", today)
-    .maybeSingle();
-  // Only the first video of a planned follow-along day counts as doing that day.
-  const linkPlan =
-    planned?.type === "follow_along" &&
-    planned.status === "planned" &&
-    planned.workout_sessions.length === 0;
-  const result = await startSessionFrom(supabase, user.id, {
+    .gte("ended_at", new Date(Date.now() - RESEND_WINDOW_MS).toISOString())
+    .limit(1);
+  if (justLogged && justLogged.length > 0) {
+    revalidatePath("/", "layout");
+    redirect("/");
+  }
+  // Played time is capped at the video's length; typed minutes are taken as given.
+  const durationSeconds =
+    logged.how === "played"
+      ? loggedSeconds({
+          watchedSeconds: logged.seconds,
+          videoSeconds: video.own ? video.seconds + 30 : video.seconds,
+        })
+      : logged.minutes * 60;
+
+  const started = await startSessionFrom(supabase, user.id, {
     type: "follow_along",
     date: today,
     routineId: null,
-    plannedSessionId: linkPlan ? planned.id : null,
+    plannedSessionId,
     videoId: video.id,
     exercises: [],
     timed: null,
     lighten: null,
   });
-  return finishStart(result);
+  if (!started.ok) {
+    return {
+      ok: false,
+      error: started.activeSessionId
+        ? "Finish or discard your open workout first."
+        : SAVE_FAILED,
+    };
+  }
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({
+      // The database clock set started_at: never end before it.
+      ended_at: new Date(
+        Math.max(Date.now(), Date.parse(started.startedAt)),
+      ).toISOString(),
+      duration_seconds: durationSeconds,
+      rpe,
+      notes: notes || null,
+    })
+    .eq("id", started.sessionId)
+    .is("ended_at", null);
+  if (error) {
+    await supabase
+      .from("workout_sessions")
+      .delete()
+      .eq("id", started.sessionId);
+    return { ok: false, error: SAVE_FAILED };
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+/** A second log of the same video within this window is taken as a resend. */
+const RESEND_WINDOW_MS = 2 * 60 * 1000;
+
+/** Today's planned follow-along, if no finished session has done it yet. */
+async function followAlongPlanToday(
+  supabase: Supabase,
+  today: IsoDate,
+): Promise<string | null> {
+  const todaysPlan = () =>
+    supabase
+      .from("planned_sessions")
+      .select("id, type, status, workout_sessions(ended_at)")
+      .eq("date", today)
+      .maybeSingle();
+  let { data: planned } = await todaysPlan();
+  if (!planned) {
+    // Usually Today or Train already planned the week; only then plan it now.
+    await ensurePlan(supabase, today, today);
+    ({ data: planned } = await todaysPlan());
+  }
+  const done = planned?.workout_sessions.some((s) => s.ended_at !== null);
+  return planned?.type === "follow_along" &&
+    planned.status === "planned" &&
+    !done
+    ? planned.id
+    : null;
 }
 
 /** Starts a new session like a finished one: same type, routine, exercises and timer. */
@@ -762,9 +835,13 @@ export async function repeatSession(sessionId: string): Promise<ActionResult> {
     .maybeSingle();
   const type = sessionTypeSchema.safeParse(source?.type);
   if (!source || !type.success) return { ok: false, error: INVALID };
-  // A follow-along logged without a video (a missed day): choose one instead.
-  if (type.data === "follow_along" && !source.video_id) {
-    redirect("/train/follow-along");
+  // A follow-along opens its video (or the library, for one logged without a video).
+  if (type.data === "follow_along") {
+    redirect(
+      source.video_id
+        ? `/train/follow-along/${source.video_id}`
+        : "/train/follow-along",
+    );
   }
 
   const exercises = [...source.session_exercises]

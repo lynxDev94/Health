@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
-import { FollowAlongSession } from "@/components/follow-along/follow-along-session";
+import { OpenFollowAlong } from "@/components/follow-along/open-follow-along";
 import { GymSession } from "@/components/workouts/gym-session";
 import { StopwatchSession } from "@/components/workouts/stopwatch-session";
 import { TimedSession } from "@/components/workouts/timed-session";
 import { requireAppUser } from "@/lib/auth/session";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
 import { findVideo } from "@/lib/follow-along/queries";
+import { videoMinutes } from "@/lib/rules/follow-along/library";
 import { createClient } from "@/lib/supabase/server";
 import {
   SESSION_LABELS,
@@ -61,32 +62,16 @@ export default async function WorkoutPage({
     );
   }
   if (mode === "video") {
-    // Without a video (shouldn't happen) it can still be logged or discarded.
+    // Follow-alongs open no session any more (Done creates it); one left open from
+    // before can still be logged or discarded.
     const video = session.video_id
       ? await findVideo(await createClient(), session.video_id)
       : null;
     return (
-      <FollowAlongSession
+      <OpenFollowAlong
         sessionId={session.id}
-        startedAt={session.started_at}
-        video={
-          video
-            ? {
-                id: video.id,
-                title: video.title,
-                channel: video.channel,
-                seconds: video.seconds,
-                own: video.own,
-              }
-            : // Removed from the user's videos since: still playable by id.
-              {
-                id: session.video_id,
-                title: "Follow-along video",
-                channel: null,
-                seconds: null,
-                own: false,
-              }
-        }
+        title={video?.title ?? "Follow-along video"}
+        minutes={video ? videoMinutes(video.seconds) : undefined}
       />
     );
   }

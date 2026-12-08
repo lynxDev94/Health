@@ -7,6 +7,7 @@ test.describe.configure({ mode: "serial" });
 
 const HIP_MOBILITY = "12 Minute Hip Mobility Routine";
 const EMBED_ORIGIN = "https://www.youtube-nocookie.com";
+const PLAYER_URL = /\/train\/follow-along\/[\w-]{11}$/;
 
 async function blockYouTube(page: Page) {
   await page.route(
@@ -73,7 +74,7 @@ test("filter the library by type and length", async ({ page }) => {
   await expect(page).toHaveURL(/type=mobility&length=short/);
   await expect(page.getByText("1 VIDEO", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: new RegExp(HIP_MOBILITY) }),
+    page.getByRole("link", { name: new RegExp(HIP_MOBILITY) }),
   ).toBeVisible();
   await expect(
     page
@@ -87,8 +88,9 @@ test("the player counts the time a video plays", async ({ page }) => {
   await blockYouTube(page);
   await page.clock.install();
   await page.goto("/train/follow-along?type=mobility&length=short");
-  await page.getByRole("button", { name: new RegExp(HIP_MOBILITY) }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: new RegExp(HIP_MOBILITY) }).click();
+  // The player page: no workout exists until Done.
+  await expect(page).toHaveURL(PLAYER_URL);
   await expect(page.getByRole("heading", { name: HIP_MOBILITY })).toBeVisible();
 
   const timer = page.getByRole("timer", { name: "Time played here" });
@@ -100,10 +102,10 @@ test("the player counts the time a video plays", async ({ page }) => {
       const data = JSON.stringify({ event: "infoDelivery", info });
       window.dispatchEvent(new MessageEvent("message", { origin, data }));
     }, EMBED_ORIGIN);
-    // Playing hides the setup actions.
-    await expect(
-      page.getByRole("button", { name: "Discard workout" }),
-    ).toBeHidden({ timeout: 1000 });
+    await page.clock.runFor(1500);
+    await expect(timer).not.toContainText("Played here: 0:00", {
+      timeout: 500,
+    });
   }).toPass();
   await page.clock.fastForward("02:00");
   await expect(timer).toContainText(/Played here: 2:0\d of 13:54/);
@@ -114,11 +116,14 @@ test("the player counts the time a video plays", async ({ page }) => {
   await page.getByRole("button", { name: "Back to the video" }).click();
   await expect(timer).toBeVisible();
 
-  // Leave nothing open for the next test.
-  await page.getByRole("button", { name: "DONE" }).click();
+  // Discard asks first (time has played), then leaves nothing behind.
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "Discard workout" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(page).toHaveURL(/\/train$/);
+  await expect(page.getByRole("heading", { name: "TRAIN" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
+    0,
+  );
 });
 
 test("log a follow-along watched elsewhere", async ({ page }) => {
@@ -126,8 +131,8 @@ test("log a follow-along watched elsewhere", async ({ page }) => {
   await blockYouTube(page);
 
   await page.goto("/train/follow-along?type=mobility&length=short");
-  await page.getByRole("button", { name: new RegExp(HIP_MOBILITY) }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: new RegExp(HIP_MOBILITY) }).click();
+  await expect(page).toHaveURL(PLAYER_URL);
   // The embed is blocked and never answers: time can't be counted.
   await expect(page.getByText(/Time isn't counted/)).toBeVisible({
     timeout: 15_000,

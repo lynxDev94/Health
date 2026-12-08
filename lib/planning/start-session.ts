@@ -37,7 +37,7 @@ export type StartSpec = {
 };
 
 export type StartResult =
-  | { ok: true; sessionId: string }
+  | { ok: true; sessionId: string; startedAt: string }
   | { ok: false; activeSessionId: string | null };
 
 /**
@@ -77,7 +77,7 @@ export async function startSessionFrom(
       work_seconds: timed?.workSeconds ?? null,
       rest_seconds: timed?.restSeconds ?? null,
     })
-    .select("id")
+    .select("id, started_at")
     .single();
   if (error?.code === "23505") {
     const { data: active } = await supabase
@@ -89,7 +89,12 @@ export async function startSessionFrom(
     return { ok: false, activeSessionId: active?.id ?? null };
   }
   if (error || !session) return { ok: false, activeSessionId: null };
-  if (spec.exercises.length === 0) return { ok: true, sessionId: session.id };
+  const started = {
+    ok: true,
+    sessionId: session.id,
+    startedAt: session.started_at,
+  } as const;
+  if (spec.exercises.length === 0) return started;
 
   const histories = await historiesPromise;
   const { error: exercisesError } = await supabase
@@ -117,5 +122,5 @@ export async function startSessionFrom(
     await supabase.from("workout_sessions").delete().eq("id", session.id);
     return { ok: false, activeSessionId: null };
   }
-  return { ok: true, sessionId: session.id };
+  return started;
 }
