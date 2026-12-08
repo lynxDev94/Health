@@ -16,11 +16,13 @@ export type TemplateDayValue = {
   type: SessionType | null;
   title: string;
   routineId: string | null;
+  videoId: string | null;
   minutes: number | null;
   note: string;
 };
 
 type RoutineOption = { id: string; name: string; type: SessionType };
+export type VideoOption = { id: string; title: string; minutes: number };
 
 const DAYS = [
   "Monday",
@@ -38,11 +40,13 @@ export function TemplateForm({
   programId,
   initial,
   routines,
+  videos,
   isActive,
 }: {
   programId: string;
   initial: TemplateDayValue[];
   routines: RoutineOption[];
+  videos: VideoOption[];
   isActive: boolean;
 }) {
   const [days, setDays] = useState(initial);
@@ -66,6 +70,7 @@ export function TemplateForm({
             type: d.type,
             title: d.title,
             routineId: d.type ? d.routineId : null,
+            videoId: d.type === "follow_along" ? d.videoId : null,
             minutes: d.type ? d.minutes : null,
             note: d.note,
           })),
@@ -118,6 +123,9 @@ export function TemplateForm({
                         ...(routine && routine.type !== type
                           ? { routineId: null }
                           : {}),
+                        ...(type === "follow_along"
+                          ? { routineId: null }
+                          : { videoId: null }),
                       });
                     }}
                     className={field}
@@ -151,7 +159,34 @@ export function TemplateForm({
                     />
                   </label>
                 ) : null}
-                {day.type ? (
+                {day.type === "follow_along" ? (
+                  <label className="col-span-2 flex flex-col gap-1 text-xs text-muted-foreground">
+                    Video
+                    <select
+                      aria-label={`${name} video`}
+                      value={day.videoId ?? ""}
+                      onChange={(e) => {
+                        const video = videos.find(
+                          (v) => v.id === e.target.value,
+                        );
+                        update(day.weekday, {
+                          videoId: video?.id ?? null,
+                          title: video ? video.title.slice(0, 60) : "",
+                          minutes: video ? video.minutes : day.minutes,
+                        });
+                      }}
+                      className={field}
+                    >
+                      <option value="">Pick one when I start</option>
+                      {videos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.title} · {v.minutes} min
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                {day.type && day.type !== "follow_along" ? (
                   <label className="col-span-2 flex flex-col gap-1 text-xs text-muted-foreground">
                     Routine
                     <select

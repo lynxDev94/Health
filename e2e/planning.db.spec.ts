@@ -129,6 +129,35 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
   await expect(page).toHaveURL(/\/train$/);
 });
 
+test("swap today for a follow-along and pick a video of that length", async ({
+  page,
+}) => {
+  await discardActiveSession(page);
+  await page.route(
+    /^https:\/\/(www\.youtube\.com|www\.youtube-nocookie\.com|i\.ytimg\.com)\//,
+    (route) => route.abort(),
+  );
+
+  await swapToday(page, /^Follow-along/, "20 min");
+  const todayRow = page
+    .getByRole("list", { name: "Days" })
+    .locator('li[aria-current="date"]');
+  await expect(todayRow).toContainText("Follow-along · 20 min");
+
+  // No video was chosen: Start opens the library at that length.
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today's session" });
+  await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
+  await card.getByRole("button", { name: "Start workout" }).click();
+  await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
+
+  await page.getByRole("button", { name: /20 Min Rest Day Mobility/ }).click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Discard workout" }).click();
+  await expect(page).toHaveURL(/\/train$/);
+});
+
 test("a routine pre-fills its target weight from the last session", async ({
   page,
 }) => {

@@ -6,7 +6,7 @@ import { createRoutine } from "@/app/(app)/train/routines/actions";
 import { useAction } from "@/components/calendar/use-action";
 import {
   SESSION_LABELS,
-  SESSION_TYPES,
+  ROUTINE_TYPES,
   type SessionType,
 } from "@/lib/workouts/constants";
 
@@ -45,7 +45,7 @@ export function NewRoutineForm() {
             onChange={(e) => setType(e.target.value as SessionType)}
             className="h-12 rounded-xl border border-track bg-background px-2.5 text-base"
           >
-            {SESSION_TYPES.map((t) => (
+            {ROUTINE_TYPES.map((t) => (
               <option key={t} value={t}>
                 {SESSION_LABELS[t]}
               </option>

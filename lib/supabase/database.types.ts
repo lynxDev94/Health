@@ -389,6 +389,7 @@ export type Database = {
           title: string | null;
           type: string | null;
           user_id: string;
+          video_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -409,6 +410,7 @@ export type Database = {
           title?: string | null;
           type?: string | null;
           user_id?: string;
+          video_id?: string | null;
         };
         Update: {
           created_at?: string;
@@ -428,6 +430,7 @@ export type Database = {
           title?: string | null;
           type?: string | null;
           user_id?: string;
+          video_id?: string | null;
         };
         Relationships: [
           {
@@ -840,6 +843,46 @@ export type Database = {
         };
         Relationships: [];
       };
+      user_videos: {
+        Row: {
+          channel: string | null;
+          created_at: string;
+          id: string;
+          kind: string;
+          level: string;
+          minutes: number;
+          tags: string[];
+          title: string;
+          user_id: string;
+          video_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          channel?: string | null;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          level: string;
+          minutes: number;
+          tags?: string[];
+          title: string;
+          user_id?: string;
+          video_id: string;
+        };
+        Update: {
+          channel?: string | null;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          level?: string;
+          minutes?: number;
+          tags?: string[];
+          title?: string;
+          user_id?: string;
+          video_id?: string;
+        };
+        Relationships: [];
+      };
       weekly_targets: {
         Row: {
           conditioning_sessions: number;
@@ -900,6 +943,7 @@ export type Database = {
           title: string | null;
           type: string | null;
           user_id: string;
+          video_id: string | null;
           weekday: number;
         };
         ComputedFields: never;
@@ -911,6 +955,7 @@ export type Database = {
           title?: string | null;
           type?: string | null;
           user_id?: string;
+          video_id?: string | null;
           weekday: number;
         };
         Update: {
@@ -921,6 +966,7 @@ export type Database = {
           title?: string | null;
           type?: string | null;
           user_id?: string;
+          video_id?: string | null;
           weekday?: number;
         };
         Relationships: [
@@ -984,6 +1030,7 @@ export type Database = {
           started_at: string;
           type: string;
           user_id: string;
+          video_id: string | null;
           work_seconds: number | null;
           youtube_url: string | null;
         };
@@ -1003,6 +1050,7 @@ export type Database = {
           started_at?: string;
           type: string;
           user_id?: string;
+          video_id?: string | null;
           work_seconds?: number | null;
           youtube_url?: string | null;
         };
@@ -1021,6 +1069,7 @@ export type Database = {
           started_at?: string;
           type?: string;
           user_id?: string;
+          video_id?: string | null;
           work_seconds?: number | null;
           youtube_url?: string | null;
         };

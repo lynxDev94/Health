@@ -7,7 +7,7 @@ import { requireAppUser } from "@/lib/auth/session";
 import {
   routineExerciseSchema,
   routineNameSchema,
-  sessionTypeSchema,
+  routineTypeSchema,
   uuidSchema,
 } from "@/lib/planning/schema";
 import { createClient } from "@/lib/supabase/server";
@@ -37,7 +37,7 @@ export async function createRoutine(
 ): Promise<ActionResult> {
   const supabase = await context();
   const routineName = routineNameSchema.safeParse(name);
-  const routineType = sessionTypeSchema.safeParse(type);
+  const routineType = routineTypeSchema.safeParse(type);
   if (!routineName.success || !routineType.success) {
     return { ok: false, error: NAME_INVALID };
   }
@@ -60,7 +60,7 @@ export async function updateRoutine(
   const supabase = await context();
   const id = uuidSchema.safeParse(routineId);
   const routineName = routineNameSchema.safeParse(name);
-  const routineType = sessionTypeSchema.safeParse(type);
+  const routineType = routineTypeSchema.safeParse(type);
   if (!id.success || !routineType.success) return { ok: false, error: INVALID };
   if (!routineName.success) return { ok: false, error: NAME_INVALID };
   const { error } = await supabase

@@ -6,6 +6,8 @@ import {
   SESSION_NOTES_MAX,
   SESSION_TYPES,
 } from "./constants";
+import { VIDEO_ID } from "@/lib/follow-along/types";
+
 import { isYouTubeVideoUrl } from "./youtube";
 
 export const uuidSchema = z.uuid();
@@ -16,6 +18,7 @@ export const exerciseIdSchema = z
   .regex(/^[A-Za-z0-9:_-]+$/);
 
 export const sessionTypeSchema = z.enum(SESSION_TYPES);
+export const videoIdSchema = z.string().regex(VIDEO_ID);
 
 /** "62,5" (decimal comma) reads as 62.5; blank means unset. */
 const nullableNumber = (schema: z.ZodNumber) =>

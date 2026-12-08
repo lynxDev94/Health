@@ -5,9 +5,15 @@ export const SESSION_TYPES = [
   "conditioning",
   "mobility",
   "youtube",
+  "follow_along",
 ] as const;
 
 export type SessionType = (typeof SESSION_TYPES)[number];
+
+/** Types a routine (a list of exercises) can have: not a follow-along video. */
+export const ROUTINE_TYPES = SESSION_TYPES.filter(
+  (t): t is Exclude<SessionType, "follow_along"> => t !== "follow_along",
+);
 
 export const SESSION_LABELS: Record<SessionType, string> = {
   gym: "Gym",
@@ -16,12 +22,13 @@ export const SESSION_LABELS: Record<SessionType, string> = {
   conditioning: "Conditioning",
   mobility: "Mobility",
   youtube: "YouTube",
+  follow_along: "Follow-along",
 };
 
 /** How each session type is logged. */
 export const SESSION_MODES: Record<
   SessionType,
-  "sets" | "timed" | "stopwatch"
+  "sets" | "timed" | "stopwatch" | "video"
 > = {
   gym: "sets",
   kettlebell: "timed",
@@ -29,6 +36,7 @@ export const SESSION_MODES: Record<
   conditioning: "timed",
   mobility: "stopwatch",
   youtube: "stopwatch",
+  follow_along: "video",
 };
 
 export type TimedDefaults = {

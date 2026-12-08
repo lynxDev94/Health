@@ -2,7 +2,12 @@ import { z } from "zod";
 
 import { isoDateSchema } from "@/lib/dates/iso-date";
 import { SWAP_REASONS } from "@/lib/rules/planning/types";
-import { MANUAL_MAX_MINUTES, SESSION_TYPES } from "@/lib/workouts/constants";
+import {
+  MANUAL_MAX_MINUTES,
+  ROUTINE_TYPES,
+  SESSION_TYPES,
+} from "@/lib/workouts/constants";
+import { videoIdSchema } from "@/lib/workouts/schema";
 
 const count = (max: number) => z.number().int().min(0).max(max);
 const optionalText = (max: number) =>
@@ -17,6 +22,7 @@ export const uuidSchema = z.uuid();
 export const programNameSchema = z.string().trim().min(1).max(60);
 export const routineNameSchema = z.string().trim().min(1).max(60);
 export const sessionTypeSchema = z.enum(SESSION_TYPES);
+export const routineTypeSchema = z.enum(ROUTINE_TYPES);
 export const swapReasonSchema = z.enum(SWAP_REASONS);
 
 export const targetsSchema = z.object({
@@ -37,6 +43,8 @@ export const templateDaySchema = z.object({
   type: sessionTypeSchema.nullable(),
   title: optionalText(60),
   routineId: uuidSchema.nullable(),
+  /** follow-along days: the video, if one is chosen ahead */
+  videoId: videoIdSchema.nullable().default(null),
   minutes: z.number().int().min(5).max(300).nullable(),
   note: optionalText(120),
 });

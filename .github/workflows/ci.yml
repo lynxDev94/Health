@@ -118,6 +118,9 @@ jobs:
         run: npx playwright test --project=db
         env:
           E2E_SUPABASE: "1"
+          # Own follow-along videos: answer the YouTube oEmbed lookup locally
+          # (lib/follow-along/oembed.ts; ignored on Vercel).
+          E2E_OEMBED_STUB: "1"
 
       # The repo is public, so artifacts are too: never add real secrets to this job.
       - name: Upload 375px screenshots

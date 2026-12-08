@@ -34,9 +34,11 @@ const TIMER_TYPES: readonly SessionType[] = [
   "conditioning",
   "youtube",
   "mobility",
+  "follow_along",
 ];
 const LOW_ENERGY_FIRST: readonly string[] = [
   "type:mobility",
+  "type:follow_along",
   "type:youtube",
   "rest",
 ];

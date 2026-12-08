@@ -44,7 +44,18 @@ describe("swapSubtitle", () => {
         },
         null,
       ),
-    ).toBe("Home · A follow-along video");
+    ).toBe("Home · A YouTube class");
+    expect(
+      swapSubtitle(
+        {
+          key: "type:follow_along",
+          kind: "type",
+          type: "follow_along",
+          label: "Follow-along",
+        },
+        null,
+      ),
+    ).toBe("Anywhere · Yoga, stretching or mobility video");
     expect(
       swapSubtitle(
         { key: "type:boxing", kind: "type", type: "boxing", label: "Boxing" },

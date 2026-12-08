@@ -1183,6 +1183,60 @@ begin
 end $$;
 reset role;
 
-do $$ begin raise notice 'RLS check passed'; end $$;
+-- 18. Follow-along (user_videos, video_id): the partner's (e5) videos stay theirs; video
+--     ids are format-checked and only allowed on follow-along rows.
+insert into public.user_videos (id, user_id, video_id, title, minutes, kind, level)
+values ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-0000000000e5',
+  'abcdefghijk', 'Partner flow', 20, 'yoga', 'beginner');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $
+declare n int;
+begin
+  select count(*) into n from public.user_videos;
+  if n <> 0 then raise exception 'FAIL: a1 sees % partner videos', n; end if;
+  update public.user_videos set minutes = 1 where id = '00000000-0000-4000-8000-00000000e001';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed a partner video'; end if;
+  delete from public.user_videos where id = '00000000-0000-4000-8000-00000000e001';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 deleted a partner video'; end if;
+  begin
+    insert into public.user_videos (user_id, video_id, title, minutes, kind, level)
+    values ('00000000-0000-4000-8000-0000000000e5', 'bcdefghijkl', 'planted', 10, 'yoga', 'beginner');
+    raise exception 'FAIL: a1 added a video for the partner';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.user_videos set title = 'x';
+    raise exception 'FAIL: a1 could update a video title';
+  exception when insufficient_privilege then null;
+  end;
+
+  insert into public.user_videos (video_id, title, minutes, kind, level, tags)
+  values ('cdefghijklm', 'Own flow', 15, 'mobility', 'intermediate', '{hips,for_lifters}');
+  begin
+    insert into public.user_videos (video_id, title, minutes, kind, level)
+    values ('not a video', 'Bad id', 15, 'yoga', 'beginner');
+    raise exception 'FAIL: a malformed video id was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.user_videos (video_id, title, minutes, kind, level, tags)
+    values ('defghijklmn', 'Bad tag', 15, 'yoga', 'beginner', '{arms}');
+    raise exception 'FAIL: an unknown tag was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.workout_sessions (type, date, video_id)
+    values ('mobility', current_date, 'cdefghijklm');
+    raise exception 'FAIL: a video on a non-follow-along session was accepted';
+  exception when check_violation then null;
+  end;
+end $;
+reset role;
+
+do $ begin raise notice 'RLS check passed'; end $;
 
 rollback;

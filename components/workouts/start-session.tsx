@@ -1,10 +1,14 @@
 "use client";
 
-import { callAction } from "@/lib/workouts/call-action";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { startSession } from "@/app/(app)/train/actions";
+import { callAction } from "@/lib/workouts/call-action";
 import { SESSION_LABELS, type SessionType } from "@/lib/workouts/constants";
+
+const tile =
+  "flex min-h-20 flex-col items-start justify-between rounded-[18px] bg-surface p-4 text-left disabled:opacity-60";
 
 const DESCRIPTIONS: Record<SessionType, string> = {
   gym: "Sets × reps × weight",
@@ -13,6 +17,7 @@ const DESCRIPTIONS: Record<SessionType, string> = {
   conditioning: "Intervals, 8 × 0:30",
   mobility: "Stopwatch",
   youtube: "Video + stopwatch",
+  follow_along: "Yoga, stretching, mobility",
 };
 
 export function StartSession({ types }: { types: readonly SessionType[] }) {
@@ -39,22 +44,34 @@ export function StartSession({ types }: { types: readonly SessionType[] }) {
         START A WORKOUT
       </h2>
       <div className="grid grid-cols-2 gap-2">
-        {types.map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => start(type)}
-            disabled={pending}
-            className="flex min-h-20 flex-col items-start justify-between rounded-[18px] bg-surface p-4 text-left disabled:opacity-60"
-          >
-            <span className="font-display text-2xl leading-none font-extrabold uppercase">
-              {starting === type ? "Starting…" : SESSION_LABELS[type]}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {DESCRIPTIONS[type]}
-            </span>
-          </button>
-        ))}
+        {types.map((type) => {
+          const content = (
+            <>
+              <span className="font-display text-2xl leading-none font-extrabold uppercase">
+                {starting === type ? "Starting…" : SESSION_LABELS[type]}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {DESCRIPTIONS[type]}
+              </span>
+            </>
+          );
+          // A follow-along starts from a video: pick one first.
+          return type === "follow_along" ? (
+            <Link key={type} href="/train/follow-along" className={tile}>
+              {content}
+            </Link>
+          ) : (
+            <button
+              key={type}
+              type="button"
+              onClick={() => start(type)}
+              disabled={pending}
+              className={tile}
+            >
+              {content}
+            </button>
+          );
+        })}
       </div>
       <p
         role="status"

@@ -5,6 +5,7 @@ import { TargetsForm } from "@/components/calendar/targets-form";
 import { TemplateForm } from "@/components/calendar/template-form";
 import { BackLink } from "@/components/calendar/back-link";
 import { requireAppUser } from "@/lib/auth/session";
+import { getLibrary } from "@/lib/follow-along/queries";
 import { ensureProgram } from "@/lib/planning/ensure";
 import {
   getPrograms,
@@ -13,6 +14,7 @@ import {
   getTemplate,
 } from "@/lib/planning/queries";
 import { uuidSchema } from "@/lib/planning/schema";
+import { videoMinutes } from "@/lib/rules/follow-along/library";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Plan template · Health" };
@@ -31,10 +33,11 @@ export default async function TemplatePage({
     programs.find((p) => requested.success && p.id === requested.data) ??
     programs.find((p) => p.id === activeId)!;
 
-  const [targets, template, routines] = await Promise.all([
+  const [targets, template, routines, videos] = await Promise.all([
     getTargets(supabase, selected.id),
     getTemplate(supabase, selected.id),
     getRoutines(supabase),
+    getLibrary(supabase),
   ]);
 
   return (
@@ -79,6 +82,11 @@ export default async function TemplatePage({
           name: r.name,
           type: r.type,
         }))}
+        videos={videos.map((v) => ({
+          id: v.id,
+          title: v.title,
+          minutes: videoMinutes(v.seconds),
+        }))}
         initial={[1, 2, 3, 4, 5, 6, 7].map((weekday) => {
           const day = template.find((d) => d.weekday === weekday);
           return {
@@ -86,6 +94,7 @@ export default async function TemplatePage({
             type: day?.type ?? null,
             title: day?.title ?? "",
             routineId: day?.routineId ?? null,
+            videoId: day?.videoId ?? null,
             minutes: day?.minutes ?? null,
             note: day?.note ?? "",
           };
