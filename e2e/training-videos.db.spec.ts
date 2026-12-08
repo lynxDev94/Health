@@ -21,7 +21,7 @@ const TEST_VIDEO = "Test video abcdefghijk";
 async function removeTestVideo(page: Page) {
   await page.goto("/train/follow-along");
   const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
-  await expect(page.getByText(/d+ VIDEOS?$/)).toBeVisible();
+  await expect(page.getByText(/^\d+ VIDEOS?$/)).toBeVisible();
   if (!(await card.isVisible())) return;
   page.once("dialog", (dialog) => void dialog.accept());
   await card.getByRole("button", { name: `Remove ${TEST_VIDEO}` }).click();
