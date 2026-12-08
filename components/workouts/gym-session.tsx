@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import {
+  addExercise,
   addSet,
   deleteSet,
   removeExercise,
@@ -94,8 +95,10 @@ export function GymSession({
   const startRest = useCallback(() => {
     sounds.current ??= createSounds();
     sounds.current.unlock();
-    setRestEndsAt(Date.now() + DEFAULT_REST_SECONDS * 1000);
-  }, [setRestEndsAt]);
+    setRestEndsAt(
+      Date.now() + (exercise?.restSeconds ?? DEFAULT_REST_SECONDS) * 1000,
+    );
+  }, [setRestEndsAt, exercise?.restSeconds]);
 
   const finishRest = useCallback(() => {
     sounds.current?.restEnd();
@@ -212,7 +215,10 @@ export function GymSession({
       <MediaCredits attributions={exercises.map((e) => e.attribution)} />
 
       <Sheet open={sheet === "add"} onClose={closeSheet} title="Add exercise">
-        <ExerciseSearch sessionId={sessionId} onAdded={closeSheet} />
+        <ExerciseSearch
+          add={(exerciseId) => addExercise(sessionId, exerciseId)}
+          onAdded={closeSheet}
+        />
       </Sheet>
       {exercise ? (
         <Sheet

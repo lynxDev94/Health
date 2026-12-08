@@ -3,7 +3,7 @@
 import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 
-import { setHabitDoneToday } from "@/app/(app)/habits/actions";
+import { setHabitDone } from "@/app/(app)/habits/actions";
 import { cn } from "@/lib/utils";
 
 type HabitCheckButtonProps = {
@@ -27,7 +27,7 @@ export function HabitCheckButton({
     setError(null);
     startTransition(async () => {
       setOptimisticDone(next);
-      const result = await setHabitDoneToday(habitId, next);
+      const result = await setHabitDone(habitId, next);
       if (!result.ok) setError(result.error);
     });
   }

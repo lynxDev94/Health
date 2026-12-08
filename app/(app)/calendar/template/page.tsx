@@ -1,0 +1,96 @@
+import type { Metadata } from "next";
+
+import { ProgramPicker } from "@/components/calendar/program-picker";
+import { TargetsForm } from "@/components/calendar/targets-form";
+import { TemplateForm } from "@/components/calendar/template-form";
+import { BackLink } from "@/components/calendar/back-link";
+import { requireAppUser } from "@/lib/auth/session";
+import { ensureProgram } from "@/lib/planning/ensure";
+import {
+  getPrograms,
+  getRoutines,
+  getTargets,
+  getTemplate,
+} from "@/lib/planning/queries";
+import { uuidSchema } from "@/lib/planning/schema";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Plan template · Health" };
+
+export default async function TemplatePage({
+  searchParams,
+}: PageProps<"/calendar/template">) {
+  await requireAppUser();
+  const supabase = await createClient();
+  const activeId = await ensureProgram(supabase);
+  const programs = await getPrograms(supabase);
+
+  const { program } = await searchParams;
+  const requested = uuidSchema.safeParse(program);
+  const selected =
+    programs.find((p) => requested.success && p.id === requested.data) ??
+    programs.find((p) => p.id === activeId)!;
+
+  const [targets, template, routines] = await Promise.all([
+    getTargets(supabase, selected.id),
+    getTemplate(supabase, selected.id),
+    getRoutines(supabase),
+  ]);
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <header className="flex items-center gap-2">
+        <BackLink href="/calendar" label="Back to calendar" />
+        <h1 className="font-display text-[30px] leading-none font-extrabold">
+          PLAN TEMPLATE
+        </h1>
+      </header>
+      <ProgramPicker
+        // A new program opens on its own page: start with the sheet closed.
+        key={selected.id}
+        programs={programs.map((p) => ({
+          id: p.id,
+          name: p.name,
+          isActive: p.is_active,
+        }))}
+        selected={{
+          id: selected.id,
+          name: selected.name,
+          isActive: selected.is_active,
+        }}
+      />
+      <TargetsForm
+        key={`targets-${selected.id}`}
+        programId={selected.id}
+        initial={{
+          strength: targets.strength,
+          conditioning: targets.conditioning,
+          mobility: targets.mobility,
+          load: targets.load,
+          ...targets.families,
+        }}
+      />
+      <TemplateForm
+        key={`template-${selected.id}`}
+        programId={selected.id}
+        isActive={selected.is_active}
+        routines={routines.map((r) => ({
+          id: r.id,
+          name: r.name,
+          type: r.type,
+        }))}
+        initial={[1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+          const day = template.find((d) => d.weekday === weekday);
+          return {
+            weekday,
+            type: day?.type ?? null,
+            title: day?.title ?? "",
+            routineId: day?.routineId ?? null,
+            minutes: day?.minutes ?? null,
+            note: day?.note ?? "",
+          };
+        })}
+      />
+    </div>
+  );
+}

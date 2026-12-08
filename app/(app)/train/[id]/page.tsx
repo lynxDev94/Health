@@ -37,7 +37,9 @@ export default async function WorkoutPage({
   if (session.ended_at) redirect("/train");
 
   const title = SESSION_LABELS[session.type];
-  const mode = SESSION_MODES[session.type];
+  // A session with exercises (from a routine or a repeat) is logged set by set,
+  // whatever its type; the routine link can be gone if the routine was deleted.
+  const mode = exercises.length > 0 ? "sets" : SESSION_MODES[session.type];
 
   if (mode === "timed") {
     const defaults =
@@ -97,6 +99,9 @@ export default async function WorkoutPage({
         note: e.note,
         targetSets: e.target_sets,
         targetReps: e.target_reps,
+        storedTargetKg:
+          e.target_weight_kg === null ? null : Number(e.target_weight_kg),
+        restSeconds: e.rest_seconds,
         sets: e.sets.map((s) => ({
           id: s.id,
           setNumber: s.set_number,

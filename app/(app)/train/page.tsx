@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
+import { StartPlannedButton } from "@/components/calendar/start-planned-button";
+import { SessionMenu } from "@/components/workouts/session-menu";
 import { StartSession } from "@/components/workouts/start-session";
 import { requireAppUser } from "@/lib/auth/session";
+import { todayInZone } from "@/lib/dates/today-in-zone";
+import { getTodayWeek } from "@/lib/planning/today";
+import { planLabel } from "@/lib/planning/view-model";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS, SESSION_TYPES } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
@@ -13,17 +18,32 @@ export const metadata: Metadata = { title: "Train · Health" };
 
 export default async function TrainPage() {
   const user = await requireAppUser();
-  const [active, recent] = await Promise.all([
+  const today = todayInZone(user.timezone);
+  const [active, recent, week] = await Promise.all([
     getActiveSession(user.id),
     getRecentSessions(user.id, 8),
+    getTodayWeek(today),
   ]);
+  const doneToday = week.finished.some((s) => s.date === today);
+  const plannedToday = week.planned.find(
+    (row) =>
+      row.date === today && row.type !== null && row.status === "planned",
+  );
   const forgotten = active ? forgottenSessionWarning(active.started_at) : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-display text-[34px] leading-none font-extrabold tracking-[0.02em]">
-        TRAIN
-      </h1>
+      <header className="flex items-center justify-between">
+        <h1 className="font-display text-[34px] leading-none font-extrabold tracking-[0.02em]">
+          TRAIN
+        </h1>
+        <Link
+          href="/train/routines"
+          className="flex min-h-11 items-center px-2 text-sm font-semibold text-primary-text"
+        >
+          Routines
+        </Link>
+      </header>
 
       {active ? (
         <section
@@ -57,7 +77,27 @@ export default async function TrainPage() {
           </Link>
         </section>
       ) : (
-        <StartSession types={SESSION_TYPES} />
+        <>
+          {plannedToday && !doneToday ? (
+            <section
+              aria-label="Today's plan"
+              className="flex items-center justify-between gap-3 rounded-[18px] bg-surface p-3.5"
+            >
+              <span className="min-w-0">
+                <span className="block text-[11px] font-bold tracking-[0.08em] text-muted-foreground">
+                  TODAY&apos;S PLAN
+                </span>
+                <span className="block truncate text-sm font-semibold">
+                  {planLabel(plannedToday)}
+                </span>
+              </span>
+              <StartPlannedButton className="h-11 shrink-0 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">
+                Start
+              </StartPlannedButton>
+            </section>
+          ) : null}
+          <StartSession types={SESSION_TYPES} />
+        </>
       )}
 
       {recent.length > 0 ? (
@@ -86,12 +126,17 @@ export default async function TrainPage() {
                     · {formatDate(s.date)}
                   </span>
                 </span>
-                <span className="text-muted-foreground">
+                <span className="ml-auto text-muted-foreground">
                   {Math.round((s.duration_seconds ?? 0) / 60)} min
                   {s.rpe !== null && s.duration_seconds !== null
                     ? ` · load ${sessionLoad({ rpe: s.rpe, durationSeconds: s.duration_seconds })}`
                     : null}
                 </span>
+                <SessionMenu
+                  sessionId={s.id}
+                  label={`${SESSION_LABELS[s.type]} · ${formatDate(s.date)}`}
+                  canSaveRoutine={s.type === "gym" || s.routine_id !== null}
+                />
               </li>
             ))}
           </ul>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { YesterdayHabitCell } from "@/components/today/yesterday-habit-cell";
 import type { TodaySummary } from "@/lib/rules/habits/today-status";
 import type { HabitView, WeekCell } from "@/lib/habits/view-model";
 import { cn } from "@/lib/utils";
@@ -24,9 +25,15 @@ const CELL_LABEL: Record<WeekCell, string> = {
 type HabitWeekGridProps = {
   habits: readonly HabitView[];
   summary: TodaySummary;
+  /** weekday index (0 = Mon) of yesterday when it falls in this week */
+  yesterdayIndex?: number | null;
 };
 
-export function HabitWeekGrid({ habits, summary }: HabitWeekGridProps) {
+export function HabitWeekGrid({
+  habits,
+  summary,
+  yesterdayIndex = null,
+}: HabitWeekGridProps) {
   return (
     <section aria-labelledby="habits-heading" className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between">
@@ -72,7 +79,11 @@ export function HabitWeekGrid({ habits, summary }: HabitWeekGridProps) {
           </div>
           <ul className="flex flex-col gap-2.5">
             {habits.map((view) => (
-              <HabitRow key={view.habit.id} view={view} />
+              <HabitRow
+                key={view.habit.id}
+                view={view}
+                yesterdayIndex={yesterdayIndex}
+              />
             ))}
           </ul>
         </>
@@ -81,7 +92,13 @@ export function HabitWeekGrid({ habits, summary }: HabitWeekGridProps) {
   );
 }
 
-function HabitRow({ view }: { view: HabitView }) {
+function HabitRow({
+  view,
+  yesterdayIndex,
+}: {
+  view: HabitView;
+  yesterdayIndex: number | null;
+}) {
   return (
     <li className="grid grid-cols-[1fr_repeat(7,26px)] items-center gap-1.5">
       <div className="min-w-0">
@@ -99,20 +116,32 @@ function HabitRow({ view }: { view: HabitView }) {
           {view.detail}
         </div>
       </div>
-      {view.weekCells.map((cell, index) => (
-        <span
-          key={index}
-          role="img"
-          aria-label={`${DAY_NAMES[index]}: ${CELL_LABEL[cell]}`}
-          className={cn(
-            "size-[26px] rounded-cell",
-            cell === "done" && "bg-primary",
-            cell === "today" && "border-2 border-dashed border-border-strong",
-            cell === "open" && "bg-muted",
-            cell === "off" && "border border-border",
-          )}
-        />
-      ))}
+      {view.weekCells.map((cell, index) =>
+        index === yesterdayIndex &&
+        view.habit.type === "do" &&
+        (cell === "done" || cell === "open") ? (
+          <YesterdayHabitCell
+            key={index}
+            habitId={view.habit.id}
+            name={view.habit.name}
+            done={cell === "done"}
+            dayName={DAY_NAMES[index]!}
+          />
+        ) : (
+          <span
+            key={index}
+            role="img"
+            aria-label={`${DAY_NAMES[index]}: ${CELL_LABEL[cell]}`}
+            className={cn(
+              "size-[26px] rounded-cell",
+              cell === "done" && "bg-primary",
+              cell === "today" && "border-2 border-dashed border-border-strong",
+              cell === "open" && "bg-muted",
+              cell === "off" && "border border-border",
+            )}
+          />
+        ),
+      )}
     </li>
   );
 }

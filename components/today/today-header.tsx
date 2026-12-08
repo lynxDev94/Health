@@ -1,17 +1,15 @@
 import { formatDayLabel, formatWeekLabel } from "@/lib/format";
 import type { IsoDate } from "@/lib/dates/iso-date";
-
-type TodayHeaderProps = {
-  today: IsoDate;
-  sessionsDone: number;
-  sessionsTarget: number;
-};
+import { getTodayWeek } from "@/lib/planning/today";
 
 export function TodayHeader({
   today,
-  sessionsDone,
-  sessionsTarget,
-}: TodayHeaderProps) {
+  children,
+}: {
+  today: IsoDate;
+  /** the week's "n of m sessions", streamed in */
+  children: React.ReactNode;
+}) {
   return (
     <header className="flex items-center justify-between">
       <time
@@ -20,9 +18,21 @@ export function TodayHeader({
       >
         {formatDayLabel(today)}
       </time>
-      <span className="text-[13px] text-muted-foreground">
-        {formatWeekLabel(today)} · {sessionsDone} of {sessionsTarget} sessions
+      <span className="text-[13px] whitespace-nowrap text-muted-foreground">
+        {formatWeekLabel(today)}
+        {children}
       </span>
     </header>
+  );
+}
+
+/** " · 2 of 5 sessions" from the week's plan and finished sessions. */
+export async function WeekSessions({ today }: { today: IsoDate }) {
+  const { progress } = await getTodayWeek(today);
+  return (
+    <>
+      {" "}
+      · {progress.done} of {progress.total} sessions
+    </>
   );
 }

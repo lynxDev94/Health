@@ -1,12 +1,11 @@
 "use client";
 
-import { callAction } from "@/lib/workouts/call-action";
+import { type ActionOutcome, callAction } from "@/lib/workouts/call-action";
 import { Search } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 
 import {
   type ExerciseOption,
-  addExercise,
   searchExercises,
 } from "@/app/(app)/train/actions";
 
@@ -14,13 +13,14 @@ import { ExerciseThumb } from "./exercise-thumb";
 import { MediaCredits } from "./media-credits";
 
 type ExerciseSearchProps = {
-  sessionId: string;
+  /** adds the picked exercise (to a session or a routine) */
+  add: (exerciseId: string) => Promise<ActionOutcome>;
   onAdded: () => void;
 };
 
 const DEBOUNCE_MS = 250;
 
-export function ExerciseSearch({ sessionId, onAdded }: ExerciseSearchProps) {
+export function ExerciseSearch({ add: addTo, onAdded }: ExerciseSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ExerciseOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function ExerciseSearch({ sessionId, onAdded }: ExerciseSearchProps) {
   function add(exerciseId: string) {
     setError(null);
     startAdd(async () => {
-      const result = await callAction(() => addExercise(sessionId, exerciseId));
+      const result = await callAction(() => addTo(exerciseId));
       if (result.ok) onAdded();
       else setError(result.error);
     });

@@ -1,5 +1,6 @@
 import { HabitWeekGrid } from "@/components/today/habit-week-grid";
 import type { IsoDate } from "@/lib/dates/iso-date";
+import { isoWeekday } from "@/lib/dates/iso-date-math";
 import { getHabitsData } from "@/lib/habits/queries";
 import { buildHabitsView } from "@/lib/habits/view-model";
 
@@ -12,7 +13,15 @@ export async function TodayHabits({
   today: IsoDate;
 }) {
   const view = buildHabitsView(await getHabitsData(userId, today), today);
-  return <HabitWeekGrid habits={view.all} summary={view.summary} />;
+  // Yesterday can still be ticked, when it falls in this week's grid.
+  const todayIndex = isoWeekday(today) - 1;
+  return (
+    <HabitWeekGrid
+      habits={view.all}
+      summary={view.summary}
+      yesterdayIndex={todayIndex > 0 ? todayIndex - 1 : null}
+    />
+  );
 }
 
 export function TodayHabitsSkeleton() {

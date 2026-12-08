@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
+import { addDays } from "@/lib/dates/iso-date-math";
 import { todayInZone } from "@/lib/dates/today-in-zone";
 import {
   type HabitFormRaw,
@@ -117,16 +118,26 @@ export async function archiveHabit(habitId: string): Promise<ActionResult> {
   redirect("/habits");
 }
 
-const setDoneSchema = z.object({ habitId: habitIdSchema, done: z.boolean() });
+const setDoneSchema = z.object({
+  habitId: habitIdSchema,
+  done: z.boolean(),
+  day: z.enum(["today", "yesterday"]),
+});
 
-/** Sets (not toggles) today's check-off, so retries and double taps are safe. */
-export async function setHabitDoneToday(
+/**
+ * Sets (not toggles) a check-off, so retries and double taps are safe. Today, or
+ * yesterday for something done but not ticked in time; the server picks the date.
+ */
+export async function setHabitDone(
   habitId: string,
   done: boolean,
+  day: "today" | "yesterday" = "today",
 ): Promise<ActionResult> {
-  const { user, today, supabase } = await context();
-  const input = setDoneSchema.safeParse({ habitId, done });
+  const { user, today: localToday, supabase } = await context();
+  const input = setDoneSchema.safeParse({ habitId, done, day });
   if (!input.success) return { ok: false, error: "Invalid request." };
+  const today =
+    input.data.day === "yesterday" ? addDays(localToday, -1) : localToday;
 
   const { error } = input.data.done
     ? await supabase
