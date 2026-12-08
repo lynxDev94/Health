@@ -35,6 +35,7 @@ describe("swapOptions", () => {
       "type:conditioning",
       "type:youtube",
       "type:mobility",
+      "type:follow_along",
       "move",
       "rest",
     ]);
@@ -61,7 +62,12 @@ describe("swapOptions", () => {
       nextRestDate: null,
       plannedRoutineId: "r1",
     }).map((o) => o.key);
-    expect(keys.slice(0, 3)).toEqual(["type:mobility", "type:youtube", "rest"]);
+    expect(keys.slice(0, 4)).toEqual([
+      "type:mobility",
+      "type:follow_along",
+      "type:youtube",
+      "rest",
+    ]);
     expect(keys).not.toContain("routine:r1");
   });
 });

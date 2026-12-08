@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
+import { FollowAlongSession } from "@/components/follow-along/follow-along-session";
 import { GymSession } from "@/components/workouts/gym-session";
 import { StopwatchSession } from "@/components/workouts/stopwatch-session";
 import { TimedSession } from "@/components/workouts/timed-session";
 import { requireAppUser } from "@/lib/auth/session";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
+import { findVideo } from "@/lib/follow-along/queries";
 import { createClient } from "@/lib/supabase/server";
 import {
   SESSION_LABELS,
@@ -55,6 +57,36 @@ export default async function WorkoutPage({
           workSeconds: session.work_seconds ?? defaults.workSeconds,
           restSeconds: session.rest_seconds ?? defaults.restSeconds,
         }}
+      />
+    );
+  }
+  if (mode === "video") {
+    // Without a video (shouldn't happen) it can still be logged or discarded.
+    const video = session.video_id
+      ? await findVideo(await createClient(), session.video_id)
+      : null;
+    return (
+      <FollowAlongSession
+        sessionId={session.id}
+        startedAt={session.started_at}
+        video={
+          video
+            ? {
+                id: video.id,
+                title: video.title,
+                channel: video.channel,
+                seconds: video.seconds,
+                own: video.own,
+              }
+            : // Removed from the user's videos since: still playable by id.
+              {
+                id: session.video_id,
+                title: "Follow-along video",
+                channel: null,
+                seconds: null,
+                own: false,
+              }
+        }
       />
     );
   }

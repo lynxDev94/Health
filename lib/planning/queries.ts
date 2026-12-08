@@ -98,7 +98,7 @@ export async function getTemplate(
 ): Promise<TemplateDay[]> {
   const { data, error } = await supabase
     .from("weekly_template_days")
-    .select("weekday, type, title, routine_id, minutes, note")
+    .select("weekday, type, title, routine_id, video_id, minutes, note")
     .eq("program_id", programId)
     .order("weekday");
   if (error) throw new Error("Could not load the weekly template.");
@@ -107,6 +107,7 @@ export async function getTemplate(
     type: row.type as SessionType | null,
     title: row.title,
     routineId: row.routine_id,
+    videoId: row.video_id,
     minutes: row.minutes,
     note: row.note,
   }));

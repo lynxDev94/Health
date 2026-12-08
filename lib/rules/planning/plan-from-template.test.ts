@@ -8,6 +8,7 @@ const template: TemplateDay[] = [
     type: "gym",
     title: "Push",
     routineId: "r1",
+    videoId: null,
     minutes: 55,
     note: null,
   },
@@ -16,7 +17,17 @@ const template: TemplateDay[] = [
     type: "boxing",
     title: null,
     routineId: null,
+    videoId: null,
     minutes: 35,
+    note: null,
+  },
+  {
+    weekday: 5,
+    type: "follow_along",
+    title: "Hip Mobility",
+    routineId: null,
+    videoId: "GffXQl3zvUI",
+    minutes: 15,
     note: null,
   },
   {
@@ -24,6 +35,7 @@ const template: TemplateDay[] = [
     type: null,
     title: "ignored",
     routineId: "r1",
+    videoId: "GffXQl3zvUI",
     minutes: 10,
     note: "walk",
   },
@@ -43,8 +55,13 @@ describe("plannedRowsForWeek", () => {
       type: "gym",
       title: "Push",
       routineId: "r1",
+      videoId: null,
       minutes: 55,
       note: null,
+    });
+    expect(rows[4]).toMatchObject({
+      type: "follow_along",
+      videoId: "GffXQl3zvUI",
     });
     expect(rows[1]).toMatchObject({ date: "2026-12-15", type: null });
     expect(rows[6]).toEqual({
@@ -52,6 +69,7 @@ describe("plannedRowsForWeek", () => {
       type: null,
       title: null,
       routineId: null,
+      videoId: null,
       minutes: null,
       note: "walk",
     });

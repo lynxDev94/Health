@@ -43,10 +43,11 @@ export type SessionRow = {
   rest_seconds: number | null;
   routine_id: string | null;
   planned_session_id: string | null;
+  video_id: string | null;
 };
 
 const SESSION_COLUMNS =
-  "id, type, date, started_at, ended_at, duration_seconds, rpe, notes, youtube_url, rounds, work_seconds, rest_seconds, routine_id, planned_session_id";
+  "id, type, date, started_at, ended_at, duration_seconds, rpe, notes, youtube_url, rounds, work_seconds, rest_seconds, routine_id, planned_session_id, video_id";
 
 export type SetRow = {
   id: string;

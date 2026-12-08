@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { todayInZone } from "@/lib/dates/today-in-zone";
+import { knownVideoIds } from "@/lib/follow-along/queries";
 import { MAX_PROGRAMS } from "@/lib/planning/constants";
 import { regenerateFromToday } from "@/lib/planning/ensure";
 import {
@@ -84,6 +85,15 @@ export async function saveTemplate(
   if (!parsed.success) return { ok: false, error: INVALID };
   const { programId, days } = parsed.data;
 
+  // A planned video must be one the user can play: from the library or their own.
+  const videoIds = days.flatMap((d) =>
+    d.type === "follow_along" && d.videoId ? [d.videoId] : [],
+  );
+  const known = await knownVideoIds(supabase, videoIds);
+  if (videoIds.some((id) => !known.has(id))) {
+    return { ok: false, error: "That video isn't in your library any more." };
+  }
+
   const { data: existing, error: loadError } = await supabase
     .from("weekly_template_days")
     .select("weekday")
@@ -94,7 +104,8 @@ export async function saveTemplate(
   const values = (day: (typeof days)[number]) => ({
     type: day.type,
     title: day.type ? day.title : null,
-    routine_id: day.type ? day.routineId : null,
+    routine_id: day.type && day.type !== "follow_along" ? day.routineId : null,
+    video_id: day.type === "follow_along" ? day.videoId : null,
     minutes: day.type ? day.minutes : null,
     note: day.note,
   });
@@ -220,7 +231,7 @@ export async function duplicateProgram(
       .maybeSingle(),
     supabase
       .from("weekly_template_days")
-      .select("weekday, type, title, routine_id, minutes, note")
+      .select("weekday, type, title, routine_id, video_id, minutes, note")
       .eq("program_id", id.data),
   ]);
   if (targets.error || template.error) return { ok: false, error: SAVE_FAILED };

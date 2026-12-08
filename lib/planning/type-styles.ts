@@ -8,6 +8,7 @@ export const TYPE_DOT: Record<SessionType, string> = {
   conditioning: "bg-type-conditioning",
   youtube: "bg-type-conditioning",
   mobility: "bg-type-mobility",
+  follow_along: "bg-type-mobility",
 };
 export const TYPE_OUTLINE: Record<SessionType, string> = {
   gym: "border-type-gym",
@@ -16,4 +17,5 @@ export const TYPE_OUTLINE: Record<SessionType, string> = {
   conditioning: "border-type-conditioning",
   youtube: "border-type-conditioning",
   mobility: "border-type-mobility",
+  follow_along: "border-type-mobility",
 };

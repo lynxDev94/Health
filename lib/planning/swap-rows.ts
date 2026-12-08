@@ -23,6 +23,7 @@ export const SESSION_LOCATION: Record<
   boxing: "Anywhere",
   conditioning: "Anywhere",
   mobility: "Anywhere",
+  follow_along: "Anywhere",
 };
 
 // Client-safe: the swap chooser imports this at runtime. Building rows from the
@@ -95,7 +96,11 @@ export function swapSubtitle(
       ].join(" · ");
     case "type":
       return `${SESSION_LOCATION[option.type]} · ${
-        option.type === "youtube" ? "A follow-along video" : "Timer session"
+        option.type === "follow_along"
+          ? "Yoga, stretching or mobility video"
+          : option.type === "youtube"
+            ? "A YouTube class"
+            : "Timer session"
       }`;
     case "move":
       return `Rest today, train ${moveToDate ? weekdayName(moveToDate) : "later"}`;

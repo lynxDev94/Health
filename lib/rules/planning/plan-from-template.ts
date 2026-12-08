@@ -8,6 +8,8 @@ export type TemplateDay = {
   type: SessionType | null;
   title: string | null;
   routineId: string | null;
+  /** follow-along days: the chosen video, if any */
+  videoId: string | null;
   minutes: number | null;
   note: string | null;
 };
@@ -36,6 +38,7 @@ export function plannedRowsForWeek(input: {
       type: day?.type ?? null,
       title: day?.type ? (day.title ?? null) : null,
       routineId: day?.type ? (day.routineId ?? null) : null,
+      videoId: day?.type === "follow_along" ? (day.videoId ?? null) : null,
       minutes: day?.type ? (day.minutes ?? null) : null,
       note: day?.note ?? null,
     });

@@ -95,6 +95,7 @@ export async function ensurePlan(
       type: row.type,
       title: row.title,
       routine_id: row.routineId,
+      video_id: row.videoId,
       minutes: row.minutes,
       note: row.note,
       source: "template",

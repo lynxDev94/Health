@@ -5,6 +5,8 @@
 /* Dark is the default theme; next-themes adds `.light` or `.dark` to <html>. */
 @custom-variant dark (&:not(.light *));
 @custom-variant light (&:is(.light *));
+/* The app shell, when its page is wrapped in <WidePage> (components/layout/wide-page.tsx). */
+@custom-variant wide-page (&:has(> [data-page-width="wide"]));
 
 /*
  * Design tokens: Bold sporty (docs/design/README.md).

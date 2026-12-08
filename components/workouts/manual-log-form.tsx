@@ -17,16 +17,23 @@ type ManualLogFormProps = {
   sessionId: string;
   /** stopwatch sessions: checks the YouTube link field; returns an error or the link */
   youtubeLink?: () => { ok: true; url: string } | { ok: false; error: string };
+  /** prefilled minutes (a follow-along: the video's length) */
+  initialMinutes?: number;
   onCancel: () => void;
+  cancelLabel?: string;
 };
 
 /** Log a session done without the timer: minutes and RPE typed in by hand. */
 export function ManualLogForm({
   sessionId,
   youtubeLink,
+  initialMinutes,
   onCancel,
+  cancelLabel = "Back to the timer",
 }: ManualLogFormProps) {
-  const [minutesText, setMinutesText] = useState("");
+  const [minutesText, setMinutesText] = useState(
+    initialMinutes === undefined ? "" : String(initialMinutes),
+  );
   const [rpe, setRpe] = useState<number | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +148,7 @@ export function ManualLogForm({
         disabled={pending}
         className="h-11 text-sm font-semibold text-muted-foreground"
       >
-        Back to the timer
+        {cancelLabel}
       </button>
     </section>
   );

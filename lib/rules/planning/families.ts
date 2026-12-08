@@ -35,6 +35,8 @@ const CATEGORY_BY_TYPE: Readonly<Record<SessionType, Category>> = {
   conditioning: "conditioning",
   youtube: "conditioning",
   mobility: "mobility",
+  // The library is yoga, stretching and mobility for now (boxing videos later).
+  follow_along: "mobility",
 };
 
 export function categoryOf(type: SessionType): Category {

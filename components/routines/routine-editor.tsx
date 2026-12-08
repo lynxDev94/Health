@@ -16,7 +16,7 @@ import { ExerciseSearch } from "@/components/workouts/exercise-search";
 import { Sheet } from "@/components/workouts/sheet";
 import {
   SESSION_LABELS,
-  SESSION_TYPES,
+  ROUTINE_TYPES,
   type SessionType,
 } from "@/lib/workouts/constants";
 
@@ -76,7 +76,7 @@ export function RoutineEditor({
             }}
             className={field}
           >
-            {SESSION_TYPES.map((t) => (
+            {ROUTINE_TYPES.map((t) => (
               <option key={t} value={t}>
                 {SESSION_LABELS[t]}
               </option>

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { IsoDate } from "@/lib/dates/iso-date";
 import type { Family } from "@/lib/rules/planning/types";
+import { watchUrl } from "@/lib/follow-along/video-url";
 import type { createClient } from "@/lib/supabase/server";
 import {
   SESSION_MODES,
@@ -28,6 +29,8 @@ export type StartSpec = {
   date: IsoDate;
   routineId: string | null;
   plannedSessionId: string | null;
+  /** follow-along sessions: the video played */
+  videoId?: string | null;
   exercises: readonly StartExercise[];
   timed: { rounds: number; workSeconds: number; restSeconds: number } | null;
   lighten: { family: Family; pct: number } | null;
@@ -68,6 +71,8 @@ export async function startSessionFrom(
       date: spec.date,
       routine_id: spec.routineId,
       planned_session_id: spec.plannedSessionId,
+      video_id: spec.videoId ?? null,
+      youtube_url: spec.videoId ? watchUrl(spec.videoId) : null,
       rounds: timed?.rounds ?? null,
       work_seconds: timed?.workSeconds ?? null,
       rest_seconds: timed?.restSeconds ?? null,
