@@ -37,12 +37,13 @@ export function Sheet({
         // A click on the backdrop lands on the dialog element itself.
         if (event.target === ref.current) onClose();
       }}
-      className="mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-md rounded-t-[26px] bg-surface p-0 text-foreground backdrop:bg-black/55"
+      // Phones: a bottom sheet. md up: a centred modal.
+      className="mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-md rounded-t-[26px] bg-surface p-0 text-foreground backdrop:bg-black/55 md:my-auto md:max-h-[85dvh] md:max-w-lg md:rounded-[26px]"
     >
-      <div className="flex flex-col gap-3.5 px-5 pt-2.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <div className="flex flex-col gap-3.5 px-5 pt-2.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-6 md:pb-6">
         <span
           aria-hidden="true"
-          className="h-1.25 w-10 self-center rounded-full bg-track"
+          className="h-1.25 w-10 self-center rounded-full bg-track md:hidden"
         />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

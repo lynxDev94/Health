@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { discardActiveSession } from "./active-session";
+
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // YouTube is never reached: thumbnails and the player are blocked, and the
 // own-video lookup is stubbed on the server (E2E_OEMBED_STUB, CI only).
@@ -30,34 +32,6 @@ async function removeTestVideo(page: Page) {
   page.once("dialog", (dialog) => void dialog.accept());
   await card.getByRole("button", { name: `Remove ${TEST_VIDEO}` }).click();
   await expect(card).toHaveCount(0);
-}
-
-/** A retry can find the previous attempt's session still open: discard it first. */
-async function discardActiveSession(page: Page) {
-  await page.goto("/train");
-  const resume = page.getByRole("link", { name: "Resume workout" });
-  // Wait for Train to show either an open workout or the start tiles: isVisible()
-  // doesn't wait, and a slow render would skip the discard.
-  await expect(
-    resume.or(page.getByRole("link", { name: /^Follow-along/ })).first(),
-  ).toBeVisible();
-  if (!(await resume.isVisible())) return;
-  await resume.click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
-  page.once("dialog", (dialog) => void dialog.accept());
-  const discardOnSetup = page.getByRole("button", { name: "Discard workout" });
-  const finish = page.getByRole("button", { name: "Finish", exact: true });
-  await expect(discardOnSetup.or(finish).first()).toBeVisible();
-  if (await discardOnSetup.isVisible()) {
-    await discardOnSetup.click();
-  } else {
-    await finish.click();
-    await page
-      .getByRole("dialog", { name: "Finish workout" })
-      .getByRole("button", { name: "Discard workout" })
-      .click();
-  }
-  await expect(page).toHaveURL(/\/train$/);
 }
 
 test("filter the library by type and length", async ({ page }) => {

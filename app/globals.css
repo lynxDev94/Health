@@ -5,8 +5,6 @@
 /* Dark is the default theme; next-themes adds `.light` or `.dark` to <html>. */
 @custom-variant dark (&:not(.light *));
 @custom-variant light (&:is(.light *));
-/* The app shell, when its page is wrapped in <WidePage> (components/layout/wide-page.tsx). */
-@custom-variant wide-page (&:has(> [data-page-width="wide"]));
 
 /*
  * Design tokens: Bold sporty (docs/design/README.md).
@@ -169,5 +167,17 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+  /* Hover feedback for mouse and trackpad only (never sticks on touch screens).
+     Elements with their own hover: classes keep those instead. */
+  @media (hover: hover) and (pointer: fine) {
+    a:not([class*="hover:"]),
+    button:not([class*="hover:"]) {
+      transition: opacity 120ms;
+    }
+    a:not([class*="hover:"]):hover,
+    button:not(:disabled):not([class*="hover:"]):hover {
+      opacity: 0.85;
+    }
   }
 }

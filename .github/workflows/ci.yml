@@ -123,12 +123,12 @@ jobs:
           E2E_OEMBED_STUB: "1"
 
       # The repo is public, so artifacts are too: never add real secrets to this job.
-      - name: Upload 375px screenshots
+      - name: Upload layout screenshots (375, iPad portrait/landscape, desktop)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: layout-375-screenshots
-          path: test-results/**/375.png
+          name: layout-screenshots
+          path: test-results/**/*.png
           retention-days: 7
 
       - name: Upload Playwright traces

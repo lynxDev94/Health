@@ -30,7 +30,7 @@ export function TodayHeader({
       <Link
         href="/settings"
         aria-label="Profile and settings"
-        className="ml-3 flex size-11 shrink-0 items-center justify-center rounded-full bg-inverse text-base font-extrabold text-inverse-foreground"
+        className="ml-3 flex size-11 shrink-0 items-center justify-center rounded-full bg-inverse text-base font-extrabold text-inverse-foreground md:hidden"
       >
         <span aria-hidden="true">{initial}</span>
       </Link>

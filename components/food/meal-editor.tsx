@@ -214,7 +214,7 @@ export function MealEditor(props: MealEditorProps) {
         />
       ) : null}
 
-      <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] -mx-5 flex flex-col gap-2.5 border-t border-border bg-surface px-5 pt-3.5 pb-3">
+      <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] -mx-5 flex flex-col gap-2.5 border-t border-border bg-surface px-5 pt-3.5 pb-3 md:bottom-0 md:mx-0 md:rounded-t-[18px]">
         {props.kcalLeft !== null && props.proteinLeft !== null ? (
           <p className="flex justify-between text-[13px] text-muted-foreground">
             <span>

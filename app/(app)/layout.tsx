@@ -3,7 +3,9 @@ import { type ReactNode, Suspense } from "react";
 import { ColorModeSync } from "@/components/color-mode-sync";
 import { ForegroundRefresh } from "@/components/foreground-refresh";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
+import { Sidebar, SidebarView } from "@/components/nav/sidebar";
 import { requireAppUser } from "@/lib/auth/session";
+import { userInitial } from "@/lib/profile/user-initial";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -29,7 +31,11 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
   const user = await requireAppUser();
 
   return (
-    <AppShell accent={user.accent}>
+    <AppShell
+      accent={user.accent}
+      initial={userInitial(user.displayName)}
+      name={user.displayName?.trim() || null}
+    >
       <ColorModeSync mode={user.colorMode} />
       <ForegroundRefresh />
       {children}
@@ -39,16 +45,28 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
 
 function AppShell({
   accent,
+  initial = null,
+  name = null,
   children,
 }: {
   accent?: string;
+  initial?: string | null;
+  name?: string | null;
   children: ReactNode;
 }) {
   return (
     <div data-accent={accent} className="min-h-dvh">
-      <main className="mx-auto flex max-w-md flex-col gap-7 px-5 pt-[max(1.375rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:wide-page:max-w-5xl md:wide-page:px-8">
-        {children}
-      </main>
+      <Suspense
+        fallback={<SidebarView initial={initial} name={name} pathname={null} />}
+      >
+        <Sidebar initial={initial} name={name} />
+      </Suspense>
+      {/* Phones: one column above the bottom nav. md up: beside the sidebar, centred, max 75rem. */}
+      <div className="md:pl-[calc(5rem+env(safe-area-inset-left))] lg:pl-[calc(15rem+env(safe-area-inset-left))]">
+        <main className="mx-auto flex max-w-md flex-col gap-7 px-5 pt-[max(1.375rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:max-w-[75rem] md:pt-[max(2rem,env(safe-area-inset-top))] md:pr-[max(2rem,env(safe-area-inset-right))] md:pb-[max(2.5rem,env(safe-area-inset-bottom))] md:pl-8">
+          {children}
+        </main>
+      </div>
       <Suspense fallback={<BottomNavView pathname={null} />}>
         <BottomNav />
       </Suspense>

@@ -2,52 +2,40 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentType } from "react";
 
-import {
-  CalendarIcon,
-  CameraIcon,
-  ChatIcon,
-  DumbbellIcon,
-  HomeIcon,
-} from "@/components/icons";
+import { CameraIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-type NavItem = {
-  href: string;
-  label: string;
-  Icon: ComponentType<{ size?: number }>;
-};
+import {
+  CALENDAR,
+  COACH,
+  isActivePath,
+  type NavItem,
+  TODAY,
+  TRAIN,
+} from "./nav-items";
 
-const LEFT_ITEMS: NavItem[] = [
-  { href: "/", label: "Today", Icon: HomeIcon },
-  { href: "/train", label: "Train", Icon: DumbbellIcon },
-];
-const RIGHT_ITEMS: NavItem[] = [
-  { href: "/coach", label: "Coach", Icon: ChatIcon },
-  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
-];
+const LEFT_ITEMS: NavItem[] = [TODAY, TRAIN];
+const RIGHT_ITEMS: NavItem[] = [COACH, CALENDAR];
 
 export function BottomNav() {
   return <BottomNavView pathname={usePathname()} />;
 }
 
-/** `pathname` is null while it streams in (dynamic routes), so nothing is active yet. */
+/** Phones only: from md up the sidebar takes over (components/nav/sidebar.tsx). */
 export function BottomNavView({ pathname }: { pathname: string | null }) {
-  const isActive = (href: string) =>
-    pathname !== null &&
-    (href === "/"
-      ? pathname === "/"
-      : pathname === href || pathname.startsWith(`${href}/`));
-
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto grid h-20 max-w-md grid-cols-5 items-center">
         {LEFT_ITEMS.map((item) => (
-          <NavLink key={item.href} item={item} active={isActive(item.href)} />
+          <NavLink
+            key={item.href}
+            item={item}
+            active={isActivePath(item.href, pathname)}
+          />
         ))}
         <li className="-mt-6.5 flex flex-col items-center gap-0.5">
           <Link
@@ -61,7 +49,11 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
           </Link>
         </li>
         {RIGHT_ITEMS.map((item) => (
-          <NavLink key={item.href} item={item} active={isActive(item.href)} />
+          <NavLink
+            key={item.href}
+            item={item}
+            active={isActivePath(item.href, pathname)}
+          />
         ))}
       </ul>
     </nav>

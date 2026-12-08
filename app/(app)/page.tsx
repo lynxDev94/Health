@@ -10,11 +10,14 @@ import {
   TodaySession,
   TodaySessionSkeleton,
 } from "@/components/today/session-card";
+import { TodayFood } from "@/components/today/today-food";
 import {
   TodayHabits,
   TodayHabitsSkeleton,
 } from "@/components/today/today-habits";
 import { TodayHeader, WeekSessions } from "@/components/today/today-header";
+import { Column, Columns } from "@/components/layout/columns";
+import { WeekProgress } from "@/components/today/week-progress";
 import { WeighInTile } from "@/components/today/weigh-in-tile";
 import { requireAppUser } from "@/lib/auth/session";
 import { todayInZone } from "@/lib/dates/today-in-zone";
@@ -33,20 +36,32 @@ export default async function TodayPage() {
           <WeekSessions today={today} />
         </Suspense>
       </TodayHeader>
-      <Suspense fallback={<CalorieSummarySkeleton />}>
-        <CalorieSummary userId={user.id} today={today} />
-      </Suspense>
-      {/* One boundary: the missed-day prompt appears with the card, never pushing it down. */}
-      <Suspense fallback={<TodaySessionSkeleton />}>
-        <MissedSession today={today} />
-        <TodaySession userId={user.id} today={today} />
-      </Suspense>
-      <Suspense fallback={<TodayHabitsSkeleton />}>
-        <TodayHabits userId={user.id} today={today} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <WeighInTile userId={user.id} today={today} />
-      </Suspense>
+      <Columns>
+        <Column className="lg:gap-7">
+          <Suspense fallback={<CalorieSummarySkeleton />}>
+            <CalorieSummary userId={user.id} today={today} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <TodayFood userId={user.id} today={today} />
+          </Suspense>
+        </Column>
+        <Column className="lg:gap-7">
+          {/* One boundary: the missed-day prompt appears with the card, never pushing it down. */}
+          <Suspense fallback={<TodaySessionSkeleton />}>
+            <MissedSession today={today} />
+            <TodaySession userId={user.id} today={today} />
+          </Suspense>
+          <Suspense fallback={<TodayHabitsSkeleton />}>
+            <TodayHabits userId={user.id} today={today} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <WeekProgress today={today} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <WeighInTile userId={user.id} today={today} />
+          </Suspense>
+        </Column>
+      </Columns>
     </>
   );
 }
