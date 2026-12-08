@@ -4,6 +4,8 @@ import {
   parseIntervalState,
   parseRestState,
   parseStopwatchState,
+  parseWatchState,
+  WATCH_KEEP_MS,
 } from "./timer-state";
 
 const config = { rounds: 6, workSeconds: 180, restSeconds: 60 };
@@ -92,5 +94,27 @@ describe("parseRestState", () => {
     expect(parseRestState({ endsAt: 123 })).toEqual({ endsAt: 123 });
     expect(parseRestState({ endsAt: "123" })).toBeNull();
     expect(parseRestState({})).toBeNull();
+  });
+});
+
+describe("parseWatchState", () => {
+  const now = 1_000_000_000;
+
+  it("reads the played time and when it was saved", () => {
+    expect(parseWatchState({ watchedMs: 90_000, savedAt: now }, now)).toEqual({
+      watchedMs: 90_000,
+      savedAt: now,
+    });
+  });
+
+  it("drops played time older than the keep window", () => {
+    const old = { watchedMs: 90_000, savedAt: now - WATCH_KEEP_MS - 1 };
+    expect(parseWatchState(old, now)).toBeNull();
+  });
+
+  it("refuses a value without its save time or with a bad total", () => {
+    expect(parseWatchState({ watchedMs: 90_000 }, now)).toBeNull();
+    expect(parseWatchState({ watchedMs: -1, savedAt: now }, now)).toBeNull();
+    expect(parseWatchState("90", now)).toBeNull();
   });
 });

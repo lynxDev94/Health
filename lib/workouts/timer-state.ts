@@ -29,7 +29,10 @@ export type StopwatchState = {
 };
 export type RestState = { endsAt: number };
 /** Follow-along: time the video has played in the app, saved every few seconds. */
-export type WatchState = { watchedMs: number };
+export type WatchState = { watchedMs: number; savedAt: number };
+
+/** Played time older than this is dropped: Done would log it on the wrong day. */
+export const WATCH_KEEP_MS = 6 * 60 * 60 * 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -102,9 +105,15 @@ export function parseStopwatchState(value: unknown): StopwatchState | null {
   };
 }
 
-export function parseWatchState(value: unknown): WatchState | null {
-  if (!isRecord(value) || !isTime(value.watchedMs)) return null;
-  return { watchedMs: value.watchedMs };
+export function parseWatchState(
+  value: unknown,
+  now: number = Date.now(),
+): WatchState | null {
+  if (!isRecord(value) || !isTime(value.watchedMs) || !isTime(value.savedAt)) {
+    return null;
+  }
+  if (now - value.savedAt > WATCH_KEEP_MS) return null;
+  return { watchedMs: value.watchedMs, savedAt: value.savedAt };
 }
 
 export function parseRestState(value: unknown): RestState | null {

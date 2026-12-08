@@ -142,55 +142,61 @@ test("try a follow-along, discard it, log another: the planned day is done once"
     (route) => route.abort(),
   );
 
-  await swapToday(page, /^Follow-along/, "20 min");
-  const todayRow = page
-    .getByRole("list", { name: "Days" })
-    .locator('li[aria-current="date"]');
-  await expect(todayRow).toContainText("Follow-along · 20 min");
+  try {
+    await swapToday(page, /^Follow-along/, "20 min");
+    const todayRow = page
+      .getByRole("list", { name: "Days" })
+      .locator('li[aria-current="date"]');
+    await expect(todayRow).toContainText("Follow-along · 20 min");
 
-  // No video was chosen: Start opens the library at that length.
-  await page.goto("/");
-  const card = page.getByRole("region", { name: "Today's session" });
-  await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
-  await card.getByRole("button", { name: "Start workout" }).click();
-  await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
+    // No video was chosen: Start opens the library at that length.
+    await page.goto("/");
+    const card = page.getByRole("region", { name: "Today's session" });
+    await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
+    await card.getByRole("button", { name: "Start workout" }).click();
+    await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
 
-  // Video A: opening it starts no workout, and Discard leaves nothing behind.
-  await page.getByRole("link", { name: /20 Min Rest Day Mobility/ }).click();
-  await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
-  await expect(
-    page.getByRole("heading", { name: /20 Min Rest Day Mobility/ }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Discard" }).click();
-  await expect(page).toHaveURL(/\/train$/);
-  await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
-    0,
-  );
+    // Video A: opening it starts no workout, and Discard leaves nothing behind.
+    await page.getByRole("link", { name: /20 Min Rest Day Mobility/ }).click();
+    await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
+    await expect(
+      page.getByRole("heading", { name: /20 Min Rest Day Mobility/ }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(page).toHaveURL(/\/train$/);
+    await expect(page.getByRole("heading", { name: "TRAIN" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Resume workout" }),
+    ).toHaveCount(0);
 
-  // The day is still planned: video B, logged with Done.
-  await page.goto("/");
-  await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
-  await card.getByRole("button", { name: "Start workout" }).click();
-  await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
-  await page.getByRole("link", { name: /Yoga For Lower Back Pain/ }).click();
-  await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
-  await page.getByRole("button", { name: "DONE" }).click();
-  await expect(page.getByText("How long did you follow along?")).toBeVisible();
-  await expect(page.getByLabel("Duration (minutes)")).toHaveValue("16");
-  await page.getByRole("button", { name: "5 of 10" }).click();
-  await page.getByRole("button", { name: "SAVE WORKOUT" }).click();
-  await expect(page).toHaveURL(/\/$/);
+    // The day is still planned: video B, logged with Done.
+    await page.goto("/");
+    await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
+    await card.getByRole("button", { name: "Start workout" }).click();
+    await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
+    await page.getByRole("link", { name: /Yoga For Lower Back Pain/ }).click();
+    await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
+    await page.getByRole("button", { name: "DONE" }).click();
+    await expect(
+      page.getByText("How long did you follow along?"),
+    ).toBeVisible();
+    await expect(page.getByLabel("Duration (minutes)")).toHaveValue("16");
+    await page.getByRole("button", { name: "5 of 10" }).click();
+    await page.getByRole("button", { name: "SAVE WORKOUT" }).click();
+    await expect(page).toHaveURL(/\/$/);
 
-  // Done once: one follow-along, no workout left open.
-  await expect(card.getByText("Today · done · 16 min")).toBeVisible();
-  await expect(card.getByText("Follow-along", { exact: true })).toBeVisible();
-  await page.goto("/train");
-  await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
-    0,
-  );
-
-  // Today must stay swappable for the routine test below.
-  await deleteFollowAlongSessions();
+    // Done once: one follow-along, no workout left open.
+    await expect(card.getByText("Today · done · 16 min")).toBeVisible();
+    await expect(card.getByText("Follow-along", { exact: true })).toBeVisible();
+    await page.goto("/train");
+    await expect(page.getByRole("heading", { name: "TRAIN" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Resume workout" }),
+    ).toHaveCount(0);
+  } finally {
+    // Today must stay swappable for the routine test below, even after a failure.
+    await deleteFollowAlongSessions();
+  }
 });
 
 test("a routine pre-fills its target weight from the last session", async ({

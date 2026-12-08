@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -39,6 +40,9 @@ export type PlayerVideo = {
 /** Done: the seconds to log (null: the minutes are typed in). */
 type Step = { name: "watch" } | { name: "log"; playedSeconds: number | null };
 
+/** Stable for the storage hook; an expired value reads as nothing played. */
+const parseStoredWatch = (value: unknown) => parseWatchState(value);
+
 /** While playing, the watched time is saved this often (a reload loses at most this). */
 const SAVE_EVERY_MS = 5000;
 
@@ -48,10 +52,17 @@ const SAVE_EVERY_MS = 5000;
  * on the device until then. Done logs that time (at most the video's length) with how
  * hard it was; under a minute played here (watched on the TV), it asks for the minutes.
  */
-export function FollowAlongPlayer({ video }: { video: PlayerVideo }) {
+export function FollowAlongPlayer({
+  video,
+  openWorkoutId,
+}: {
+  video: PlayerVideo;
+  /** a workout still open: it must be finished or discarded before this is logged */
+  openWorkoutId: string | null;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
-  const [stored, setStored] = useStoredWatch(video.id, parseWatchState);
+  const [stored, setStored] = useStoredWatch(video.id, parseStoredWatch);
   const watchedMs = stored?.watchedMs ?? 0;
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(video.seconds);
@@ -74,7 +85,7 @@ export function FollowAlongPlayer({ video }: { video: PlayerVideo }) {
       clock.current = after;
       setSince(after.since);
       if (after.watchedMs !== before.watchedMs) {
-        setStored({ watchedMs: after.watchedMs });
+        setStored({ watchedMs: after.watchedMs, savedAt: Date.now() });
       }
     },
     [setStored],
@@ -135,13 +146,13 @@ export function FollowAlongPlayer({ video }: { video: PlayerVideo }) {
 
   function done() {
     stopPlaying();
-    const seconds = clock.current.watchedMs / 1000;
+    const seconds = loggedSeconds({
+      watchedSeconds: clock.current.watchedMs / 1000,
+      videoSeconds: duration,
+    });
     setStep({
       name: "log",
-      playedSeconds:
-        seconds >= MIN_WATCHED_SECONDS
-          ? loggedSeconds({ watchedSeconds: seconds, videoSeconds: duration })
-          : null,
+      playedSeconds: seconds >= MIN_WATCHED_SECONDS ? seconds : null,
     });
   }
 
@@ -202,6 +213,19 @@ export function FollowAlongPlayer({ video }: { video: PlayerVideo }) {
                   duration={duration}
                 />
               )}
+              {openWorkoutId ? (
+                <p className="text-sm text-foreground-soft">
+                  You have a workout open. Finish or discard it before logging
+                  this video:{" "}
+                  <Link
+                    href={`/train/${openWorkoutId}`}
+                    className="font-semibold text-primary underline"
+                  >
+                    open workout
+                  </Link>
+                  .
+                </p>
+              ) : null}
               <button
                 type="button"
                 onClick={done}
@@ -221,7 +245,7 @@ export function FollowAlongPlayer({ video }: { video: PlayerVideo }) {
                   type="button"
                   onClick={() => {
                     if (
-                      watchedMs === 0 ||
+                      playedMs(clock.current, Date.now()) === 0 ||
                       window.confirm(
                         "Discard this video? The time it played isn't kept.",
                       )
@@ -253,7 +277,10 @@ export function FollowAlongPlayer({ video }: { video: PlayerVideo }) {
                     savingMs.current = clock.current.watchedMs;
                     setStored(null);
                   } else {
-                    setStored({ watchedMs: savingMs.current });
+                    setStored({
+                      watchedMs: savingMs.current,
+                      savedAt: Date.now(),
+                    });
                   }
                 }}
                 onBack={() => setStep({ name: "watch" })}

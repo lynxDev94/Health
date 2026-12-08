@@ -725,6 +725,19 @@ export async function logFollowAlong(
     followAlongPlanToday(supabase, today),
   ]);
   if (!video) return { ok: false, error: "That video isn't in the library." };
+  // A save whose answer was lost (a dropped signal) and is sent again logs once.
+  const { data: justLogged } = await supabase
+    .from("workout_sessions")
+    .select("id")
+    .eq("type", "follow_along")
+    .eq("video_id", video.id)
+    .eq("date", today)
+    .gte("ended_at", new Date(Date.now() - RESEND_WINDOW_MS).toISOString())
+    .limit(1);
+  if (justLogged && justLogged.length > 0) {
+    revalidatePath("/", "layout");
+    redirect("/");
+  }
   // Played time is capped at the video's length; typed minutes are taken as given.
   const durationSeconds =
     logged.how === "played"
@@ -777,16 +790,26 @@ export async function logFollowAlong(
   redirect("/");
 }
 
+/** A second log of the same video within this window is taken as a resend. */
+const RESEND_WINDOW_MS = 2 * 60 * 1000;
+
 /** Today's planned follow-along, if no finished session has done it yet. */
 async function followAlongPlanToday(
   supabase: Supabase,
   today: IsoDate,
 ): Promise<string | null> {
-  const { data: planned } = await supabase
-    .from("planned_sessions")
-    .select("id, type, status, workout_sessions(ended_at)")
-    .eq("date", today)
-    .maybeSingle();
+  const todaysPlan = () =>
+    supabase
+      .from("planned_sessions")
+      .select("id, type, status, workout_sessions(ended_at)")
+      .eq("date", today)
+      .maybeSingle();
+  let { data: planned } = await todaysPlan();
+  if (!planned) {
+    // Usually Today or Train already planned the week; only then plan it now.
+    await ensurePlan(supabase, today, today);
+    ({ data: planned } = await todaysPlan());
+  }
   const done = planned?.workout_sessions.some((s) => s.ended_at !== null);
   return planned?.type === "follow_along" &&
     planned.status === "planned" &&

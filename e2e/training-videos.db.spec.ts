@@ -120,6 +120,7 @@ test("the player counts the time a video plays", async ({ page }) => {
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Discard" }).click();
   await expect(page).toHaveURL(/\/train$/);
+  await expect(page.getByRole("heading", { name: "TRAIN" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
     0,
   );

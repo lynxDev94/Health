@@ -16,12 +16,20 @@ export default async function FollowAlongVideoPage({
   await requireAppUser();
   const [{ videoId }, supabase] = await Promise.all([params, createClient()]);
   if (!VIDEO_ID.test(videoId)) notFound();
-  const video = await findVideo(supabase, videoId);
+  const [video, { data: open }] = await Promise.all([
+    findVideo(supabase, videoId),
+    supabase
+      .from("workout_sessions")
+      .select("id")
+      .is("ended_at", null)
+      .maybeSingle(),
+  ]);
   if (!video) notFound();
 
   return (
     <FollowAlongPlayer
       key={video.id}
+      openWorkoutId={open?.id ?? null}
       video={{
         id: video.id,
         title: video.title,
