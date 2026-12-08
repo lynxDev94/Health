@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # Every branch: feature branches must be green before their migration goes to production.
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 
 permissions:
