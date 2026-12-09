@@ -33,7 +33,7 @@ test("food log trends: reach it from Today, see a logged food, open a day", asyn
   await page.goto(`/food/new?date=${DAY_ISO}`);
   await page.getByRole("link", { name: "Enter them manually" }).click();
   await visible(page.getByLabel("ITEM", { exact: true })).fill(name);
-  await visible(page.getByLabel("AMOUNT G")).fill("1000");
+  await visible(page.getByLabel("AMOUNT G")).fill("900");
   await visible(page.getByLabel("KCAL", { exact: true })).fill("8000");
   await visible(page.getByLabel("PROTEIN G")).fill("300");
   await page.getByRole("button", { name: "Done" }).click();
@@ -86,7 +86,7 @@ test("food log trends: reach it from Today, see a logged food, open a day", asyn
       .getByRole("link", { name: "Day" }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    page.getByRole("button", { name: `${name} 1000 g` }),
+    page.getByRole("button", { name: `${name} 900 g` }),
   ).toBeVisible();
 });
 
