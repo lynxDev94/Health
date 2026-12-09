@@ -1234,8 +1234,10 @@ export async function logDraftSession(
  */
 export async function logUnfinishedSession(
   input: UnfinishedLogInput,
+  after: "train" | "today" = "today",
 ): Promise<ActionResult> {
   const { user, supabase } = await context();
+  const then = z.enum(["train", "today"]).catch("today").parse(after);
   const parsed = unfinishedLogSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
@@ -1276,5 +1278,5 @@ export async function logUnfinishedSession(
   if (error) return { ok: false, error: SAVE_FAILED };
 
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(then === "today" ? "/" : "/train");
 }

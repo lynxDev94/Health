@@ -12,7 +12,7 @@ import { type SessionRow, getActiveSession } from "./queries";
 
 export type OpenSession = {
   session: SessionRow;
-  /** a timer session left open over 12 hours: Today offers to log or discard it */
+  /** a timer session left open over 12 hours: Today and Train offer to log or discard it */
   unfinished: { prefillMinutes: number } | null;
 };
 

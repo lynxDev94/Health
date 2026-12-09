@@ -60,7 +60,7 @@ export function UnfinishedSessionActions({
       return;
     }
     run(() =>
-      logUnfinishedSession({ sessionId, durationMinutes: minutes, rpe }),
+      logUnfinishedSession({ sessionId, durationMinutes: minutes, rpe }, after),
     );
   }
 
