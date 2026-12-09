@@ -6,6 +6,9 @@ import { visible } from "./visible";
 // iPhone width, tapped with touch.
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
+/** An unselected chip has no fill. */
+const CLEAR = "rgba(0, 0, 0, 0)";
+
 test("meal chips are single-select, changeable, and carried into every way to log", async ({
   page,
 }) => {
@@ -21,10 +24,20 @@ test("meal chips are single-select, changeable, and carried into every way to lo
   await visible(day.getByText("Today", { exact: true })).tap();
   await expect(day.getByRole("radio", { name: "Today" })).toBeChecked();
 
+  const chips = ["Breakfast", "Lunch", "Snack", "Dinner"];
   for (const name of ["Lunch", "Dinner", "Snack", "Breakfast", "Lunch"]) {
     await visible(meal.getByText(name, { exact: true })).tap();
     await expect(meal.getByRole("radio", { name })).toBeChecked();
     await expect(meal.getByRole("radio", { checked: true })).toHaveCount(1);
+    // What the eye sees: only the chosen chip is filled (the bug showed none).
+    for (const chip of chips) {
+      const label = visible(meal.getByText(chip, { exact: true }));
+      if (chip === name) {
+        await expect(label).not.toHaveCSS("background-color", CLEAR);
+      } else {
+        await expect(label).toHaveCSS("background-color", CLEAR);
+      }
+    }
   }
 
   // The choice goes with every way to log.
