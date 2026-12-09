@@ -329,5 +329,5 @@ These override the designs in `docs/design/` from `md` (768 px) up; phones (belo
 
 ### Calendar: today and Boxing colours (2026-12-09)
 
-- **Today in the month grid** is an accent ring plus an accent, bold day number (`ring-primary-text`, `aria-current="date"`), no longer a light fill, which hid light dots. `--primary-text` is the darkened accent in light mode, so the ring stays visible there with every accent (≥ 4.1:1 on white); the week list's desktop ring uses the same token.
-- **Boxing is red** (`--type-boxing`): `#ff5a5a` in dark mode (5.8:1 on the surface) and `#d63333` in light mode, since `#ff5a5a` is only 3.1:1 on white. Dots, outlines, the legend and Today's week progress all read the token.
+- **Today in the month grid** is an accent ring plus an accent, bold day number (`ring-primary-text`, `aria-current="date"`), no longer an inverse fill, which hid the light Boxing dots; the screen-reader label drops "today" since `aria-current` says it. Today keeps full opacity when it falls outside the shown month. `--primary-text` is the darkened accent in light mode, so the ring stays visible there with every accent (≥ 4.1:1 on white); the week list's desktop ring uses the same token.
+- **Boxing is red** (`--type-boxing`, overriding designs 06a/06b, where Boxing is the foreground colour): `#ff5a5a` in dark mode (5.8:1 on the surface) and `#d63333` in light mode, since `#ff5a5a` is only 3.1:1 on white. Dots, outlines, the legend and Today's week progress all read the token.

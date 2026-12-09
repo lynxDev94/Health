@@ -18,7 +18,6 @@ function cellLabel(cell: MonthCell): string {
     timeZone: "UTC",
   }).format(new Date(`${cell.date}T00:00:00Z`));
   const parts = [date];
-  if (cell.isToday) parts.push("today");
   if (cell.done.length) parts.push(`${cell.done.length} done`);
   if (cell.planned) parts.push("planned");
   return parts.join(", ");
@@ -47,13 +46,13 @@ export function MonthGrid({ cells }: { cells: MonthCell[] }) {
               aria-label={cellLabel(cell)}
               aria-current={cell.isToday ? "date" : undefined}
               className={cn(
-                "flex h-13 flex-col items-center justify-center gap-1 rounded-cell md:h-20 lg:h-28 lg:items-stretch lg:justify-start lg:p-2",
+                "flex h-13 flex-col items-center justify-center gap-1 rounded-cell focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:h-20 lg:h-28 lg:items-stretch lg:justify-start lg:p-2",
                 "bg-surface",
                 // Today: an accent ring and number, not a fill, so every dot colour shows.
                 cell.isToday
                   ? "ring-2 ring-primary-text ring-inset"
                   : "lg:hover:ring-2 lg:hover:ring-track",
-                !cell.inMonth && "opacity-40",
+                !cell.inMonth && !cell.isToday && "opacity-40",
               )}
             >
               <span
