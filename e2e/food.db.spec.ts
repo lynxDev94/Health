@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 
@@ -8,8 +9,7 @@ async function eatenToday(page: Page): Promise<number> {
   const summary = page.getByRole("region", { name: "Calories and protein" });
   await expect(summary).toContainText("KCAL LEFT");
   const text =
-    (await summary
-      .getByText(/^[\d,]+ \/ [\d,]+$/)
+    (await visible(summary.getByText(/^[\d,]+ \/ [\d,]+$/))
       .first()
       .textContent()) ?? "";
   return Number(text.split("/")[0]?.replace(/[^\d]/g, ""));
@@ -26,16 +26,18 @@ test("log a manual meal and see it on Today and in the food log", async ({
   await page.getByRole("link", { name: "Enter them manually" }).click();
   await expect(page).toHaveURL(/\/food\/new\/confirm/);
 
-  await page.getByLabel("ITEM", { exact: true }).fill(name);
-  await page.getByLabel("AMOUNT G").fill("250");
-  await page.getByLabel("KCAL", { exact: true }).fill("500");
-  await page.getByLabel("PROTEIN G").fill("20");
+  await visible(page.getByLabel("ITEM", { exact: true })).fill(name);
+  await visible(page.getByLabel("AMOUNT G")).fill("250");
+  await visible(page.getByLabel("KCAL", { exact: true })).fill("500");
+  await visible(page.getByLabel("PROTEIN G")).fill("20");
   await page.getByRole("button", { name: "Done" }).click();
   // Role-based or scoped to <main>: streaming and the previous screen can leave hidden
   // copies of the same text in the DOM (docs/decisions.md).
   const main = page.getByRole("main");
-  await expect(main.getByText(name)).toBeVisible();
-  await expect(main.getByText("500 KCAL", { exact: true })).toBeVisible();
+  await expect(visible(main.getByText(name))).toBeVisible();
+  await expect(
+    visible(main.getByText("500 KCAL", { exact: true })),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "SAVE TO LOG" }).click();
   await expect(page).toHaveURL(/\/food\?date=/);
@@ -79,14 +81,14 @@ test.describe("long item names at 375 px", () => {
     const name = `GRILLED CHICKEN BREAST, SWEET POTATO, BROCCOLI, GARLIC YOGHURT ${Date.now()}`;
     await page.goto("/food/new/confirm?source=manual");
     const main = page.getByRole("main");
-    await main.getByLabel("ITEM", { exact: true }).fill(name);
-    await main.getByLabel("AMOUNT G").fill("350");
-    await main.getByLabel("KCAL", { exact: true }).fill("620");
-    await main.getByLabel("PROTEIN G").fill("48");
+    await visible(main.getByLabel("ITEM", { exact: true })).fill(name);
+    await visible(main.getByLabel("AMOUNT G")).fill("350");
+    await visible(main.getByLabel("KCAL", { exact: true })).fill("620");
+    await visible(main.getByLabel("PROTEIN G")).fill("48");
     await page.getByRole("button", { name: "Done" }).click();
 
     const nameButton = main.getByRole("button", { name, exact: true });
-    const nameText = nameButton.locator("[data-item-name]");
+    const nameText = visible(nameButton.locator("[data-item-name]"));
     await expect(nameButton).toHaveAttribute("aria-expanded", "false");
     // Clamped to two lines (this name needs more at 375 px), the whole name on tap.
     const overflows = () =>

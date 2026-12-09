@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { visible } from "./visible";
 
 test("login page shows the Google sign-in", async ({ page }) => {
   await page.goto("/login");
@@ -8,7 +9,7 @@ test("login page shows the Google sign-in", async ({ page }) => {
     page.getByRole("button", { name: "Continue with Google" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Private app · invited accounts only"),
+    visible(page.getByText("Private app · invited accounts only")),
   ).toBeVisible();
 });
 
@@ -39,7 +40,7 @@ test("a callback without the sign-in verifier explains the other-window case", a
   await page.goto("/auth/callback?code=from-another-window");
   await expect(page).toHaveURL(/\/login\?error=other-browser$/);
   await expect(
-    page.getByText("Sign-in finished in a different browser window"),
+    visible(page.getByText("Sign-in finished in a different browser window")),
   ).toBeVisible();
 });
 
@@ -52,7 +53,7 @@ test("the Home Screen app explains how Google sign-in behaves", async ({
   });
   await page.goto("/login");
   await expect(
-    page.getByText("Google opens in a separate window."),
+    visible(page.getByText("Google opens in a separate window.")),
   ).toBeVisible();
 });
 

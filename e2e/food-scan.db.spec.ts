@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { expect, type Page, test } from "@playwright/test";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // The Python API is mocked: tests never call a real model (CLAUDE.md). The fixture's
@@ -47,20 +48,24 @@ test("scan a meal photo, check it and save it to the log", async ({ page }) => {
   await expect(page).toHaveURL(/\/food\/new\/scan\?kind=photo/);
 
   const main = page.getByRole("main");
-  await main.getByLabel("Choose from library").setInputFiles({
+  await visible(main.getByLabel("Choose from library")).setInputFiles({
     name: "meal.jpg",
     mimeType: "image/jpeg",
     buffer: await testJpeg(page),
   });
 
   await expect(
-    main.getByText("Chicken breast, grilled", { exact: true }),
+    visible(main.getByText("Chicken breast, grilled", { exact: true })),
   ).toBeVisible();
-  await expect(main.getByText("White rice, cooked")).toBeVisible();
+  await expect(visible(main.getByText("White rice, cooked"))).toBeVisible();
   // 150 g × 165 + 200 g × 130 + 10 g × 884 per 100 g
-  await expect(main.getByText("596 KCAL", { exact: true })).toBeVisible();
+  await expect(
+    visible(main.getByText("596 KCAL", { exact: true })),
+  ).toBeVisible();
   // The olive oil came back with low confidence.
-  await expect(main.getByText("Check this: rough guess")).toBeVisible();
+  await expect(
+    visible(main.getByText("Check this: rough guess")),
+  ).toBeVisible();
   await expect(main.getByRole("img", { name: "Your photo" })).toBeVisible();
 
   expect(sent).toHaveLength(1);
@@ -86,14 +91,14 @@ test("typed text goes to the scan screen and is estimated", async ({
 
   await page.goto("/food/new");
   const main = page.getByRole("main");
-  await main
-    .getByLabel("DESCRIBE WHAT YOU ATE")
-    .fill("chicken, rice and a bit of oil");
+  await visible(main.getByLabel("DESCRIBE WHAT YOU ATE")).fill(
+    "chicken, rice and a bit of oil",
+  );
   await main.getByRole("button", { name: "Estimate" }).click();
 
   await expect(page).toHaveURL(/\/food\/new\/scan\?kind=text/);
   await expect(
-    main.getByText("Chicken breast, grilled", { exact: true }),
+    visible(main.getByText("Chicken breast, grilled", { exact: true })),
   ).toBeVisible();
   expect(body).toEqual({ text: "chicken, rice and a bit of oil" });
   // The text is not in the URL.
@@ -117,7 +122,7 @@ test("the daily limit shows its message and a manual fallback", async ({
 
   await page.goto("/food/new/scan?kind=label");
   const main = page.getByRole("main");
-  await main.getByLabel("Choose from library").setInputFiles({
+  await visible(main.getByLabel("Choose from library")).setInputFiles({
     name: "label.jpg",
     mimeType: "image/jpeg",
     buffer: await testJpeg(page),
@@ -144,26 +149,32 @@ test("Estimate fills a manual item from its name", async ({ page }) => {
   await expect(page).toHaveURL(/\/food\/new\/confirm\?source=manual/);
 
   const main = page.getByRole("main");
-  await main.getByLabel("ITEM", { exact: true }).fill(name);
+  await visible(main.getByLabel("ITEM", { exact: true })).fill(name);
   await main
     .getByRole("button", { name: "Estimate amount, kcal and protein" })
     .click();
 
   // The fixture's three parts become one food: 360 g at 165.5 kcal and 14.4 g protein per 100 g.
-  await expect(main.getByLabel("AMOUNT G")).toHaveValue("360");
-  await expect(main.getByLabel("KCAL", { exact: true })).toHaveValue("595.8");
-  await expect(main.getByLabel("PROTEIN G")).toHaveValue("51.8");
-  await expect(main.getByText(/Rough guess/)).toBeVisible();
+  await expect(visible(main.getByLabel("AMOUNT G"))).toHaveValue("360");
+  await expect(visible(main.getByLabel("KCAL", { exact: true }))).toHaveValue(
+    "595.8",
+  );
+  await expect(visible(main.getByLabel("PROTEIN G"))).toHaveValue("51.8");
+  await expect(visible(main.getByText(/Rough guess/))).toBeVisible();
   // No amount was given, so only the name was sent.
   expect(body).toEqual({ text: name });
 
   // A smaller portion: the numbers follow the amount.
-  await main.getByLabel("AMOUNT G").fill("180");
-  await expect(main.getByLabel("KCAL", { exact: true })).toHaveValue("297.9");
-  await expect(main.getByLabel("PROTEIN G")).toHaveValue("25.9");
+  await visible(main.getByLabel("AMOUNT G")).fill("180");
+  await expect(visible(main.getByLabel("KCAL", { exact: true }))).toHaveValue(
+    "297.9",
+  );
+  await expect(visible(main.getByLabel("PROTEIN G"))).toHaveValue("25.9");
 
   await main.getByRole("button", { name: "Done" }).click();
-  await expect(main.getByText("298 KCAL", { exact: true })).toBeVisible();
+  await expect(
+    visible(main.getByText("298 KCAL", { exact: true })),
+  ).toBeVisible();
   await page.getByRole("button", { name: "SAVE TO LOG" }).click();
   await expect(page).toHaveURL(/\/food\?date=/);
   await expect(
@@ -188,14 +199,16 @@ test("a failed Estimate leaves the manual form usable", async ({ page }) => {
 
   await page.goto("/food/new/confirm?source=manual");
   const main = page.getByRole("main");
-  await main.getByLabel("ITEM", { exact: true }).fill("Cepelinai");
-  await main.getByLabel("AMOUNT G").fill("300");
+  await visible(main.getByLabel("ITEM", { exact: true })).fill("Cepelinai");
+  await visible(main.getByLabel("AMOUNT G")).fill("300");
   await main.getByRole("button", { name: "Estimate kcal and protein" }).click();
 
-  await expect(main.getByText(/used your 30 scans/)).toBeVisible();
+  await expect(visible(main.getByText(/used your 30 scans/))).toBeVisible();
   // The amount the user gave goes with the name.
   expect(body).toEqual({ text: "Cepelinai, 300 g" });
-  await main.getByLabel("KCAL", { exact: true }).fill("540");
+  await visible(main.getByLabel("KCAL", { exact: true })).fill("540");
   await main.getByRole("button", { name: "Done" }).click();
-  await expect(main.getByText("540 KCAL", { exact: true })).toBeVisible();
+  await expect(
+    visible(main.getByText("540 KCAL", { exact: true })),
+  ).toBeVisible();
 });

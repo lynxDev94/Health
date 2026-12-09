@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { discardActiveSession } from "./active-session";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // YouTube is never reached: thumbnails and the player are blocked, and the
@@ -26,7 +27,7 @@ async function removeTestVideo(page: Page) {
   const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
   // The streamed page can leave a hidden copy of the heading.
   await expect(
-    page.getByText(/^\d+ VIDEOS?$/).filter({ visible: true }),
+    visible(page.getByText(/^\d+ VIDEOS?$/)).filter({ visible: true }),
   ).toBeVisible();
   if (!(await card.isVisible())) return;
   page.once("dialog", (dialog) => void dialog.accept());
@@ -42,21 +43,23 @@ test("filter the library by type and length", async ({ page }) => {
   await page.goto("/train");
   await page.getByRole("link", { name: /^Follow-along/ }).click();
   await expect(page).toHaveURL(/\/train\/follow-along$/);
-  await expect(page.getByText("25 VIDEOS")).toBeVisible();
+  await expect(visible(page.getByText("25 VIDEOS"))).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "Type" })
     .getByRole("link", { name: "Mobility" })
     .click();
   await expect(page).toHaveURL(/type=mobility/);
-  await expect(page.getByText("4 VIDEOS")).toBeVisible();
+  await expect(visible(page.getByText("4 VIDEOS"))).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "Length" })
     .getByRole("link", { name: "≤15 min" })
     .click();
   await expect(page).toHaveURL(/type=mobility&length=short/);
-  await expect(page.getByText("1 VIDEO", { exact: true })).toBeVisible();
+  await expect(
+    visible(page.getByText("1 VIDEO", { exact: true })),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: new RegExp(HIP_MOBILITY) }),
   ).toBeVisible();
@@ -95,7 +98,7 @@ test("the player counts the time a video plays", async ({ page }) => {
   await expect(timer).toContainText(/Played here: 2:0\d of 13:54/);
 
   await page.getByRole("button", { name: "DONE" }).click();
-  await expect(page.getByText(/Logged as 2 min/)).toBeVisible();
+  await expect(visible(page.getByText(/Logged as 2 min/))).toBeVisible();
   await expect(page.getByRole("button", { name: "7 of 10" })).toBeVisible();
   await page.getByRole("button", { name: "Back to the video" }).click();
   await expect(timer).toBeVisible();
@@ -118,14 +121,18 @@ test("log a follow-along watched elsewhere", async ({ page }) => {
   await page.getByRole("link", { name: new RegExp(HIP_MOBILITY) }).click();
   await expect(page).toHaveURL(PLAYER_URL);
   // The embed is blocked and never answers: time can't be counted.
-  await expect(page.getByText(/Time isn't counted/)).toBeVisible({
+  await expect(visible(page.getByText(/Time isn't counted/))).toBeVisible({
     timeout: 15_000,
   });
 
   await page.getByRole("button", { name: "DONE" }).click();
-  await expect(page.getByText("How long did you follow along?")).toBeVisible();
+  await expect(
+    visible(page.getByText("How long did you follow along?")),
+  ).toBeVisible();
   // Prefilled with the video's length.
-  await expect(page.getByLabel("Duration (minutes)")).toHaveValue("14");
+  await expect(visible(page.getByLabel("Duration (minutes)"))).toHaveValue(
+    "14",
+  );
   await page.getByRole("button", { name: "6 of 10" }).click();
   await page.getByRole("button", { name: "SAVE WORKOUT" }).click();
 
@@ -146,14 +153,19 @@ test("add and remove an own video", async ({ page }) => {
   const title = TEST_VIDEO;
 
   // Visible only: Next can keep the previous visit to this page mounted but hidden.
-  const form = page
-    .locator("form")
-    .filter({ hasText: "YouTube link", visible: true });
-  await page.getByText("Add your own video").filter({ visible: true }).click();
-  await form.getByLabel("YouTube link").fill("https://youtu.be/abcdefghijk");
-  await form.getByLabel("Type").selectOption("mobility");
-  await form.getByLabel("Minutes").fill("20");
-  await form.getByText("Hips", { exact: true }).click();
+  const form = visible(page.locator("form")).filter({
+    hasText: "YouTube link",
+    visible: true,
+  });
+  await visible(page.getByText("Add your own video"))
+    .filter({ visible: true })
+    .click();
+  await visible(form.getByLabel("YouTube link")).fill(
+    "https://youtu.be/abcdefghijk",
+  );
+  await visible(form.getByLabel("Type")).selectOption("mobility");
+  await visible(form.getByLabel("Minutes")).fill("20");
+  await visible(form.getByText("Hips", { exact: true })).click();
   await form.getByRole("button", { name: "Add video" }).click();
 
   await expect(card).toBeVisible();
@@ -161,13 +173,13 @@ test("add and remove an own video", async ({ page }) => {
   await expect(card).toContainText("20 min");
 
   // A playlist link is refused with a reason.
-  await page.getByText("Add your own video").click();
-  await form
-    .getByLabel("YouTube link")
-    .fill("https://www.youtube.com/playlist?list=PL123");
-  await form.getByLabel("Minutes").fill("20");
+  await visible(page.getByText("Add your own video")).click();
+  await visible(form.getByLabel("YouTube link")).fill(
+    "https://www.youtube.com/playlist?list=PL123",
+  );
+  await visible(form.getByLabel("Minutes")).fill("20");
   await form.getByRole("button", { name: "Add video" }).click();
-  await expect(form.getByText(/Playlists don't work/)).toBeVisible();
+  await expect(visible(form.getByText(/Playlists don't work/))).toBeVisible();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await card.getByRole("button", { name: `Remove ${title}` }).click();

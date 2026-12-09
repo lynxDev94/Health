@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./sign-in";
 import { E2E_USER } from "./test-user";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // Every setting changed here is put back in `finally`, even when an assertion fails,
@@ -22,8 +23,7 @@ const settingsSaved = (page: Page) =>
 async function pick(page: Page, name: string) {
   if (await radio(page, name).isChecked()) return;
   const saved = settingsSaved(page);
-  await page
-    .locator("label")
+  await visible(page.locator("label"))
     .filter({ has: radio(page, name) })
     .click();
   await saved;
@@ -48,17 +48,17 @@ test("open Settings from Today and change the theme", async ({ page }) => {
   try {
     await pick(page, "Volt theme");
     await pick(page, "Light");
-    await expect(page.locator("html")).toHaveClass(/\blight\b/);
+    await expect(visible(page.locator("html"))).toHaveClass(/\blight\b/);
 
     // Saved on the profile: still there after a reload.
     await page.reload();
     await expect(radio(page, "Volt theme")).toBeChecked();
     await expect(radio(page, "Light")).toBeChecked();
-    await expect(page.locator("html")).toHaveClass(/\blight\b/);
+    await expect(visible(page.locator("html"))).toHaveClass(/\blight\b/);
   } finally {
     await restoreSeedLook(page);
   }
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(visible(page.locator("html"))).toHaveClass(/\bdark\b/);
 });
 
 async function selectZone(page: Page, zone: string) {

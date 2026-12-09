@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { discardActiveSession, startEmptyGymSession } from "./active-session";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // Serial: every test needs the user's one active-session slot.
@@ -29,7 +30,7 @@ test("start a gym session from a routine", async ({ page }) => {
     page.getByRole("button", { name: "Add exercise" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Add your first exercise to start logging sets."),
+    visible(page.getByText("Add your first exercise to start logging sets.")),
   ).toBeHidden();
   await discardActiveSession(page);
 });
@@ -40,7 +41,7 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
   await page.goto("/train");
   await startEmptyGymSession(page);
   await expect(
-    page.getByText("Add your first exercise to start logging sets."),
+    visible(page.getByText("Add your first exercise to start logging sets.")),
   ).toBeVisible();
 
   // Add the bench press by search.
@@ -63,8 +64,8 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
     waitForAction(page),
     page.getByRole("button", { name: "+ Add set" }).click(),
   ]);
-  await page.getByLabel("Set 1 weight in kg").fill("60");
-  await page.getByLabel("Set 1 reps").fill("8");
+  await visible(page.getByLabel("Set 1 weight in kg")).fill("60");
+  await visible(page.getByLabel("Set 1 reps")).fill("8");
   await Promise.all([
     waitForAction(page),
     page.getByRole("button", { name: "Complete set 1" }).click(),
@@ -93,8 +94,10 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
     waitForAction(page),
     page.getByRole("button", { name: "+ Add set" }).click(),
   ]);
-  await expect(page.getByLabel("Set 2 weight in kg")).toHaveValue("60");
-  await expect(page.getByLabel("Set 2 reps")).toHaveValue("8");
+  await expect(visible(page.getByLabel("Set 2 weight in kg"))).toHaveValue(
+    "60",
+  );
+  await expect(visible(page.getByLabel("Set 2 reps"))).toHaveValue("8");
   await page.getByRole("button", { name: "Complete set 2" }).click();
   await expect(
     page.getByRole("button", {
@@ -111,7 +114,7 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
 
   await expect(page).toHaveURL(/\/$/);
   const card = page.getByRole("region", { name: "Today's session" });
-  await expect(card.getByText(/Today · done/)).toBeVisible();
+  await expect(visible(card.getByText(/Today · done/))).toBeVisible();
   await expect(card.getByRole("heading", { name: "Gym" })).toBeVisible();
 });
 
@@ -148,14 +151,16 @@ test("log a boxing class without the timer", async ({ page }) => {
 
   await page.getByRole("button", { name: "Log without timer" }).click();
   const form = page.getByRole("region", { name: "Log without timer" });
-  await form.getByLabel("Duration (minutes)").fill("45");
+  await visible(form.getByLabel("Duration (minutes)")).fill("45");
   await form.getByRole("button", { name: "6 of 10" }).click();
-  await expect(form.getByText("Training load 270 (45 min × 6)")).toBeVisible();
+  await expect(
+    visible(form.getByText("Training load 270 (45 min × 6)")),
+  ).toBeVisible();
   await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
 
   await expect(page).toHaveURL(/\/$/);
   const card = page.getByRole("region", { name: "Today's session" });
-  await expect(card.getByText(/Today · done · \d+ min/)).toBeVisible();
+  await expect(visible(card.getByText(/Today · done · \d+ min/))).toBeVisible();
   await expect(
     card.getByRole("heading", { name: /Shadowboxing/ }),
   ).toBeVisible();

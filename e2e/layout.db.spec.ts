@@ -1,6 +1,7 @@
 import { type Page, type TestInfo, expect, test } from "@playwright/test";
 
 import { discardActiveSession, pickEmptyGymSession } from "./active-session";
+import { visible } from "./visible";
 
 /**
  * Every main screen at four sizes: the narrowest phone (iPhone SE / mini), iPad
@@ -83,7 +84,7 @@ async function expectSidebar(page: Page, viewport: Viewport) {
     expect(target?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
   // Not a phone column in the middle of the page.
-  const main = await page.locator("main").boundingBox();
+  const main = await visible(page.locator("main")).boundingBox();
   const room = viewport.width - (box?.width ?? 0);
   expect(main?.width ?? 0).toBeGreaterThanOrEqual(room * 0.6);
 }
@@ -181,18 +182,18 @@ test.describe("375 details", () => {
     await expect(
       page.getByRole("link", { name: /^Body & goals/ }),
     ).toBeVisible();
-    const lines = await page
-      .locator("main a[href] > span:first-child")
-      .evaluateAll((elements) =>
-        elements.map((el) => el.getClientRects().length),
-      );
+    const lines = await visible(
+      page.locator("main a[href] > span:first-child"),
+    ).evaluateAll((elements) =>
+      elements.map((el) => el.getClientRects().length),
+    );
     expect(lines.length).toBeGreaterThan(0);
     for (const count of lines) expect(count).toBe(1);
   });
 
   test("Today's header stays on one line", async ({ page }) => {
     await page.goto("/");
-    const header = page.locator("main > header").first();
+    const header = visible(page.locator("main > header")).first();
     await expect(header).toContainText(/Week \d+/);
     const box = await header.boundingBox();
     // One row: the 44px settings button sets the height.
@@ -206,9 +207,11 @@ test.describe("375 details", () => {
     const swap = page.getByRole("link", { name: /^Swap / }).first();
     await swap.click();
     await expect(page).toHaveURL(/\/calendar\/swap\//);
-    const rows = page
-      .getByRole("group", { name: "INSTEAD, DO" })
-      .locator(":scope > ul > li");
+    const rows = visible(
+      page
+        .getByRole("group", { name: "INSTEAD, DO" })
+        .locator(":scope > ul > li"),
+    );
     await expect(rows.first()).toBeVisible();
     for (const row of await rows.all()) {
       await expect(row).toContainText(
