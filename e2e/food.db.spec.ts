@@ -144,10 +144,10 @@ test("move a meal to another day", async ({ page }) => {
 
   await page.goto(`/food/new/confirm?source=manual&date=${from}`);
   const main = page.getByRole("main");
-  await main.getByLabel("ITEM", { exact: true }).fill(name);
-  await main.getByLabel("AMOUNT G").fill("300");
-  await main.getByLabel("KCAL", { exact: true }).fill("240");
-  await main.getByLabel("PROTEIN G").fill("12");
+  await visible(main.getByLabel("ITEM", { exact: true })).fill(name);
+  await visible(main.getByLabel("AMOUNT G")).fill("300");
+  await visible(main.getByLabel("KCAL", { exact: true })).fill("240");
+  await visible(main.getByLabel("PROTEIN G")).fill("12");
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "SAVE TO LOG" }).click();
   await expect(page).toHaveURL(`/food?date=${from}`);
@@ -158,7 +158,7 @@ test("move a meal to another day", async ({ page }) => {
   const card = page.getByRole("region").filter({ hasText: name });
   await card.getByRole("button", { name: /^Change the date of / }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByLabel("Date", { exact: true }).fill(to);
+  await visible(sheet.getByLabel("Date", { exact: true })).fill(to);
   await sheet.getByRole("button", { name: "Move" }).click();
 
   // The log opens the new day, with the meal in its totals.

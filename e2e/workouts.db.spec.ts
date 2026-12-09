@@ -182,7 +182,7 @@ test("move a finished session to another day", async ({ page }) => {
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
   await page.getByRole("button", { name: "Log without timer" }).click();
   const form = page.getByRole("region", { name: "Log without timer" });
-  await form.getByLabel("Duration (minutes)").fill("30");
+  await visible(form.getByLabel("Duration (minutes)")).fill("30");
   await form.getByRole("button", { name: "5 of 10" }).click();
   await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -206,9 +206,9 @@ test("move a finished session to another day", async ({ page }) => {
     .getByRole("button", { name: /^More for Shadowboxing/ })
     .click();
   const sheet = page.getByRole("dialog");
-  await sheet
-    .getByLabel("Change date", { exact: true })
-    .fill(to.toISOString().slice(0, 10));
+  await visible(sheet.getByLabel("Change date", { exact: true })).fill(
+    to.toISOString().slice(0, 10),
+  );
   await sheet.getByRole("button", { name: "Move" }).click();
   await expect(sheet.getByRole("status")).toHaveText(`Moved to ${label}`);
 });
