@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { firstIncompleteStep } from "./onboarding";
+import {
+  DEFAULT_RETURN_PATH,
+  firstIncompleteStep,
+  onboardingReturnPath,
+  stepPath,
+} from "./onboarding";
 import type { GoalProfile } from "./types";
 
 const complete: GoalProfile = {
@@ -41,5 +46,35 @@ describe("firstIncompleteStep", () => {
     expect(firstIncompleteStep({ ...complete, trainingDays: null }, true)).toBe(
       "training",
     );
+  });
+});
+
+describe("stepPath", () => {
+  it("keeps where re-entered onboarding returns to", () => {
+    expect(stepPath("goal")).toBe("/onboarding/goal");
+    expect(stepPath("goal", "/settings")).toBe(
+      "/onboarding/goal?from=%2Fsettings",
+    );
+  });
+});
+
+describe("onboardingReturnPath", () => {
+  it("defaults to Settings", () => {
+    expect(onboardingReturnPath(undefined)).toBe(DEFAULT_RETURN_PATH);
+    expect(onboardingReturnPath("")).toBe(DEFAULT_RETURN_PATH);
+    expect(onboardingReturnPath(["/body"])).toBe(DEFAULT_RETURN_PATH);
+  });
+
+  it("returns to a same-origin page", () => {
+    expect(onboardingReturnPath("/body")).toBe("/body");
+    expect(onboardingReturnPath("/")).toBe("/");
+  });
+
+  it("refuses other sites and onboarding itself", () => {
+    expect(onboardingReturnPath("https://evil.example")).toBe(
+      DEFAULT_RETURN_PATH,
+    );
+    expect(onboardingReturnPath("//evil.example")).toBe(DEFAULT_RETURN_PATH);
+    expect(onboardingReturnPath("/onboarding/goal")).toBe(DEFAULT_RETURN_PATH);
   });
 });
