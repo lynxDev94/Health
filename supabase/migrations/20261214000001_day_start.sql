@@ -9,6 +9,8 @@ grant update (day_start_hour) on table public.profiles to authenticated;
 
 -- Migrations roll forward only. To undo while building:
 --   alter table public.profiles drop column day_start_hour;
+--   and restore current_date - 31 in food_date_validate, current_date - 7 in
+--   workout_sessions_validate (20261211000003_food.sql, 20261209000003_workouts.sql).
 
 -- "Today" can now be a day behind the user's calendar date, and a zone west of UTC puts
 -- it another day behind the server's UTC current_date: widen the lower bounds by one day

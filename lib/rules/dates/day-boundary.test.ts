@@ -65,6 +65,32 @@ describe("dayOf", () => {
     });
   });
 
+  it("handles a start hour that a spring jump skips (New York, 02:00)", () => {
+    // 2026-03-08 02:00 EST jumps to 03:00 EDT (07:00 UTC).
+    const ny = "America/New_York";
+    expect(dayOf(new Date(Date.UTC(2026, 2, 8, 6, 59)), ny, 2)).toBe(
+      "2026-03-07",
+    );
+    expect(dayOf(new Date(Date.UTC(2026, 2, 8, 7, 0)), ny, 2)).toBe(
+      "2026-03-08",
+    );
+  });
+
+  it("uses the latest start hour, 06:00", () => {
+    expect(dayOf(winter(9, 5, 59), VILNIUS, 6)).toBe("2026-12-08");
+    expect(dayOf(winter(9, 6), VILNIUS, 6)).toBe("2026-12-09");
+  });
+
+  it("works in a half-hour zone (Kolkata, UTC+5:30)", () => {
+    // 22:29 UTC is 03:59 local on the 10th; 22:30 UTC is 04:00.
+    expect(
+      dayOf(new Date(Date.UTC(2026, 11, 9, 22, 29)), "Asia/Kolkata", 4),
+    ).toBe("2026-12-09");
+    expect(
+      dayOf(new Date(Date.UTC(2026, 11, 9, 22, 30)), "Asia/Kolkata", 4),
+    ).toBe("2026-12-10");
+  });
+
   it("falls back to UTC for an unknown zone", () => {
     expect(dayOf(new Date(Date.UTC(2026, 11, 9, 3, 0)), "Not/AZone", 4)).toBe(
       "2026-12-08",

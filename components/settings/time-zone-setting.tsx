@@ -75,7 +75,7 @@ export function TimeZoneSetting({
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">
-        Decides when your day starts for habits, food and the plan.
+        Your local time for habits, food and the plan.
       </p>
       {error ? (
         <p role="alert" className="text-sm text-destructive">
