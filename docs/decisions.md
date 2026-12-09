@@ -326,3 +326,8 @@ These override the designs in `docs/design/` from `md` (768 px) up; phones (belo
 - **Undo instead of confirm:** a change that takes something away (unticking, marking a slip) saves at once and shows a 5-second "Undo" toast (`components/ui/undo-toast.tsx`): one slot for the app, rendered once in the layout, so toasts never stack; its live region is always mounted so it gets announced, the timer pauses while it is hovered or focused, and Undo returns focus to the control that made the change. Today's "Log a slip" keeps its confirm step: a slip from the hero card is a bigger action than correcting a day.
 - **Touch-target exception:** Today's week-row squares stay 26 px in a 32 px column pitch, with a 32 × 44 px tap area each; 44 px wide would overlap the neighbouring day. The detail grid's cells are 44 px tall and full column width.
 - **Tests:** the e2e seed adds two habits started 20 days ago ("Seeded walk", "Seeded no sugar"), since a new habit starts today and has no past days; `e2e/habit-days.db.spec.ts` runs serially and puts back every day it changes.
+
+### Calendar: today and Boxing colours (2026-12-09)
+
+- **Today in the month grid** is an accent ring plus an accent, bold day number (`ring-primary-text`, `aria-current="date"`), no longer a light fill, which hid light dots. `--primary-text` is the darkened accent in light mode, so the ring stays visible there with every accent (≥ 4.1:1 on white); the week list's desktop ring uses the same token.
+- **Boxing is red** (`--type-boxing`): `#ff5a5a` in dark mode (5.8:1 on the surface) and `#d63333` in light mode, since `#ff5a5a` is only 3.1:1 on white. Dots, outlines, the legend and Today's week progress all read the token.

@@ -45,15 +45,27 @@ export function MonthGrid({ cells }: { cells: MonthCell[] }) {
             <Link
               href={`/calendar?week=${startOfIsoWeek(cell.date)}`}
               aria-label={cellLabel(cell)}
+              aria-current={cell.isToday ? "date" : undefined}
               className={cn(
-                "flex h-13 flex-col items-center justify-center gap-1 rounded-cell md:h-20 lg:h-28 lg:items-stretch lg:justify-start lg:p-2 lg:hover:ring-2 lg:hover:ring-track",
+                "flex h-13 flex-col items-center justify-center gap-1 rounded-cell md:h-20 lg:h-28 lg:items-stretch lg:justify-start lg:p-2",
+                "bg-surface",
+                // Today: an accent ring and number, not a fill, so every dot colour shows.
                 cell.isToday
-                  ? "bg-inverse text-inverse-foreground"
-                  : "bg-surface",
+                  ? "ring-2 ring-primary-text ring-inset"
+                  : "lg:hover:ring-2 lg:hover:ring-track",
                 !cell.inMonth && "opacity-40",
               )}
             >
-              <span className="text-sm font-semibold">{cell.dayNumber}</span>
+              <span
+                className={cn(
+                  "text-sm",
+                  cell.isToday
+                    ? "font-extrabold text-primary-text"
+                    : "font-semibold",
+                )}
+              >
+                {cell.dayNumber}
+              </span>
               <span aria-hidden="true" className="flex h-1.5 gap-0.5 lg:hidden">
                 {cell.done.slice(0, 3).map((type, i) => (
                   <span

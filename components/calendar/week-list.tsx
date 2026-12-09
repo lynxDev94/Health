@@ -21,7 +21,7 @@ export function WeekList({ rows }: { rows: DayRow[] }) {
         <li
           key={row.date}
           aria-current={row.isToday ? "date" : undefined}
-          className="flex items-center gap-3 border-b border-border py-1.5 lg:min-h-52 lg:flex-col lg:items-stretch lg:gap-3 lg:rounded-[18px] lg:border-b-0 lg:bg-surface lg:p-3 lg:aria-[current=date]:ring-2 lg:aria-[current=date]:ring-primary"
+          className="flex items-center gap-3 border-b border-border py-1.5 lg:min-h-52 lg:flex-col lg:items-stretch lg:gap-3 lg:rounded-[18px] lg:border-b-0 lg:bg-surface lg:p-3 lg:aria-[current=date]:ring-2 lg:aria-[current=date]:ring-primary-text"
         >
           <div
             className={cn(
