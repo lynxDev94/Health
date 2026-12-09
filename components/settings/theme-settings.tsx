@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 import {
   type ReactNode,
   useEffect,
+  useId,
   useOptimistic,
   useRef,
   useState,
@@ -57,6 +58,7 @@ export function ThemeSettings({
   const { setTheme } = useTheme();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const groupId = useId();
   const [look, setLook] = useOptimistic(
     { accent: savedAccent, colorMode: savedMode },
     (current, change: AppearanceChange) => ({ ...current, ...change }),
@@ -105,7 +107,7 @@ export function ThemeSettings({
                   >
                     <input
                       type="radio"
-                      name="accent"
+                      name={`accent${groupId}`}
                       value={value}
                       checked={look.accent === value}
                       onChange={() => save({ accent: value })}
@@ -121,7 +123,7 @@ export function ThemeSettings({
                   <Chip
                     key={value}
                     type="radio"
-                    name="colorMode"
+                    name={`colorMode${groupId}`}
                     value={value}
                     checked={look.colorMode === value}
                     onChange={() => save({ colorMode: value })}

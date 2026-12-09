@@ -1,10 +1,18 @@
 import type { MealType } from "./constants";
 
-/** A sensible default meal for the local hour (0–23). */
-export function defaultMealType(localHour: number): MealType {
-  if (localHour >= 4 && localHour < 11) return "breakfast";
-  if (localHour >= 11 && localHour < 15) return "lunch";
-  if (localHour >= 17 && localHour < 21) return "dinner";
+/**
+ * The meal to preselect for the local hour (0–23): from the start of the user's day
+ * until 11:00 Breakfast, 11–16 Lunch, 16–21 Dinner, otherwise Snack. Hours before the
+ * day starts (after midnight, with a later day start) still belong to yesterday: Snack.
+ */
+export function defaultMealType(
+  localHour: number,
+  dayStartHour: number,
+): MealType {
+  if (localHour < dayStartHour) return "snack";
+  if (localHour < 11) return "breakfast";
+  if (localHour < 16) return "lunch";
+  if (localHour < 21) return "dinner";
   return "snack";
 }
 

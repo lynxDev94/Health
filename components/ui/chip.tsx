@@ -29,13 +29,25 @@ export function Chip({
   className,
   children,
 }: ChipProps) {
+  // A controlled chip is styled from its state: iOS Safari doesn't
+  // always restyle :has(:checked) when React changes `checked`, which left no chip
+  // looking selected. An uncontrolled chip (in a form) still follows the input.
+  const controlled = checked !== undefined;
   return (
     <label
       className={cn(
-        "flex h-11 cursor-pointer items-center justify-center rounded-full border border-track px-3.5 text-[13px] font-semibold text-foreground-soft select-none has-[:checked]:border-transparent has-[:checked]:font-bold has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
-        tone === "inverse"
-          ? "has-[:checked]:bg-inverse has-[:checked]:text-inverse-foreground"
-          : "has-[:checked]:bg-primary has-[:checked]:text-primary-foreground",
+        "flex h-11 cursor-pointer items-center justify-center rounded-full border border-track px-3.5 text-[13px] font-semibold text-foreground-soft select-none has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
+        controlled
+          ? checked && "border-transparent font-bold"
+          : "has-[:checked]:border-transparent has-[:checked]:font-bold",
+        controlled
+          ? checked &&
+              (tone === "inverse"
+                ? "bg-inverse text-inverse-foreground"
+                : "bg-primary text-primary-foreground")
+          : tone === "inverse"
+            ? "has-[:checked]:bg-inverse has-[:checked]:text-inverse-foreground"
+            : "has-[:checked]:bg-primary has-[:checked]:text-primary-foreground",
         className,
       )}
     >

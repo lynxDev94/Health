@@ -9,6 +9,9 @@ const isCI = Boolean(process.env.CI);
 const withSupabase = process.env.E2E_SUPABASE === "1";
 
 const mobile = devices["Pixel 7"];
+const iphone = devices["iPhone 13"];
+/** Specs for iPhone-only bugs, also run in WebKit (Safari's engine). */
+const WEBKIT_SPECS = /food-meal-chips.db.spec.ts$/;
 
 const dbProjects: Project[] = [
   { name: "setup", testMatch: /auth\.setup\.ts$/, use: { ...mobile } },
@@ -17,6 +20,12 @@ const dbProjects: Project[] = [
     testMatch: /\.db\.spec\.ts$/,
     dependencies: ["setup"],
     use: { ...mobile, storageState: AUTH_STATE_PATH },
+  },
+  {
+    name: "db-webkit",
+    testMatch: WEBKIT_SPECS,
+    dependencies: ["setup"],
+    use: { ...iphone, storageState: AUTH_STATE_PATH },
   },
 ];
 

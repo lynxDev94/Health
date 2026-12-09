@@ -3,13 +3,23 @@ import { describe, expect, it } from "vitest";
 import { defaultMealType, hourInZone } from "./meal-type";
 
 describe("defaultMealType", () => {
-  it("follows the time of day", () => {
-    expect(defaultMealType(7)).toBe("breakfast");
-    expect(defaultMealType(12)).toBe("lunch");
-    expect(defaultMealType(16)).toBe("snack");
-    expect(defaultMealType(19)).toBe("dinner");
-    expect(defaultMealType(23)).toBe("snack");
-    expect(defaultMealType(2)).toBe("snack");
+  it("follows the time of day: before 11 Breakfast, 11–16 Lunch, 16–21 Dinner", () => {
+    expect(defaultMealType(7, 4)).toBe("breakfast");
+    expect(defaultMealType(10, 4)).toBe("breakfast");
+    expect(defaultMealType(11, 4)).toBe("lunch");
+    expect(defaultMealType(15, 4)).toBe("lunch");
+    expect(defaultMealType(16, 4)).toBe("dinner");
+    expect(defaultMealType(20, 4)).toBe("dinner");
+    expect(defaultMealType(21, 4)).toBe("snack");
+    expect(defaultMealType(23, 4)).toBe("snack");
+  });
+
+  it("counts hours before the day starts as yesterday's late snack", () => {
+    expect(defaultMealType(2, 4)).toBe("snack");
+    expect(defaultMealType(3, 4)).toBe("snack");
+    expect(defaultMealType(4, 4)).toBe("breakfast");
+    // A day starting at midnight: early hours are breakfast.
+    expect(defaultMealType(2, 0)).toBe("breakfast");
   });
 });
 

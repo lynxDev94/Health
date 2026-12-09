@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Chip } from "@/components/ui/chip";
 import type { IsoDate } from "@/lib/dates/iso-date";
@@ -46,6 +46,7 @@ export function HabitHeatmap({
   today: IsoDate;
 }) {
   const [selected, setSelected] = useState(ALL);
+  const group = `heatmap-habit${useId()}`;
   const habit = habits.find((h) => h.id === selected) ?? null;
 
   return (
@@ -58,7 +59,7 @@ export function HabitHeatmap({
             <Chip
               key={option.id}
               type="radio"
-              name="heatmap-habit"
+              name={group}
               value={option.id}
               checked={selected === option.id}
               onChange={() => setSelected(option.id)}

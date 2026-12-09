@@ -29,7 +29,7 @@ export default async function AddFoodPage({
   const mealType = requestedMeal.success
     ? requestedMeal.data
     : date === today
-      ? defaultMealType(hourInZone(user.timezone))
+      ? defaultMealType(hourInZone(user.timezone), user.dayStartHour)
       : "dinner";
 
   // getDayTotals reads the day's meals (cached), so the wide-screen list adds no query.

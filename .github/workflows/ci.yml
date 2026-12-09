@@ -111,11 +111,12 @@ jobs:
 
       - run: npm run build
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        # WebKit for the iPhone-only specs (playwright.config.ts WEBKIT_SPECS).
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Signed-in e2e (habits, workouts)
-        run: npx playwright test --project=db
+        run: npx playwright test --project=db --project=db-webkit
         env:
           E2E_SUPABASE: "1"
           # Own follow-along videos: answer the YouTube oEmbed lookup locally

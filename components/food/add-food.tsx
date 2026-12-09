@@ -3,7 +3,7 @@
 import { Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useOptimistic, useState } from "react";
+import { useId, useOptimistic, useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
 import { CameraIcon } from "@/components/icons";
@@ -36,6 +36,10 @@ export function AddFood({
   saved,
 }: AddFoodProps) {
   const router = useRouter();
+  // Next keeps a left copy of this screen (hidden, for Back). Radios sharing a name
+  // across copies form one group, so React restoring the hidden copy's choice would
+  // uncheck this one: each copy gets its own group names.
+  const groupId = useId();
   const [mealType, setMealType] = useState<MealType>(initialMeal);
   const [described, setDescribed] = useState("");
   const query = `date=${date}&meal=${mealType}`;
@@ -55,7 +59,7 @@ export function AddFood({
         <div className="grid grid-cols-3 gap-1.5">
           <Chip
             type="radio"
-            name="day"
+            name={`day${groupId}`}
             value="today"
             checked={date === today}
             onChange={() => goToDate(today)}
@@ -64,7 +68,7 @@ export function AddFood({
           </Chip>
           <Chip
             type="radio"
-            name="day"
+            name={`day${groupId}`}
             value="yesterday"
             checked={date === yesterday}
             onChange={() => goToDate(yesterday)}
@@ -98,7 +102,7 @@ export function AddFood({
             <Chip
               key={value}
               type="radio"
-              name="mealType"
+              name={`mealType${groupId}`}
               value={value}
               checked={mealType === value}
               onChange={() => setMealType(value)}

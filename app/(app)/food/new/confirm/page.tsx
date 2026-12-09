@@ -102,7 +102,7 @@ export default async function ConfirmMealPage({
   const requestedMeal = mealTypeSchema.safeParse(params.meal);
   const mealType = requestedMeal.success
     ? requestedMeal.data
-    : defaultMealType(hourInZone(user.timezone));
+    : defaultMealType(hourInZone(user.timezone), user.dayStartHour);
 
   const barcode =
     typeof params.barcode === "string" && BARCODE_PATTERN.test(params.barcode)
