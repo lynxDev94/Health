@@ -141,6 +141,7 @@ export async function getRecentSessions(
     .select(SESSION_COLUMNS)
     .eq("user_id", userId)
     .not("ended_at", "is", null)
+    .order("date", { ascending: false })
     .order("started_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error("Could not load recent sessions.");

@@ -8,6 +8,7 @@ import { SessionMenu } from "@/components/workouts/session-menu";
 import { StartSession } from "@/components/workouts/start-session";
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
+import { editWindow, isInEditWindow } from "@/lib/rules/dates/edit-window";
 import { getRoutines } from "@/lib/planning/queries";
 import { getTodayWeek } from "@/lib/planning/today";
 import { buildGymChoices } from "@/lib/workouts/gym-choices";
@@ -148,6 +149,10 @@ export default async function TrainPage() {
                       sessionId={s.id}
                       label={`${SESSION_LABELS[s.type]} · ${formatDate(s.date)}`}
                       canSaveRoutine={s.type === "gym" || s.routine_id !== null}
+                      date={s.date}
+                      dateWindow={
+                        isInEditWindow(s.date, today) ? editWindow(today) : null
+                      }
                     />
                   </li>
                 ))}

@@ -3,20 +3,31 @@
 import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 
-import { repeatSession, saveSessionAsRoutine } from "@/app/(app)/train/actions";
+import {
+  moveSession,
+  repeatSession,
+  saveSessionAsRoutine,
+} from "@/app/(app)/train/actions";
 import { useAction } from "@/components/calendar/use-action";
+import { MoveDateForm } from "@/components/ui/move-date-form";
+import type { IsoDate } from "@/lib/dates/iso-date";
 
 import { Sheet } from "./sheet";
 
-/** A finished session's actions: repeat it, or keep its exercises as a routine. */
+/** A finished session's actions: repeat it, keep its exercises as a routine, or move it. */
 export function SessionMenu({
   sessionId,
   label,
   canSaveRoutine,
+  date,
+  dateWindow,
 }: {
   sessionId: string;
   label: string;
   canSaveRoutine: boolean;
+  date: IsoDate;
+  /** the days it can move to; null when it's too old to move */
+  dateWindow: { min: IsoDate; max: IsoDate } | null;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -79,6 +90,15 @@ export function SessionMenu({
               {saved ? "Saved to routines" : "Save routine"}
             </button>
           </form>
+        ) : null}
+        {dateWindow ? (
+          <MoveDateForm
+            label="Change date"
+            date={date}
+            min={dateWindow.min}
+            max={dateWindow.max}
+            move={(day) => moveSession(sessionId, day)}
+          />
         ) : null}
         {error ? (
           <p role="alert" className="text-sm text-destructive">

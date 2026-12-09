@@ -1,10 +1,13 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { CalendarDays, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useOptimistic, useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
+import { MoveDateForm } from "@/components/ui/move-date-form";
 import { Sheet } from "@/components/workouts/sheet";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import {
   type Meal,
   MEAL_TYPE_LABELS,
@@ -17,6 +20,7 @@ import { scalePer100 } from "@/lib/rules/nutrition/portion";
 import {
   deleteMeal,
   deleteMealItem,
+  moveMeal,
   updateItemGrams,
 } from "@/app/(app)/food/actions";
 
@@ -49,10 +53,17 @@ function applyChange(meal: Meal | null, change: Change): Meal | null {
 export function MealCard({
   meal: savedMeal,
   editable,
+  date,
+  dateWindow,
 }: {
   meal: Meal;
   editable: boolean;
+  date: IsoDate;
+  /** the days the meal can move to (null when the day is no longer editable) */
+  dateWindow: { min: IsoDate; max: IsoDate } | null;
 }) {
+  const router = useRouter();
+  const [moving, setMoving] = useState(false);
   const [meal, applyOptimistic] = useOptimistic<Meal | null, Change>(
     savedMeal,
     applyChange,
@@ -79,6 +90,16 @@ export function MealCard({
             {Math.round(meal.totals.protein)} g protein
           </div>
         </div>
+        {dateWindow ? (
+          <button
+            type="button"
+            onClick={() => setMoving(true)}
+            aria-label={`Change the date of ${title}`}
+            className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground"
+          >
+            <CalendarDays size={18} aria-hidden="true" />
+          </button>
+        ) : null}
         {editable ? (
           <button
             type="button"
@@ -109,6 +130,26 @@ export function MealCard({
           </button>
         ) : null}
       </div>
+      {dateWindow ? (
+        <Sheet
+          open={moving}
+          onClose={() => setMoving(false)}
+          title={title}
+          subtitle="Move this meal to another day."
+        >
+          <MoveDateForm
+            label="Date"
+            date={date}
+            min={dateWindow.min}
+            max={dateWindow.max}
+            move={(day) => moveMeal(meal.id, day)}
+            onMoved={(day) => {
+              setMoving(false);
+              router.push(`/food?date=${day}`);
+            }}
+          />
+        </Sheet>
+      ) : null}
       <ul>
         {meal.items.map((item) => (
           <li key={item.id} className="border-t border-border first:border-t-0">

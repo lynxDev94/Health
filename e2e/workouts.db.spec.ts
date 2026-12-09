@@ -169,3 +169,41 @@ test("log a boxing class without the timer", async ({ page }) => {
   await expect(latest).toContainText("Shadowboxing");
   await expect(latest).toContainText("45 min · load 270");
 });
+
+test("move a finished session to another day", async ({ page }) => {
+  await discardActiveSession(page);
+  await page.goto("/train");
+  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Log without timer" }).click();
+  const form = page.getByRole("region", { name: "Log without timer" });
+  await form.getByLabel("Duration (minutes)").fill("30");
+  await form.getByRole("button", { name: "5 of 10" }).click();
+  await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  // Well before this week, so the plan and missed-day specs don't see it.
+  const to = new Date(Date.now() - 20 * 86_400_000);
+  const label = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(to);
+
+  // This test's session: 30 min at 5 of 10 (other specs log other loads today).
+  await page.goto("/train");
+  await page
+    .getByRole("region", { name: "RECENT" })
+    .getByRole("listitem")
+    .filter({ hasText: "30 min · load 150" })
+    .first()
+    .getByRole("button", { name: /^More for Shadowboxing/ })
+    .click();
+  const sheet = page.getByRole("dialog");
+  await sheet
+    .getByLabel("Change date", { exact: true })
+    .fill(to.toISOString().slice(0, 10));
+  await sheet.getByRole("button", { name: "Move" }).click();
+  await expect(sheet.getByRole("status")).toHaveText(`Moved to ${label}`);
+});
