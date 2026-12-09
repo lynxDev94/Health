@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { weeklyStreak } from "./weekly-streak";
+import { bestWeeklyStreak, weeklyStreak } from "./weekly-streak";
 
 // Mon 2026-12-07 is in ISO week 50 of 2026.
 const TODAY = "2026-12-09"; // Wednesday
@@ -127,5 +127,39 @@ describe("weeklyStreak", () => {
         today: "09/12/2026",
       }),
     ).toThrow();
+  });
+});
+
+describe("bestWeeklyStreak", () => {
+  // Wednesday 2026-12-09; weeks start Mon 11-09, 11-16, 11-23, 11-30, 12-07.
+  const today = "2026-12-09";
+
+  it("finds the longest run of weeks that met the target", () => {
+    const completedDates = [
+      // 11-09 week: 2 ✓, 11-16: 2 ✓, 11-23: 1 ✗, 11-30: 2 ✓, 12-07: 0 (in progress)
+      "2026-11-09",
+      "2026-11-10",
+      "2026-11-16",
+      "2026-11-18",
+      "2026-11-24",
+      "2026-11-30",
+      "2026-12-02",
+    ];
+    expect(bestWeeklyStreak({ completedDates, targetPerWeek: 2, today })).toBe(
+      2,
+    );
+  });
+
+  it("counts distinct days and ignores the future", () => {
+    expect(
+      bestWeeklyStreak({
+        completedDates: ["2026-12-07", "2026-12-07", "2026-12-12"],
+        targetPerWeek: 2,
+        today,
+      }),
+    ).toBe(0);
+    expect(
+      bestWeeklyStreak({ completedDates: [], targetPerWeek: 1, today }),
+    ).toBe(0);
   });
 });

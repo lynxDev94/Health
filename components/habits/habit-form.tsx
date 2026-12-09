@@ -71,8 +71,8 @@ export function HabitForm({ action, habit, children }: HabitFormProps) {
     <form action={formAction} className="flex flex-col gap-4.5" noValidate>
       <header className="flex items-center justify-between">
         <Link
-          href="/habits"
-          aria-label="Back to habits"
+          href={habit ? `/habits/${habit.id}` : "/habits"}
+          aria-label={habit ? "Back to the habit" : "Back to habits"}
           className="flex size-11 items-center justify-center rounded-full bg-muted"
         >
           <ChevronLeft size={20} aria-hidden="true" />

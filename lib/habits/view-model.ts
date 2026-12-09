@@ -1,12 +1,19 @@
-import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import {
   type AmountProgress,
   amountProgress,
 } from "@/lib/rules/habits/amount-progress";
-import { avoidStreak } from "@/lib/rules/habits/avoid-streak";
+import { avoidStreak, bestAvoidStreak } from "@/lib/rules/habits/avoid-streak";
 import { bestDailyStreak, dailyStreak } from "@/lib/rules/habits/daily-streak";
 import { type HeatmapDay, heatmapDays } from "@/lib/rules/habits/heatmap";
+import {
+  canEditHabitDay,
+  type HabitDay,
+  type HabitDayState,
+  habitDays,
+  isMarkedDay,
+  markedDayState,
+} from "@/lib/rules/habits/day-states";
 import { indexLogs, type LogIndex, logOn } from "@/lib/rules/habits/log-index";
 import {
   type ChallengeProgress,
@@ -14,19 +21,23 @@ import {
   type NextMilestone,
   nextMilestone,
 } from "@/lib/rules/habits/milestones";
-import { isDoneOn, isScheduledOn } from "@/lib/rules/habits/schedule";
+import { isDoneOn } from "@/lib/rules/habits/schedule";
 import {
   isDoneToday,
   type TodaySummary,
   todaySummary,
   weekDoneCount,
 } from "@/lib/rules/habits/today-status";
-import { weeklyStreak } from "@/lib/rules/weekly-streak";
+import { bestWeeklyStreak, weeklyStreak } from "@/lib/rules/weekly-streak";
 
 import type { HabitsData } from "./queries";
 import type { Habit } from "./types";
 
-export type WeekCell = "done" | "today" | "open" | "off";
+/**
+ * A day in a habit's grid. `toggled` is the state a tap leads to, or null when the day
+ * can't be changed (older than 7 days, not started, an amount habit).
+ */
+export type HabitDayCell = HabitDay & { toggled: HabitDayState | null };
 
 export type HabitView = {
   habit: Habit;
@@ -43,8 +54,10 @@ export type HabitView = {
     milestone: NextMilestone;
     challenge: ChallengeProgress | null;
   } | null;
-  /** Monday-first, 7 cells for the current week. */
-  weekCells: WeekCell[];
+  /** Monday-first, the last 5 ISO weeks (35 cells) ending with this one. */
+  days: HabitDayCell[];
+  /** Monday-first, 7 cells for the current week (the end of `days`). */
+  weekCells: HabitDayCell[];
 };
 
 export type HabitsView = {
@@ -97,6 +110,17 @@ function buildHabitView(
   today: IsoDate,
 ): HabitView {
   const todayLog = logOn(logs, habit.id, today);
+  const grid = habitDays(habit, logs, today).map((day) => ({
+    ...day,
+    toggled: canEditHabitDay(habit, day.date, today)
+      ? markedDayState(
+          habit,
+          day.date,
+          today,
+          !isMarkedDay(habit.type, day.state),
+        )
+      : null,
+  }));
   const base = {
     habit,
     doneToday: isDoneToday(habit, logs, today),
@@ -105,7 +129,8 @@ function buildHabitView(
       habit.type === "amount" && habit.target
         ? amountProgress({ value: todayLog?.value ?? 0, target: habit.target })
         : null,
-    weekCells: weekCells(habit, logs, today),
+    days: grid,
+    weekCells: grid.slice(-7),
   };
 
   if (habit.type === "avoid") {
@@ -133,9 +158,7 @@ function buildHabitView(
     };
   }
 
-  const doneDates = data.logs
-    .filter((l) => l.habitId === habit.id && isDoneOn(habit, l))
-    .map((l) => l.date);
+  const doneDates = doneDatesOf(habit, data);
 
   if (habit.frequency === "per_week") {
     const target = habit.perWeekTarget ?? 1;
@@ -154,13 +177,7 @@ function buildHabitView(
     };
   }
 
-  const streakInput = {
-    doneDates,
-    today,
-    startDate: habit.startDate,
-    weekdays:
-      habit.frequency === "set_days" ? (habit.days ?? undefined) : undefined,
-  };
+  const streakInput = dailyStreakInput(habit, doneDates, today);
   const streak = dailyStreak(streakInput);
   const best = bestDailyStreak(streakInput);
   const challenge = habit.challengeDays
@@ -176,6 +193,88 @@ function buildHabitView(
     onStreak: streak > 0,
     week: null,
     avoid: null,
+  };
+}
+
+export type HabitDetail = { view: HabitView; streak: HabitStreak };
+
+/** One habit's detail page: its grid plus current and longest streak, or null if missing. */
+export function buildHabitDetail(
+  data: HabitsData,
+  habitId: string,
+  today: IsoDate,
+  slipDates: readonly IsoDate[],
+): HabitDetail | null {
+  const habit = data.habits.find((h) => h.id === habitId);
+  if (!habit) return null;
+  return {
+    view: buildHabitView(habit, indexLogs(data.logs), data, today),
+    streak: habitStreak(habit, data, today, slipDates),
+  };
+}
+
+export type HabitStreak = {
+  current: number;
+  best: number;
+  unit: "day" | "week";
+};
+
+/**
+ * Current and longest streak for one habit's detail page. Avoid habits need every slip
+ * (`slipDates`), however old; the others use the loaded log window.
+ */
+export function habitStreak(
+  habit: Habit,
+  data: HabitsData,
+  today: IsoDate,
+  slipDates: readonly IsoDate[],
+): HabitStreak {
+  if (habit.type === "avoid") {
+    const input = {
+      startDate: habit.startDate,
+      slipDates: [...slipDates],
+      today,
+    };
+    return {
+      current: avoidStreak(input),
+      best: bestAvoidStreak(input),
+      unit: "day",
+    };
+  }
+  const doneDates = doneDatesOf(habit, data);
+  if (habit.frequency === "per_week") {
+    const input = {
+      completedDates: doneDates,
+      targetPerWeek: habit.perWeekTarget ?? 1,
+      today,
+    };
+    return {
+      current: weeklyStreak(input),
+      best: bestWeeklyStreak(input),
+      unit: "week",
+    };
+  }
+  const input = dailyStreakInput(habit, doneDates, today);
+  return {
+    current: dailyStreak(input),
+    best: bestDailyStreak(input),
+    unit: "day",
+  };
+}
+
+function doneDatesOf(habit: Habit, data: HabitsData): IsoDate[] {
+  return data.logs
+    .filter((l) => l.habitId === habit.id && isDoneOn(habit, l))
+    .map((l) => l.date);
+}
+
+function dailyStreakInput(habit: Habit, doneDates: IsoDate[], today: IsoDate) {
+  return {
+    doneDates,
+    today,
+    startDate: habit.startDate,
+    weekdays:
+      habit.frequency === "set_days" ? (habit.days ?? undefined) : undefined,
   };
 }
 
@@ -206,17 +305,6 @@ function withChallenge(
   return challenge.complete
     ? `${detail} · ${challenge.total}-day challenge done`
     : `${detail} · day ${challenge.day} of ${challenge.total}`;
-}
-
-function weekCells(habit: Habit, logs: LogIndex, today: IsoDate): WeekCell[] {
-  const monday = startOfIsoWeek(today);
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(monday, i);
-    if (date > today) return "open";
-    if (!isScheduledOn(habit, date)) return "off";
-    if (isDoneOn(habit, logOn(logs, habit.id, date))) return "done";
-    return date === today ? "today" : "open";
-  });
 }
 
 function lastSlipDates(lastSlip: IsoDate | undefined): IsoDate[] {

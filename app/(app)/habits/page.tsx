@@ -57,7 +57,16 @@ export default async function HabitsPage() {
           </Column>
           <Column>
             <WeeklyHabitList habits={view.weekly} />
-            <HabitHeatmap days={view.heatmap} />
+            <HabitHeatmap
+              days={view.heatmap}
+              today={today}
+              habits={view.all.map(({ habit, days }) => ({
+                id: habit.id,
+                name: habit.name,
+                type: habit.type,
+                days: days.map(({ date, state }) => ({ date, state })),
+              }))}
+            />
           </Column>
         </Columns>
       )}

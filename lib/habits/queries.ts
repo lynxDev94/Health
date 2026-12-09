@@ -160,3 +160,29 @@ export async function getHabit(
   if (error) throw new Error("Could not load the habit.");
   return data ? toHabit(habitRowSchema.parse(data)) : null;
 }
+
+const slipRowSchema = z.object({ date: z.string() });
+
+/**
+ * Every slip of one avoid habit, newest first, for its longest streak. Capped at one
+ * page: a longest clean run never hides behind 1000 newer slips in practice.
+ */
+export async function getSlipDates(
+  userId: string,
+  habitId: string,
+): Promise<IsoDate[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("habit_logs")
+    .select("date")
+    .eq("user_id", userId)
+    .eq("habit_id", habitId)
+    .eq("slip", true)
+    .order("date", { ascending: false })
+    .range(0, PAGE_SIZE - 1);
+  if (error) throw new Error("Could not load slips.");
+  return z
+    .array(slipRowSchema)
+    .parse(data)
+    .map((row) => row.date);
+}

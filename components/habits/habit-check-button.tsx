@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 
 import { setHabitDone } from "@/app/(app)/habits/actions";
+import { useUndoToast } from "@/components/ui/undo-toast";
 import { cn } from "@/lib/utils";
 
 type HabitCheckButtonProps = {
@@ -12,7 +13,7 @@ type HabitCheckButtonProps = {
   done: boolean;
 };
 
-/** Optimistic check-off: fills at once, rolls back if the save fails. */
+/** Optimistic check-off: fills at once, rolls back if the save fails. Unticking offers Undo. */
 export function HabitCheckButton({
   habitId,
   name,
@@ -21,14 +22,15 @@ export function HabitCheckButton({
   const [optimisticDone, setOptimisticDone] = useOptimistic(done);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const { show, toast } = useUndoToast();
 
-  function toggle() {
-    const next = !optimisticDone;
+  function save(next: boolean) {
     setError(null);
     startTransition(async () => {
       setOptimisticDone(next);
       const result = await setHabitDone(habitId, next);
       if (!result.ok) setError(result.error);
+      else if (!next) show(`Unticked: ${name}`, () => save(true));
     });
   }
 
@@ -36,7 +38,7 @@ export function HabitCheckButton({
     <span className="relative flex shrink-0">
       <button
         type="button"
-        onClick={toggle}
+        onClick={() => save(!optimisticDone)}
         aria-pressed={optimisticDone}
         aria-label={
           optimisticDone ? `${name}: done today. Undo` : `Mark ${name} done`
@@ -67,6 +69,7 @@ export function HabitCheckButton({
           Not saved
         </span>
       ) : null}
+      {toast}
     </span>
   );
 }

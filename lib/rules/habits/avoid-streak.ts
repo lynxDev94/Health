@@ -30,3 +30,20 @@ export function avoidStreak(input: AvoidStreakInput): number {
   const cleanFrom = lastSlip ? addDays(lastSlip, 1) : startDate;
   return daysBetween(cleanFrom, today) + 1;
 }
+
+/** Longest run of clean days for an "avoid" habit, from its start to today. */
+export function bestAvoidStreak(input: AvoidStreakInput): number {
+  const { startDate, slipDates, today } = inputSchema.parse(input);
+  if (today < startDate) return 0;
+
+  const slips = [...new Set(slipDates)]
+    .filter((date) => date >= startDate && date <= today)
+    .sort();
+  let best = 0;
+  let cleanFrom = startDate;
+  for (const slip of slips) {
+    best = Math.max(best, daysBetween(cleanFrom, slip));
+    cleanFrom = addDays(slip, 1);
+  }
+  return Math.max(best, avoidStreak({ startDate, slipDates, today }));
+}

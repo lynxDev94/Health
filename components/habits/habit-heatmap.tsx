@@ -1,6 +1,15 @@
+"use client";
+
+import { useState } from "react";
+
+import { Chip } from "@/components/ui/chip";
+import type { IsoDate } from "@/lib/dates/iso-date";
+import type { HabitType } from "@/lib/habits/types";
+import type { HabitDayState } from "@/lib/rules/habits/day-mark";
 import type { HeatmapDay } from "@/lib/rules/habits/heatmap";
 import { cn } from "@/lib/utils";
 
+import { dayCellClass, dayStateLabel, HabitDayLegend } from "./habit-day-style";
 import { SectionLabel } from "./section-label";
 
 const LEVEL_CLASS = [
@@ -16,10 +25,61 @@ const LEVEL_LABEL = [
   "most done",
 ] as const;
 
-export function HabitHeatmap({ days }: { days: readonly HeatmapDay[] }) {
+export type HeatmapHabit = {
+  id: string;
+  name: string;
+  type: HabitType;
+  days: readonly { date: IsoDate; state: HabitDayState }[];
+};
+
+const ALL = "all";
+
+/** Last 5 weeks: all habits as one heat level per day, or one habit's done / missed / slip. */
+export function HabitHeatmap({
+  days,
+  habits,
+  today,
+}: {
+  days: readonly HeatmapDay[];
+  habits: readonly HeatmapHabit[];
+  today: IsoDate;
+}) {
+  const [selected, setSelected] = useState(ALL);
+  const habit = habits.find((h) => h.id === selected) ?? null;
+
   return (
     <section aria-labelledby="heatmap-heading" className="flex flex-col gap-2">
       <SectionLabel id="heatmap-heading">LAST 5 WEEKS</SectionLabel>
+      {habits.length > 1 ? (
+        <fieldset className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <legend className="sr-only">Show</legend>
+          {[{ id: ALL, name: "All" }, ...habits].map((option) => (
+            <Chip
+              key={option.id}
+              type="radio"
+              name="heatmap-habit"
+              value={option.id}
+              checked={selected === option.id}
+              onChange={() => setSelected(option.id)}
+              className="shrink-0"
+            >
+              <span className="max-w-40 truncate">{option.name}</span>
+            </Chip>
+          ))}
+        </fieldset>
+      ) : null}
+      {habit ? (
+        <HabitDays habit={habit} today={today} />
+      ) : (
+        <AllHabitsDays days={days} />
+      )}
+    </section>
+  );
+}
+
+function AllHabitsDays({ days }: { days: readonly HeatmapDay[] }) {
+  return (
+    <>
       <ol className="grid grid-cols-7 gap-[5px]">
         {days.map((day) => (
           <li
@@ -44,6 +104,32 @@ export function HabitHeatmap({ days }: { days: readonly HeatmapDay[] }) {
       <p className="text-[11px] text-muted-foreground">
         Brighter = more habits done that day
       </p>
-    </section>
+    </>
+  );
+}
+
+function HabitDays({ habit, today }: { habit: HeatmapHabit; today: IsoDate }) {
+  return (
+    <>
+      <ol aria-label={habit.name} className="grid grid-cols-7 gap-[5px]">
+        {habit.days.map((day) => {
+          const isToday = day.date === today;
+          return (
+            <li
+              key={day.date}
+              className={cn(
+                "h-4 rounded-[4px]",
+                dayCellClass(day.state, isToday),
+              )}
+            >
+              <span className="sr-only">
+                {`${day.date}: ${dayStateLabel(habit.type, day.state, isToday)}`}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <HabitDayLegend type={habit.type} />
+    </>
   );
 }

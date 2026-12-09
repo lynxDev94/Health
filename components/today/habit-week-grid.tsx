@@ -1,8 +1,14 @@
 import Link from "next/link";
 
-import { YesterdayHabitCell } from "@/components/today/yesterday-habit-cell";
+import { HabitDayButton } from "@/components/habits/habit-day-button";
+import {
+  dayCellClass,
+  dayStateLabel,
+  ROW_CELL_CLASS,
+} from "@/components/habits/habit-day-style";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import type { TodaySummary } from "@/lib/rules/habits/today-status";
-import type { HabitView, WeekCell } from "@/lib/habits/view-model";
+import type { HabitView } from "@/lib/habits/view-model";
 import { cn } from "@/lib/utils";
 
 const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"] as const;
@@ -15,25 +21,14 @@ const DAY_NAMES = [
   "Saturday",
   "Sunday",
 ] as const;
-const CELL_LABEL: Record<WeekCell, string> = {
-  done: "done",
-  today: "today, not done yet",
-  open: "not done",
-  off: "not scheduled",
-};
 
 type HabitWeekGridProps = {
   habits: readonly HabitView[];
   summary: TodaySummary;
-  /** weekday index (0 = Mon) of yesterday when it falls in this week */
-  yesterdayIndex?: number | null;
+  today: IsoDate;
 };
 
-export function HabitWeekGrid({
-  habits,
-  summary,
-  yesterdayIndex = null,
-}: HabitWeekGridProps) {
+export function HabitWeekGrid({ habits, summary, today }: HabitWeekGridProps) {
   return (
     <section aria-labelledby="habits-heading" className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between">
@@ -79,11 +74,7 @@ export function HabitWeekGrid({
           </div>
           <ul className="flex flex-col gap-2.5">
             {habits.map((view) => (
-              <HabitRow
-                key={view.habit.id}
-                view={view}
-                yesterdayIndex={yesterdayIndex}
-              />
+              <HabitRow key={view.habit.id} view={view} today={today} />
             ))}
           </ul>
         </>
@@ -92,19 +83,13 @@ export function HabitWeekGrid({
   );
 }
 
-function HabitRow({
-  view,
-  yesterdayIndex,
-}: {
-  view: HabitView;
-  yesterdayIndex: number | null;
-}) {
+/** Days of the last 7 can be tapped (26 px squares, a 32 × 44 px touch area each). */
+function HabitRow({ view, today }: { view: HabitView; today: IsoDate }) {
+  const { habit } = view;
   return (
     <li className="grid grid-cols-[1fr_repeat(7,26px)] items-center gap-1.5">
       <div className="min-w-0">
-        <div className="truncate text-[15px] font-semibold">
-          {view.habit.name}
-        </div>
+        <div className="truncate text-[15px] font-semibold">{habit.name}</div>
         <div
           className={cn(
             "truncate text-xs",
@@ -116,32 +101,29 @@ function HabitRow({
           {view.detail}
         </div>
       </div>
-      {view.weekCells.map((cell, index) =>
-        index === yesterdayIndex &&
-        view.habit.type === "do" &&
-        (cell === "done" || cell === "open") ? (
-          <YesterdayHabitCell
-            key={index}
-            habitId={view.habit.id}
-            name={view.habit.name}
-            done={cell === "done"}
-            dayName={DAY_NAMES[index]!}
+      {view.weekCells.map((cell, index) => {
+        const isToday = cell.date === today;
+        const dayName = DAY_NAMES[index]!;
+        return cell.toggled ? (
+          <HabitDayButton
+            key={cell.date}
+            habitId={habit.id}
+            name={habit.name}
+            type={habit.type}
+            cell={{ ...cell, toggled: cell.toggled }}
+            isToday={isToday}
+            dayLabel={dayName}
+            variant="row"
           />
         ) : (
           <span
-            key={index}
+            key={cell.date}
             role="img"
-            aria-label={`${DAY_NAMES[index]}: ${CELL_LABEL[cell]}`}
-            className={cn(
-              "size-[26px] rounded-cell",
-              cell === "done" && "bg-primary",
-              cell === "today" && "border-2 border-dashed border-border-strong",
-              cell === "open" && "bg-muted",
-              cell === "off" && "border border-border",
-            )}
+            aria-label={`${dayName}: ${dayStateLabel(habit.type, cell.state, isToday)}`}
+            className={cn(ROW_CELL_CLASS, dayCellClass(cell.state, isToday))}
           />
-        ),
-      )}
+        );
+      })}
     </li>
   );
 }
