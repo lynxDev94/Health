@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { deleteMealsWithItem } from "./db-cleanup";
 import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
@@ -15,11 +16,18 @@ const DAY_LABEL = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 }).format(DAY);
 
+const MEAL_PREFIX = "Trend bowl ";
+
+// The meal is 8000 kcal: left behind, it would crowd later runs' top foods.
+test.afterAll(async () => {
+  await deleteMealsWithItem(MEAL_PREFIX);
+});
+
 test("food log trends: reach it from Today, see a logged food, open a day", async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  const name = `Trend bowl ${Date.now()}`;
+  const name = `${MEAL_PREFIX}${Date.now()}`;
 
   // Log a large meal, so it leads the 30 days' top foods by calories.
   await page.goto(`/food/new?date=${DAY_ISO}`);
@@ -60,8 +68,8 @@ test("food log trends: reach it from Today, see a logged food, open a day", asyn
     page
       .getByRole("region", { name: "Top foods by calories" })
       .getByRole("listitem")
-      .first(),
-  ).toContainText(name);
+      .filter({ hasText: name }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Weight, weekly" }),
   ).toBeVisible();

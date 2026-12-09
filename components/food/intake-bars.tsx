@@ -13,11 +13,16 @@ export type IntakeBar = {
   label: string;
 };
 
+/** "Not fully logged": an outline, not a fill, so it reads as partial in both themes. */
+export const INCOMPLETE_BAR_CLASS =
+  "border-2 border-b-0 border-dashed border-muted-foreground";
+
 const WEEKDAY_INITIALS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 
 /**
  * Daily bars against a dashed target line, one measure per chart. Each past day is a
- * full-height link to that day; "not fully logged" days are grey.
+ * full-height link to that day (on one chart per pair, so keyboards don't tab twice);
+ * "not fully logged" days are a dashed outline.
  */
 export function IntakeBars({
   title,
@@ -26,6 +31,7 @@ export function IntakeBars({
   target,
   tone,
   weekdays,
+  linkDays,
 }: {
   title: string;
   unit: string;
@@ -34,6 +40,8 @@ export function IntakeBars({
   tone: "foreground" | "primary";
   /** Label every column M–S (the week view); otherwise only the first and last date. */
   weekdays: boolean;
+  /** Each past day opens in the Day tab; off for the second chart of a pair. */
+  linkDays: boolean;
 }) {
   const highest = Math.max(target ?? 0, ...bars.map((bar) => bar.value));
   // Headroom above the target, so a day on target doesn't touch the top.
@@ -55,7 +63,7 @@ export function IntakeBars({
         {targetPercent !== null ? (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-foreground-soft"
+            className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-foreground"
             style={{ bottom: `${targetPercent}%` }}
           />
         ) : null}
@@ -73,6 +81,7 @@ export function IntakeBars({
                 heightPercent={(bar.value / scale) * 100}
                 tone={tone}
                 narrow={narrow}
+                link={linkDays}
               />
             </li>
           ))}
@@ -108,12 +117,14 @@ function BarColumn({
   heightPercent,
   tone,
   narrow,
+  link,
 }: {
   bar: IntakeBar;
   unit: string;
   heightPercent: number;
   tone: "foreground" | "primary";
   narrow: boolean;
+  link: boolean;
 }) {
   const description =
     bar.state === "future"
@@ -127,7 +138,7 @@ function BarColumn({
         "mt-auto w-full",
         narrow ? "rounded-t-[2px]" : "rounded-t-[4px]",
         bar.state === "incomplete"
-          ? "bg-track"
+          ? INCOMPLETE_BAR_CLASS
           : tone === "primary"
             ? "bg-primary"
             : "bg-foreground-soft",
@@ -136,14 +147,19 @@ function BarColumn({
     />
   );
 
-  if (bar.state === "future") {
-    return <span className="flex w-full" aria-label={description} role="img" />;
+  if (bar.state === "future" || !link) {
+    return (
+      <span className="flex w-full" aria-label={description} role="img">
+        {bar.state === "future" || bar.state === "empty" ? null : fill}
+      </span>
+    );
   }
   return (
     <Link
       href={`/food?date=${bar.date}`}
+      // Up to 90 day links: prefetching each would flood a phone connection.
+      prefetch={false}
       aria-label={description}
-      title={description}
       className="flex w-full rounded-t-[4px] hover:bg-muted focus-visible:bg-muted"
     >
       {bar.state === "empty" ? null : fill}

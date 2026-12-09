@@ -6,19 +6,25 @@ import { getFoodRange } from "@/lib/food/queries";
 import { formatNumber } from "@/lib/format-number";
 import { getWeighIns } from "@/lib/profile/queries";
 import { getUserTargets } from "@/lib/profile/targets";
-import { weeklySeries } from "@/lib/rules/body/weight-trend";
+import { type WeeklyPoint, weeklySeries } from "@/lib/rules/body/weight-trend";
 import {
   type IntakeSummary,
   summarizeIntake,
   type TopFood,
   topFoods,
   trendDayState,
+  type TrendDayState,
   type TrendRange,
   trendRangeDates,
 } from "@/lib/rules/nutrition/trends";
+import type { DayIntake } from "@/lib/rules/nutrition/weekly-average";
 
 import { SegmentLink } from "./food-log-tabs";
-import { type IntakeBar, IntakeBars } from "./intake-bars";
+import {
+  INCOMPLETE_BAR_CLASS,
+  type IntakeBar,
+  IntakeBars,
+} from "./intake-bars";
 
 const RANGES: { id: TrendRange; label: string }[] = [
   { id: "week", label: "This week" },
@@ -54,19 +60,17 @@ export async function FoodTrends({
     range === "week" ? Promise.resolve([]) : getWeighIns(user.id, today),
   ]);
   const summary = summarizeIntake(food.days, targets, today);
+  const days = food.days.map((day) => ({
+    ...day,
+    state: trendDayState(day, today),
+    label: dateLabel(day.date),
+  }));
   const bars = (pick: "kcal" | "protein"): IntakeBar[] =>
-    food.days.map((day) => ({
-      date: day.date,
-      value: day[pick],
-      state: trendDayState(day, today),
-      label: dateLabel(day.date),
-    }));
+    days.map((day) => ({ ...day, value: day[pick] }));
   const weights = weeklySeries(weighIns).filter(
     (point) => point.date >= from && point.date <= to,
   );
-  const incomplete = food.days.filter(
-    (day) => trendDayState(day, today) === "incomplete",
-  ).length;
+  const incomplete = days.filter((day) => day.state === "incomplete").length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,9 +95,9 @@ export async function FoodTrends({
           <p className="text-[13px] text-muted-foreground">
             {summary.completeDays === 0
               ? "No fully logged days in this range yet."
-              : `Averages and counts use the ${summary.completeDays} fully logged ${summary.completeDays === 1 ? "day" : "days"}.`}
+              : `Averages and counts use the ${summary.completeDays} of ${summary.daysSoFar} days so far that are fully logged.`}
             {incomplete > 0
-              ? ` ${incomplete} not fully logged ${incomplete === 1 ? "day is" : "days are"} grey and left out.`
+              ? ` ${incomplete} not fully logged ${incomplete === 1 ? "day is" : "days are"} outlined and left out.`
               : ""}
           </p>
           <IntakeBars
@@ -103,6 +107,7 @@ export async function FoodTrends({
             target={targets?.kcal ?? null}
             tone="foreground"
             weekdays={range === "week"}
+            linkDays={true}
           />
           <IntakeBars
             title="Protein"
@@ -111,6 +116,7 @@ export async function FoodTrends({
             target={targets?.proteinG ?? null}
             tone="primary"
             weekdays={range === "week"}
+            linkDays={false}
           />
           <ChartLegend />
           {range === "week" ? null : <WeightSection points={weights} />}
@@ -126,7 +132,10 @@ export async function FoodTrends({
             foods={topFoods(food.items, "protein")}
             pick="protein"
           />
-          <DayTable days={bars("kcal")} protein={bars("protein")} />
+          <p className="text-[11px] text-muted-foreground">
+            Top foods count every meal logged in the range.
+          </p>
+          <DayTable days={days} />
         </Column>
       </Columns>
     </div>
@@ -205,19 +214,26 @@ function ChartLegend() {
           aria-hidden="true"
           className="inline-block size-3 rounded-[3px] bg-foreground-soft"
         />
-        Logged
+        kcal
       </li>
       <li className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
-          className="inline-block size-3 rounded-[3px] bg-track"
+          className="inline-block size-3 rounded-[3px] bg-primary"
+        />
+        Protein
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={`inline-block size-3 rounded-[3px] ${INCOMPLETE_BAR_CLASS} border-b-2`}
         />
         Not fully logged (left out)
       </li>
       <li className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
-          className="inline-block w-4 border-t-2 border-dashed border-foreground-soft"
+          className="inline-block w-4 border-t-2 border-dashed border-foreground"
         />
         Target
       </li>
@@ -226,11 +242,7 @@ function ChartLegend() {
   );
 }
 
-function WeightSection({
-  points,
-}: {
-  points: { date: IsoDate; weightKg: number }[];
-}) {
+function WeightSection({ points }: { points: WeeklyPoint[] }) {
   const first = points[0];
   const last = points.at(-1);
   return (
@@ -242,10 +254,7 @@ function WeightSection({
         <>
           <div className="rounded-[18px] bg-surface p-3">
             <WeightChart
-              points={points.map((point) => ({
-                ...point,
-                weekStart: point.date,
-              }))}
+              points={points}
               target={null}
               label={`Weight from ${first.weightKg} kg on ${dateLabel(first.date)} to ${last.weightKg} kg on ${dateLabel(last.date)}`}
             />
@@ -316,10 +325,8 @@ function TopFoodList({
 /** The same days as a table, for screen readers and exact numbers. */
 function DayTable({
   days,
-  protein,
 }: {
-  days: IntakeBar[];
-  protein: IntakeBar[];
+  days: readonly (DayIntake & { state: TrendDayState; label: string })[];
 }) {
   const logged = days.filter(
     (day) => day.state === "complete" || day.state === "incomplete",
@@ -339,23 +346,20 @@ function DayTable({
           </tr>
         </thead>
         <tbody className="tabular-nums">
-          {logged.map((day) => {
-            const grams = protein.find((p) => p.date === day.date)?.value ?? 0;
-            return (
-              <tr key={day.date} className="border-t border-border">
-                <td className="py-1.5">
-                  {day.label}
-                  {day.state === "incomplete" ? (
-                    <span className="text-muted-foreground"> · partial</span>
-                  ) : null}
-                </td>
-                <td className="py-1.5 text-right">
-                  {formatNumber(Math.round(day.value))}
-                </td>
-                <td className="py-1.5 text-right">{Math.round(grams)} g</td>
-              </tr>
-            );
-          })}
+          {logged.map((day) => (
+            <tr key={day.date} className="border-t border-border">
+              <td className="py-1.5">
+                {day.label}
+                {day.state === "incomplete" ? (
+                  <span className="text-muted-foreground"> · partial</span>
+                ) : null}
+              </td>
+              <td className="py-1.5 text-right">
+                {formatNumber(Math.round(day.kcal))}
+              </td>
+              <td className="py-1.5 text-right">{Math.round(day.protein)} g</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </details>

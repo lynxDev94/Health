@@ -20,7 +20,7 @@ import { sumMacros } from "@/lib/rules/nutrition/day-totals";
 import { averageIntake } from "@/lib/rules/nutrition/weekly-average";
 import { percentOf } from "@/lib/rules/progress";
 
-export function dayLabel(date: IsoDate, today: IsoDate): string {
+function dayLabel(date: IsoDate, today: IsoDate): string {
   if (date === today) return "Today";
   if (date === addDays(today, -1)) return "Yesterday";
   return new Intl.DateTimeFormat("en-GB", {
