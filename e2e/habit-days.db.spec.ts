@@ -105,7 +105,9 @@ test("the heatmap shows one habit's days when its chip is picked", async ({
 
   await visible(heatmap.getByText(WALK, { exact: true })).click();
   await expect(heatmap.getByRole("list", { name: WALK })).toBeVisible();
-  await expect(visible(heatmap.getByText("Missed"))).toBeVisible();
+  await expect(
+    visible(heatmap.getByText("Missed", { exact: true })),
+  ).toBeVisible();
 
   await visible(heatmap.getByText("All", { exact: true })).click();
   await expect(

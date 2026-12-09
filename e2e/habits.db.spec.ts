@@ -5,6 +5,8 @@ import { visible } from "./visible";
 test("create a habit, check it off, and it stays checked after reload", async ({
   page,
 }) => {
+  // Create, tick, reload, untick with Undo, then Today: more than the default 30 s on CI.
+  test.setTimeout(60_000);
   const name = `Stretch ${Date.now()}`;
 
   await page.goto("/habits/new");

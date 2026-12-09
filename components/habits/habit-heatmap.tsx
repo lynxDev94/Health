@@ -52,7 +52,7 @@ export function HabitHeatmap({
     <section aria-labelledby="heatmap-heading" className="flex flex-col gap-2">
       <SectionLabel id="heatmap-heading">LAST 5 WEEKS</SectionLabel>
       {habits.length > 1 ? (
-        <fieldset className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        <fieldset className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1">
           <legend className="sr-only">Show</legend>
           {[{ id: ALL, name: "All" }, ...habits].map((option) => (
             <Chip
