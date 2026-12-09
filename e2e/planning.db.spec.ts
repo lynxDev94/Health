@@ -93,8 +93,9 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
 
   // The month view marks today as planned.
   await page.goto("/calendar/month");
+  // Today is the cell marked aria-current (its label no longer repeats "today").
   await expect(
-    page.getByRole("link", { name: /, today, planned$/ }),
+    visible(page.locator('a[aria-current="date"][aria-label$=", planned"]')),
   ).toBeVisible();
 
   // Today's card shows the swapped session, and Start opens it.
