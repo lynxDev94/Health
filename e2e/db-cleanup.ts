@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { E2E_USER } from "./test-user";
 
@@ -8,6 +8,38 @@ import { E2E_USER } from "./test-user";
  * swapped, which later planning tests need. Refuses any non-local Supabase.
  */
 export async function deleteFollowAlongSessions(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    // RLS keeps this to the e2e user's own rows.
+    const { error } = await supabase
+      .from("workout_sessions")
+      .delete()
+      .eq("type", "follow_along");
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+  });
+}
+
+/** Deletes the e2e user's meals holding an item whose name starts with `prefix`. */
+export async function deleteMealsWithItem(prefix: string): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { data, error } = await supabase
+      .from("meal_items")
+      .select("meal_id")
+      .like("name", `${prefix}%`);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    const ids = [...new Set(data.map((row) => row.meal_id as string))];
+    if (ids.length === 0) return;
+    const { error: deleteError } = await supabase
+      .from("meals")
+      .delete()
+      .in("id", ids);
+    if (deleteError)
+      throw new Error(`E2E cleanup failed: ${deleteError.message}`);
+  });
+}
+
+async function asE2eUser(
+  run: (supabase: SupabaseClient) => Promise<void>,
+): Promise<void> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) throw new Error("Local Supabase URL and key are required.");
@@ -21,11 +53,9 @@ export async function deleteFollowAlongSessions(): Promise<void> {
     await supabase.auth.signInWithPassword(E2E_USER);
   if (signInError)
     throw new Error(`E2E sign-in failed: ${signInError.message}`);
-  // RLS keeps this to the e2e user's own rows.
-  const { error } = await supabase
-    .from("workout_sessions")
-    .delete()
-    .eq("type", "follow_along");
-  if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
-  await supabase.auth.signOut({ scope: "local" });
+  try {
+    await run(supabase);
+  } finally {
+    await supabase.auth.signOut({ scope: "local" });
+  }
 }

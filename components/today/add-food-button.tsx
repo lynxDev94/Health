@@ -1,3 +1,4 @@
+import { ClipboardList } from "lucide-react";
 import Link from "next/link";
 
 import { CameraIcon, PlusIcon } from "@/components/icons";
@@ -20,6 +21,19 @@ export function AddFoodButton() {
         </span>
       </span>
       <PlusIcon size={18} />
+    </Link>
+  );
+}
+
+/** Under Add food on Today: the way into the food log (days and trends). */
+export function FoodLogButton() {
+  return (
+    <Link
+      href="/food"
+      className="flex h-11 items-center justify-center gap-2 rounded-button bg-muted text-sm font-semibold"
+    >
+      <ClipboardList size={18} aria-hidden="true" />
+      Food log
     </Link>
   );
 }

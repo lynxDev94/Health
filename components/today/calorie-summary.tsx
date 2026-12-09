@@ -7,7 +7,7 @@ import { formatNumber } from "@/lib/format";
 import { getUserTargets } from "@/lib/profile/targets";
 import { percentOf, remaining } from "@/lib/rules/progress";
 
-import { AddFoodButton } from "./add-food-button";
+import { AddFoodButton, FoodLogButton } from "./add-food-button";
 
 /** Calories left and protein against today's targets, from today's meals. */
 export async function CalorieSummary({
@@ -62,6 +62,7 @@ export async function CalorieSummary({
         </p>
       )}
       <AddFoodButton />
+      <FoodLogButton />
     </section>
   );
 }
@@ -80,6 +81,7 @@ export function CalorieSummarySkeleton() {
         <div className="h-7 rounded-cell bg-muted" />
       </div>
       <div className="mt-1 h-14 rounded-button bg-muted" />
+      <div className="h-11 rounded-button bg-muted" />
     </div>
   );
 }

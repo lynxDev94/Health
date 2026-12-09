@@ -1,4 +1,6 @@
+import { ClipboardList } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AddFood } from "@/components/food/add-food";
 import { ScreenHeader } from "@/components/food/close-link";
@@ -40,7 +42,20 @@ export default async function AddFoodPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <ScreenHeader title="Add food" href="/" icon="close" />
+      <ScreenHeader
+        title="Add food"
+        href="/"
+        icon="close"
+        action={
+          <Link
+            href="/food"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 text-sm font-semibold"
+          >
+            <ClipboardList size={16} aria-hidden="true" />
+            Food log
+          </Link>
+        }
+      />
       <Columns className="lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Column>
           <IntakeStrip
