@@ -83,3 +83,40 @@ export const manualLogSchema = z.object({
 export type ManualLogInput = z.input<typeof manualLogSchema>;
 
 export const searchQuerySchema = z.string().trim().min(2).max(60);
+
+/** Session types that open as a draft: a timer or stopwatch, created on Start. */
+export const DRAFT_TYPES = [
+  "kettlebell",
+  "boxing",
+  "conditioning",
+  "mobility",
+  "youtube",
+] as const;
+export const draftTypeSchema = z.enum(DRAFT_TYPES);
+export type DraftType = z.infer<typeof draftTypeSchema>;
+
+/** What a draft session screen holds until Start: its type, plan and setup. */
+export const draftSchema = z.object({
+  type: draftTypeSchema,
+  plannedSessionId: uuidSchema.nullable(),
+  timed: timedConfigSchema.nullable(),
+  youtubeUrl: z.union([youtubeUrlSchema, z.literal("")]).optional(),
+});
+
+export type DraftInput = z.input<typeof draftSchema>;
+
+/** "Log without timer" on a draft: the session is created and finished at once. */
+export const draftManualLogSchema = manualLogSchema
+  .omit({ sessionId: true })
+  .extend({ draft: draftSchema });
+
+export type DraftManualLogInput = z.input<typeof draftManualLogSchema>;
+
+/** Logging a timer session left unfinished (Today's card): minutes and how hard. */
+export const unfinishedLogSchema = manualLogSchema.pick({
+  sessionId: true,
+  durationMinutes: true,
+  rpe: true,
+});
+
+export type UnfinishedLogInput = z.input<typeof unfinishedLogSchema>;

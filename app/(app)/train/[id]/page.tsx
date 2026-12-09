@@ -53,6 +53,7 @@ export default async function WorkoutPage({
         title={title}
         startedAt={session.started_at}
         combos={session.type === "boxing"}
+        draft={null}
         initial={{
           rounds: session.rounds ?? defaults.rounds,
           workSeconds: session.work_seconds ?? defaults.workSeconds,
@@ -83,6 +84,7 @@ export default async function WorkoutPage({
         startedAt={session.started_at}
         youtubeUrl={session.youtube_url}
         linkRequired={session.type === "youtube"}
+        draft={null}
       />
     );
   }

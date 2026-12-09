@@ -105,11 +105,14 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
     visible(card.getByText("Today · Shadowboxing · 35 min")),
   ).toBeVisible();
   await card.getByRole("button", { name: "Start workout" }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
-
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "Discard workout" }).click();
-  await expect(page).toHaveURL(/\/train$/);
+  // A planned timer opens as a draft, linked to the plan: nothing is saved yet.
+  await expect(page).toHaveURL(/\/train\/new\/boxing\?planned=[0-9a-f-]{36}$/);
+  await expect(page.getByRole("button", { name: "START" })).toBeVisible();
+  await page.goto("/train");
+  await expect(page.getByRole("heading", { name: "TRAIN" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Resume workout" })).toHaveCount(
+    0,
+  );
 });
 
 test("try a follow-along, discard it, log another: the planned day is done once", async ({

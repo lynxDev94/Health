@@ -132,6 +132,14 @@ export function useStoredWatch<T>(
   return useSlot(watchSlot, videoId, parse);
 }
 
+/**
+ * Stores a timer for a session that was just created (a draft's Start), before the
+ * screen reads it under the new session id.
+ */
+export function writeStoredTimer(sessionId: string, state: unknown): void {
+  workoutSlot.write(JSON.stringify({ sessionId, state }));
+}
+
 /** Forgets any stored timer (on sign-out, so a shared browser keeps nothing). */
 export function clearStoredTimer(): void {
   workoutSlot.write(null);

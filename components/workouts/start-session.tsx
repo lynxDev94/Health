@@ -65,9 +65,16 @@ export function StartSession({
               </span>
             </>
           );
-          // A follow-along starts from a video: pick one first.
-          return type === "follow_along" ? (
-            <Link key={type} href="/train/follow-along" className={tile}>
+          // A follow-along starts from a video: pick one first. A timer or stopwatch
+          // opens as a draft (nothing saved until Start).
+          const href =
+            type === "follow_along"
+              ? "/train/follow-along"
+              : type === "gym"
+                ? null
+                : `/train/new/${type}`;
+          return href ? (
+            <Link key={type} href={href} className={tile}>
               {content}
             </Link>
           ) : (

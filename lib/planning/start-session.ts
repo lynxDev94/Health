@@ -31,6 +31,8 @@ export type StartSpec = {
   plannedSessionId: string | null;
   /** follow-along sessions: the video played */
   videoId?: string | null;
+  /** YouTube classes: the link entered before Start */
+  youtubeUrl?: string | null;
   exercises: readonly StartExercise[];
   timed: { rounds: number; workSeconds: number; restSeconds: number } | null;
   lighten: { family: Family; pct: number } | null;
@@ -72,7 +74,9 @@ export async function startSessionFrom(
       routine_id: spec.routineId,
       planned_session_id: spec.plannedSessionId,
       video_id: spec.videoId ?? null,
-      youtube_url: spec.videoId ? watchUrl(spec.videoId) : null,
+      youtube_url: spec.videoId
+        ? watchUrl(spec.videoId)
+        : spec.youtubeUrl || null,
       rounds: timed?.rounds ?? null,
       work_seconds: timed?.workSeconds ?? null,
       rest_seconds: timed?.restSeconds ?? null,

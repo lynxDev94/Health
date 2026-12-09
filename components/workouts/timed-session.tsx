@@ -11,8 +11,10 @@ import {
   stateAt,
   totalMs,
 } from "@/lib/rules/workouts/timer";
+import { openDraftSession } from "@/app/(app)/train/actions";
 import { cn } from "@/lib/utils";
 import { type Sounds, createSounds } from "@/lib/workouts/audio";
+import { callAction } from "@/lib/workouts/call-action";
 import {
   callCueKey,
   callIndexAt,
@@ -31,10 +33,15 @@ import type { TimedDefaults } from "@/lib/workouts/constants";
 import { formatClock, formatCountdown } from "@/lib/workouts/format";
 import {
   type IntervalRun,
+  type IntervalState,
   TIMED_LIMITS,
   parseIntervalState,
 } from "@/lib/workouts/timer-state";
-import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
+import {
+  useHydrated,
+  useStoredTimer,
+  writeStoredTimer,
+} from "@/lib/workouts/use-stored-timer";
 
 import {
   BoxingSetup,
@@ -45,16 +52,24 @@ import {
 import { FinishForm } from "./finish-form";
 import { ManualLogForm } from "./manual-log-form";
 import { SetupActions } from "./setup-actions";
+import {
+  type SessionDraft,
+  newDraftSeed,
+  useDraftSession,
+} from "./use-draft-session";
 import { useWakeLock } from "./use-wake-lock";
 import { WorkoutsSkeleton } from "./workouts-skeleton";
 
 type TimedSessionProps = {
-  sessionId: string;
+  /** null while a draft: the session is created on Start */
+  sessionId: string | null;
   title: string;
-  startedAt: string;
+  startedAt: string | null;
   initial: TimedDefaults;
   /** boxing: combo calls during work rounds */
   combos: boolean;
+  /** set on a draft: what Start creates */
+  draft: SessionDraft | null;
 };
 
 type Run = IntervalRun;
@@ -65,21 +80,41 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const THEME_AFTER_BELL_MS = 1200;
 
 export function TimedSession({
-  sessionId,
+  sessionId: givenId,
   title,
-  startedAt,
+  startedAt: givenStartedAt,
   initial,
   combos,
+  draft,
 }: TimedSessionProps) {
-  const [stored, setStored] = useStoredTimer(sessionId, parseIntervalState);
+  const { sessionId, startedAt, opening, openError, open } = useDraftSession(
+    givenId,
+    givenStartedAt,
+  );
+  const [stored, setStored] = useStoredTimer(
+    sessionId ?? "",
+    parseIntervalState,
+  );
   const hydrated = useHydrated();
-  const config = stored?.config ?? initial;
-  const run: Run = stored?.run ?? { status: "setup" };
-  const setRun = (next: Run) => setStored({ config, run: next });
+  // A draft keeps its setup in memory only, until Start creates the session.
+  const [draftState, setDraftState] = useState<IntervalState | null>(null);
+  const [draftSeed] = useState(newDraftSeed);
+  const current = sessionId ? stored : draftState;
+  const write = sessionId ? setStored : setDraftState;
+  const seed = current?.seed ?? sessionId ?? draftSeed;
+  const config = current?.config ?? initial;
+  const run: Run = current?.run ?? { status: "setup" };
+  const storedSeed = current?.seed;
+  const setRun = (next: Run) =>
+    write({ config, run: next, ...(storedSeed ? { seed: storedSeed } : {}) });
   const setConfig = useCallback(
     (next: TimedDefaults) =>
-      setStored({ config: next, run: { status: "setup" } }),
-    [setStored],
+      write({
+        config: next,
+        run: { status: "setup" },
+        ...(storedSeed ? { seed: storedSeed } : {}),
+      }),
+    [write, storedSeed],
   );
   // Audio only starts from a tap: after a reload the running timer needs one.
   const [soundReady, setSoundReady] = useState(false);
@@ -102,10 +137,10 @@ export function TimedSession({
             pace,
             rounds: config.rounds,
             workSeconds: config.workSeconds,
-            seed: sessionId,
+            seed,
           })
         : null,
-    [combos, level, pace, config.rounds, config.workSeconds, sessionId],
+    [combos, level, pace, config.rounds, config.workSeconds, seed],
   );
 
   const rawElapsedMs =
@@ -170,8 +205,35 @@ export function TimedSession({
     enableSound();
   }
 
-  function start() {
+  async function start() {
+    // Sound unlocks only inside the tap, so before any wait.
     const s = enableSound();
+    if (!sessionId) {
+      if (!draft) return;
+      let at = 0;
+      const opened = await open(
+        () => callAction(() => openDraftSession({ ...draft, timed: config })),
+        (session) => {
+          at = Date.now();
+          // Under the new session, with the draft's seed (the same calls), so a
+          // reload or Resume picks the running timer up.
+          writeStoredTimer(session.sessionId, {
+            config,
+            run: {
+              status: "running",
+              startedAt: at,
+              pausedMs: 0,
+              pausedAt: null,
+            },
+            seed: draftSeed,
+          } satisfies IntervalState);
+        },
+      );
+      if (!opened) return;
+      if (bellOn) s.bell();
+      setNow(at);
+      return;
+    }
     if (bellOn) s.bell();
     const at = Date.now();
     setNow(at);
@@ -225,7 +287,7 @@ export function TimedSession({
       <header className="flex items-center justify-between">
         <Link
           href="/"
-          aria-label="Minimise workout"
+          aria-label={sessionId ? "Minimise workout" : "Back"}
           className="flex size-11 items-center justify-center rounded-full bg-muted"
         >
           <ChevronDown size={20} strokeWidth={2.2} aria-hidden="true" />
@@ -245,6 +307,7 @@ export function TimedSession({
       {manual ? (
         <ManualLogForm
           sessionId={sessionId}
+          draft={draft ? { ...draft, timed: config } : undefined}
           onCancel={() => setManual(false)}
         />
       ) : (
@@ -409,11 +472,19 @@ export function TimedSession({
               <>
                 <button
                   type="button"
-                  onClick={start}
-                  className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+                  onClick={() => void start()}
+                  disabled={opening}
+                  className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
                 >
-                  START
+                  {opening ? "STARTING…" : "START"}
                 </button>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="text-sm text-destructive empty:hidden"
+                >
+                  {openError ?? ""}
+                </p>
                 <SetupActions
                   sessionId={sessionId}
                   onLogManually={() => setManual(true)}
@@ -440,14 +511,16 @@ export function TimedSession({
               </div>
             ) : (
               <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
-                <FinishForm
-                  sessionId={sessionId}
-                  startedAt={startedAt}
-                  extra={{
-                    activeSeconds: Math.round(elapsedMs / 1000),
-                    timed: config,
-                  }}
-                />
+                {sessionId && startedAt ? (
+                  <FinishForm
+                    sessionId={sessionId}
+                    startedAt={startedAt}
+                    extra={{
+                      activeSeconds: Math.round(elapsedMs / 1000),
+                      timed: config,
+                    }}
+                  />
+                ) : null}
               </section>
             )}
           </Column>

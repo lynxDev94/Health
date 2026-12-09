@@ -1,6 +1,10 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { discardActiveSession, startEmptyGymSession } from "./active-session";
+import {
+  discardActiveSession,
+  openDraftSession,
+  startEmptyGymSession,
+} from "./active-session";
 import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
@@ -121,9 +125,7 @@ test("log a gym session with two sets and finish it", async ({ page }) => {
 test("boxing setup plans round themes by level", async ({ page }) => {
   await discardActiveSession(page);
 
-  await page.goto("/train");
-  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await openDraftSession(page, "Shadowboxing");
 
   // The timer setup plans a theme per round by level: a warm-up first, free mix last.
   const levels = page.getByRole("group", { name: "Boxing level" });
@@ -145,9 +147,7 @@ test("boxing setup plans round themes by level", async ({ page }) => {
 test("log a boxing class without the timer", async ({ page }) => {
   await discardActiveSession(page);
 
-  await page.goto("/train");
-  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await openDraftSession(page, "Shadowboxing");
 
   await page.getByRole("button", { name: "Log without timer" }).click();
   const form = page.getByRole("region", { name: "Log without timer" });
@@ -177,9 +177,7 @@ test("log a boxing class without the timer", async ({ page }) => {
 
 test("move a finished session to another day", async ({ page }) => {
   await discardActiveSession(page);
-  await page.goto("/train");
-  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
-  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await openDraftSession(page, "Shadowboxing");
   await page.getByRole("button", { name: "Log without timer" }).click();
   const form = page.getByRole("region", { name: "Log without timer" });
   await visible(form.getByLabel("Duration (minutes)")).fill("30");

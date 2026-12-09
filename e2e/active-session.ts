@@ -13,12 +13,17 @@ export async function discardActiveSession(page: Page) {
   await resume.click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
   page.once("dialog", (dialog) => void dialog.accept());
-  // A timer session that hasn't started has Discard on its setup screen; a gym session
-  // (or a started timer) discards from the Finish sheet.
+  // A timer session that hasn't started has Discard on its setup screen; a running
+  // interval timer discards from its finish form (after Finish early); a gym session
+  // or a stopwatch discards from the Finish sheet.
   const discardOnSetup = page.getByRole("button", { name: "Discard workout" });
   const finish = page.getByRole("button", { name: "Finish", exact: true });
-  await expect(discardOnSetup.or(finish).first()).toBeVisible();
-  if (await discardOnSetup.isVisible()) {
+  const finishEarly = page.getByRole("button", { name: "Finish early" });
+  await expect(discardOnSetup.or(finish).or(finishEarly).first()).toBeVisible();
+  if (await finishEarly.isVisible()) {
+    await finishEarly.click();
+    await discardOnSetup.click();
+  } else if (await discardOnSetup.isVisible()) {
     await discardOnSetup.click();
   } else {
     await finish.click();
@@ -28,6 +33,19 @@ export async function discardActiveSession(page: Page) {
       .click();
   }
   await expect(page).toHaveURL(/\/train$/);
+}
+
+/**
+ * Train → a timer or stopwatch tile (e.g. "Shadowboxing"): opens its draft screen,
+ * which saves nothing until Start.
+ */
+export async function openDraftSession(page: Page, label: string) {
+  await page.goto("/train");
+  await page
+    .getByRole("region", { name: "START A WORKOUT" })
+    .getByRole("link", { name: new RegExp(`^${label}`) })
+    .click();
+  await expect(page).toHaveURL(/\/train\/new\/[a-z]+$/);
 }
 
 /** Train → Gym asks what to start from (the seed has routines): start an empty session. */
