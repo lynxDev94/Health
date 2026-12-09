@@ -128,3 +128,44 @@ test.describe("long item names at 375 px", () => {
     ).toBeVisible();
   });
 });
+
+/** A UTC date n days before today (the e2e user's day starts at 00:00 UTC). */
+function daysAgo(n: number): string {
+  return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+}
+
+test("move a meal to another day", async ({ page }) => {
+  // Days well before this week, so other specs' "today" totals don't move.
+  const from = daysAgo(20);
+  const to = daysAgo(21);
+  const name = `Moved soup ${Date.now()}`;
+
+  await page.goto(`/food/new/confirm?source=manual&date=${from}`);
+  const main = page.getByRole("main");
+  await main.getByLabel("ITEM", { exact: true }).fill(name);
+  await main.getByLabel("AMOUNT G").fill("300");
+  await main.getByLabel("KCAL", { exact: true }).fill("240");
+  await main.getByLabel("PROTEIN G").fill("12");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "SAVE TO LOG" }).click();
+  await expect(page).toHaveURL(`/food?date=${from}`);
+  await expect(
+    page.getByRole("button", { name: `${name} 300 g` }),
+  ).toBeVisible();
+
+  const card = page.getByRole("region").filter({ hasText: name });
+  await card.getByRole("button", { name: /^Change the date of / }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Date", { exact: true }).fill(to);
+  await sheet.getByRole("button", { name: "Move" }).click();
+
+  // The log opens the new day, with the meal in its totals.
+  await expect(page).toHaveURL(`/food?date=${to}`);
+  await expect(
+    page.getByRole("button", { name: `${name} 300 g` }),
+  ).toBeVisible();
+  await page.goto(`/food?date=${from}`);
+  await expect(page.getByRole("button", { name: `${name} 300 g` })).toHaveCount(
+    0,
+  );
+});

@@ -201,3 +201,27 @@ export async function deleteSavedMeal(
   refresh();
   return { ok: true };
 }
+
+/** Moves a logged meal to another day (today or the 30 before); the day totals follow. */
+export async function moveMeal(
+  mealId: string,
+  date: string,
+): Promise<ActionOutcome> {
+  const { user, today, supabase } = await context();
+  const id = z.uuid().safeParse(mealId);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  if (!isLoggableDate(date, today)) return { ok: false, error: OUTSIDE_WINDOW };
+
+  const { data, error } = await supabase
+    .from("meals")
+    .update({ date })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, error: SAVE_FAILED };
+  if (!data) return { ok: false, error: "Invalid request." };
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

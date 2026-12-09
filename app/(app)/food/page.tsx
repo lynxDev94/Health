@@ -11,7 +11,11 @@ import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { addDays } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
-import { isLoggableDate, resolveViewDate } from "@/lib/food/dates";
+import {
+  earliestLogDate,
+  isLoggableDate,
+  resolveViewDate,
+} from "@/lib/food/dates";
 import {
   getDayMeals,
   getIntakeRange,
@@ -148,7 +152,15 @@ export default async function FoodLogPage({
             </p>
           ) : (
             meals.map((meal) => (
-              <MealCard key={meal.id} meal={meal} editable={editable} />
+              <MealCard
+                key={meal.id}
+                meal={meal}
+                editable={editable}
+                date={date}
+                dateWindow={
+                  editable ? { min: earliestLogDate(today), max: today } : null
+                }
+              />
             ))
           )}
 

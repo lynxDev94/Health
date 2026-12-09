@@ -169,3 +169,39 @@ test("log a boxing class without the timer", async ({ page }) => {
   await expect(latest).toContainText("Shadowboxing");
   await expect(latest).toContainText("45 min · load 270");
 });
+
+test("move a finished session to another day", async ({ page }) => {
+  await discardActiveSession(page);
+  await page.goto("/train");
+  await page.getByRole("button", { name: /^Shadowboxing/ }).click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Log without timer" }).click();
+  const form = page.getByRole("region", { name: "Log without timer" });
+  await form.getByLabel("Duration (minutes)").fill("30");
+  await form.getByRole("button", { name: "5 of 10" }).click();
+  await form.getByRole("button", { name: "SAVE WORKOUT" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  // Well before this week, so the plan and missed-day specs don't see it.
+  const to = new Date(Date.now() - 20 * 86_400_000);
+  const iso = to.toISOString().slice(0, 10);
+  const shown = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(to);
+
+  await page.goto("/train");
+  const latest = page
+    .getByRole("region", { name: "RECENT" })
+    .getByRole("listitem")
+    .first();
+  await latest.getByRole("button", { name: /^More for Shadowboxing/ }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Change date", { exact: true }).fill(iso);
+  await sheet.getByRole("button", { name: "Move" }).click();
+  await expect(sheet.getByRole("status")).toContainText("Moved to");
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  await expect(latest).toContainText(`Shadowboxing · ${shown}`);
+});

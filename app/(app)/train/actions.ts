@@ -10,7 +10,9 @@ import {
   type FollowAlongLogInput,
   followAlongLogSchema,
 } from "@/lib/follow-along/schema";
-import type { IsoDate } from "@/lib/dates/iso-date";
+import { type IsoDate, isoDateSchema } from "@/lib/dates/iso-date";
+import { isInEditWindow } from "@/lib/rules/dates/edit-window";
+import { type DayPlan, planToLink } from "@/lib/rules/planning/plan-to-link";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
 import { ensurePlan } from "@/lib/planning/ensure";
 import { type Routine, getRoutine } from "@/lib/planning/queries";
@@ -977,5 +979,66 @@ export async function saveSessionAsRoutine(
   }
 
   revalidatePath("/train", "layout");
+  return { ok: true };
+}
+
+const MOVE_WINDOW = "Pick today or a day in the last 30 days.";
+
+/**
+ * Moves a finished session to another day (the last 30). It counts for that day's plan
+ * when the plan is the same type and not done yet; the week's targets follow the date.
+ */
+export async function moveSession(
+  sessionId: string,
+  date: string,
+): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const id = uuidSchema.safeParse(sessionId);
+  const day = isoDateSchema.safeParse(date);
+  if (!id.success || !day.success) return { ok: false, error: INVALID };
+  if (!isInEditWindow(day.data, today))
+    return { ok: false, error: MOVE_WINDOW };
+
+  const { data: session } = await supabase
+    .from("workout_sessions")
+    .select("type, date")
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .not("ended_at", "is", null)
+    .maybeSingle();
+  const type = sessionTypeSchema.safeParse(session?.type);
+  if (!session || !type.success) return { ok: false, error: INVALID };
+  if (session.date === day.data) return { ok: true };
+
+  const [{ data: plans }, { data: linked }] = await Promise.all([
+    supabase
+      .from("planned_sessions")
+      .select("id, type, status")
+      .eq("date", day.data),
+    supabase
+      .from("workout_sessions")
+      .select("planned_session_id")
+      .eq("date", day.data)
+      .not("ended_at", "is", null)
+      .not("planned_session_id", "is", null),
+  ]);
+  const plannedSessionId = planToLink({
+    sessionType: type.data,
+    dayPlans: (plans ?? []) as DayPlan[],
+    linkedPlanIds: new Set(
+      (linked ?? []).flatMap((row) =>
+        row.planned_session_id ? [row.planned_session_id] : [],
+      ),
+    ),
+  });
+
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({ date: day.data, planned_session_id: plannedSessionId })
+    .eq("id", id.data)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
   return { ok: true };
 }
