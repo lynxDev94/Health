@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { knownVideoIds } from "@/lib/follow-along/queries";
 import { MAX_PROGRAMS } from "@/lib/planning/constants";
 import { regenerateFromToday } from "@/lib/planning/ensure";
@@ -29,7 +29,7 @@ const INVALID = "Invalid request.";
 
 async function context() {
   const user = await requireAppUser();
-  return { today: todayInZone(user.timezone), supabase: await createClient() };
+  return { today: userToday(user), supabase: await createClient() };
 }
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;

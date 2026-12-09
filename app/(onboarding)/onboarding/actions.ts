@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireSignedInUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { fieldErrorsFrom, type FormState } from "@/lib/forms/fields";
 import { DEFAULT_PROGRAM_NAME } from "@/lib/planning/constants";
 import { firstIncompleteStep, stepPath } from "@/lib/profile/onboarding";
@@ -54,7 +54,7 @@ export async function finishOnboarding(
   if (!parsed.success)
     return { fieldErrors: fieldErrorsFrom(parsed.error), values };
 
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const [profile, latest] = await Promise.all([
     getGoalProfile(user.id),
     getLatestWeighIn(user.id, today),

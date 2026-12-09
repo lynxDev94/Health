@@ -10,7 +10,7 @@ import { WeekList } from "@/components/calendar/week-list";
 import { requireAppUser } from "@/lib/auth/session";
 import { isoDateSchema, isoWeekNumber } from "@/lib/dates/iso-date";
 import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { MAX_WEEKS_AHEAD } from "@/lib/planning/constants";
 import { getLoadInRange } from "@/lib/planning/queries";
 import { weekRows } from "@/lib/planning/view-model";
@@ -24,7 +24,7 @@ export default async function CalendarWeekPage({
   searchParams,
 }: PageProps<"/calendar">) {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const currentWeek = startOfIsoWeek(today);
   const lastWeek = addDays(currentWeek, 7 * MAX_WEEKS_AHEAD);
 

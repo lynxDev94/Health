@@ -7,7 +7,7 @@ import { StartPlannedButton } from "@/components/calendar/start-planned-button";
 import { SessionMenu } from "@/components/workouts/session-menu";
 import { StartSession } from "@/components/workouts/start-session";
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { getRoutines } from "@/lib/planning/queries";
 import { getTodayWeek } from "@/lib/planning/today";
 import { buildGymChoices } from "@/lib/workouts/gym-choices";
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Train · Health" };
 
 export default async function TrainPage() {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const [active, recent, week, routines] = await Promise.all([
     getActiveSession(user.id),
     getRecentSessions(user.id, 8),

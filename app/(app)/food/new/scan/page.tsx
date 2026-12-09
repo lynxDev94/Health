@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ScreenHeader } from "@/components/food/close-link";
 import { ScanFlow } from "@/components/food/scan-flow";
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { resolveLogDate } from "@/lib/food/dates";
 import { defaultMealType, hourInZone } from "@/lib/food/meal-type";
 import { getDayTotals } from "@/lib/food/queries";
@@ -23,7 +23,7 @@ export default async function ScanPage({
   searchParams,
 }: PageProps<"/food/new/scan">) {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const params = await searchParams;
   const date = resolveLogDate(params.date, today);
   const requestedMeal = mealTypeSchema.safeParse(params.meal);

@@ -6,6 +6,7 @@ import { requireAppUser } from "@/lib/auth/session";
 import {
   type AppearanceChange,
   appearanceSchema,
+  dayStartHourSchema,
   timeZoneSchema,
 } from "@/lib/profile/settings-schema";
 import { createClient } from "@/lib/supabase/server";
@@ -51,6 +52,27 @@ export async function saveTimeZone(timeZone: string): Promise<ActionOutcome> {
   const { error } = await supabase
     .from("profiles")
     .update({ timezone: parsed.data })
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Saves the hour the user's day starts (before it, things count for the day before). */
+export async function saveDayStartHour(hour: number): Promise<ActionOutcome> {
+  const user = await requireAppUser();
+  const parsed = dayStartHourSchema.safeParse(hour);
+  if (!parsed.success)
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Pick a time.",
+    };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ day_start_hour: parsed.data })
     .eq("user_id", user.id);
   if (error) return { ok: false, error: SAVE_FAILED };
 

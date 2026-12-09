@@ -7,11 +7,12 @@ import {
   SettingsLink,
 } from "@/components/settings/settings-list";
 import { ThemeSettings } from "@/components/settings/theme-settings";
+import { DayStartSetting } from "@/components/settings/day-start-setting";
 import { TimeZoneSetting } from "@/components/settings/time-zone-setting";
 import { Button } from "@/components/ui/button";
 import { type AppUser, requireAppUser } from "@/lib/auth/session";
 import { timeZoneOptions } from "@/lib/dates/time-zone";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { formatNumber } from "@/lib/format-number";
 import {
   DIRECTION_LABELS,
@@ -48,6 +49,7 @@ export default async function SettingsPage() {
                 timeZone={user.timezone}
                 options={timeZoneOptions()}
               />
+              <DayStartSetting hour={user.dayStartHour} />
             </SettingsCard>
           </SettingsGroup>
           {/* POST only (see app/auth/signout/route.ts). */}
@@ -141,7 +143,7 @@ function GoalLinks({ summaries = {} }: { summaries?: Summaries }) {
 async function GoalLinksWithSummaries({ user }: { user: AppUser }) {
   const { profile, targets, latestWeightKg } = await getUserTargets(
     user.id,
-    todayInZone(user.timezone),
+    userToday(user),
   );
   const goal =
     profile.qualities.length > 0

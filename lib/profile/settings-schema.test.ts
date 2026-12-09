@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { appearanceSchema, timeZoneSchema } from "./settings-schema";
+import {
+  appearanceSchema,
+  dayStartHourSchema,
+  timeZoneSchema,
+} from "./settings-schema";
 
 describe("appearanceSchema", () => {
   it("accepts one accent or one colour mode", () => {
@@ -35,4 +39,17 @@ describe("timeZoneSchema", () => {
       expect(timeZoneSchema.safeParse(zone).success).toBe(false);
     },
   );
+});
+
+describe("dayStartHourSchema", () => {
+  it("accepts whole hours from 0 to 6", () => {
+    expect(dayStartHourSchema.parse(0)).toBe(0);
+    expect(dayStartHourSchema.parse(6)).toBe(6);
+  });
+
+  it("rejects later hours and fractions", () => {
+    expect(dayStartHourSchema.safeParse(7).success).toBe(false);
+    expect(dayStartHourSchema.safeParse(-1).success).toBe(false);
+    expect(dayStartHourSchema.safeParse(4.5).success).toBe(false);
+  });
 });

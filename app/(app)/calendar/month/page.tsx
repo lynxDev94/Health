@@ -7,7 +7,7 @@ import {
 import { MonthGrid, StatTile } from "@/components/calendar/month-grid";
 import { requireAppUser } from "@/lib/auth/session";
 import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { getHabitsData } from "@/lib/habits/queries";
 import { MAX_WEEKS_AHEAD } from "@/lib/planning/constants";
 import { ensurePlan, ensureProgram } from "@/lib/planning/ensure";
@@ -31,7 +31,7 @@ export default async function CalendarMonthPage({
   searchParams,
 }: PageProps<"/calendar/month">) {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const thisMonth = today.slice(0, 7);
   const lastPlannable = addDays(startOfIsoWeek(today), 7 * MAX_WEEKS_AHEAD + 6);
 

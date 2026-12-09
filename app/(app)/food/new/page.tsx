@@ -7,7 +7,7 @@ import { MealSummaryList } from "@/components/food/meal-summary-list";
 import { Column, Columns } from "@/components/layout/columns";
 import { requireAppUser } from "@/lib/auth/session";
 import { addDays } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { earliestLogDate, resolveLogDate } from "@/lib/food/dates";
 import { defaultMealType, hourInZone } from "@/lib/food/meal-type";
 import { getDayMeals, getDayTotals, getSavedMeals } from "@/lib/food/queries";
@@ -20,7 +20,7 @@ export default async function AddFoodPage({
   searchParams,
 }: PageProps<"/food/new">) {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const params = await searchParams;
   const date = resolveLogDate(params.date, today);
   const requestedMeal = mealTypeSchema.safeParse(params.meal);

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
 import { addDays } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import {
   type HabitFormRaw,
   habitFormFromData,
@@ -39,7 +39,7 @@ async function context() {
   const user = await requireAppUser();
   return {
     user,
-    today: todayInZone(user.timezone),
+    today: userToday(user),
     supabase: await createClient(),
   };
 }

@@ -20,14 +20,14 @@ import { Column, Columns } from "@/components/layout/columns";
 import { WeekProgress } from "@/components/today/week-progress";
 import { WeighInTile } from "@/components/today/weigh-in-tile";
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { userInitial } from "@/lib/profile/user-initial";
 
 export const metadata: Metadata = { title: "Today · Health" };
 
 export default async function TodayPage() {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
 
   return (
     <>

@@ -4,7 +4,7 @@ import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { findVideo } from "@/lib/follow-along/queries";
 import {
   type FollowAlongLogInput,
@@ -75,7 +75,7 @@ async function context() {
   const user = await requireAppUser();
   return {
     user,
-    today: todayInZone(user.timezone),
+    today: userToday(user),
     supabase: await createClient(),
   };
 }

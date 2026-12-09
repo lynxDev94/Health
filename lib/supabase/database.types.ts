@@ -457,6 +457,7 @@ export type Database = {
           calorie_adjustment_kcal: number;
           color_mode: string;
           created_at: string;
+          day_start_hour: number;
           deficit_kcal: number;
           display_name: string | null;
           equipment: string[];
@@ -483,6 +484,7 @@ export type Database = {
           calorie_adjustment_kcal?: number;
           color_mode?: string;
           created_at?: string;
+          day_start_hour?: number;
           deficit_kcal?: number;
           display_name?: string | null;
           equipment?: string[];
@@ -508,6 +510,7 @@ export type Database = {
           calorie_adjustment_kcal?: number;
           color_mode?: string;
           created_at?: string;
+          day_start_hour?: number;
           deficit_kcal?: number;
           display_name?: string | null;
           equipment?: string[];

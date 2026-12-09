@@ -65,11 +65,12 @@ insert into auth.identities (
 insert into public.allowed_emails (email) values ('e2e@example.test');
 
 -- Onboarded (Phase 3a), so the specs land on Today rather than onboarding.
+-- day_start_hour 0: the specs work out "today" as the UTC date, at any hour CI runs.
 insert into public.profiles (
-  user_id, display_name, timezone, sex, birth_year, height_cm, activity_level, training_days,
+  user_id, display_name, timezone, day_start_hour, sex, birth_year, height_cm, activity_level, training_days,
   goal_direction, goal_weight_kg, qualities, equipment, onboarded_at
 ) values (
-  '00000000-0000-4000-8000-00000000e2e0', 'E2E Tester', 'UTC', 'male', 1990, 180, 'desk', 4,
+  '00000000-0000-4000-8000-00000000e2e0', 'E2E Tester', 'UTC', 0, 'male', 1990, 180, 'desk', 4,
   'lose', 80, '{strong}', '{gym}', now()
 );
 
@@ -150,8 +151,8 @@ insert into auth.identities (
 
 insert into public.allowed_emails (email) values ('onboard@example.test');
 
-insert into public.profiles (user_id, display_name, timezone)
-values ('00000000-0000-4000-8000-00000000e2e1', 'New Tester', 'UTC');
+insert into public.profiles (user_id, display_name, timezone, day_start_hour)
+values ('00000000-0000-4000-8000-00000000e2e1', 'New Tester', 'UTC', 0);
 
 -- A finished AI scan for the main test user. e2e/food-scan.db.spec.ts mocks the Python API
 -- (no real model in tests) and returns this id, so saving the meal can link to it.
