@@ -20,8 +20,11 @@ export function UnfinishedSessionActions({
   title,
   prefillMinutes,
   buttonClass,
+  after,
 }: {
   sessionId: string;
+  /** where Discard lands: back on the page the card is on */
+  after: "today" | "train";
   title: string;
   prefillMinutes: number;
   buttonClass: string;
@@ -57,7 +60,7 @@ export function UnfinishedSessionActions({
       return;
     }
     run(() =>
-      logUnfinishedSession({ sessionId, durationMinutes: minutes, rpe }),
+      logUnfinishedSession({ sessionId, durationMinutes: minutes, rpe }, after),
     );
   }
 
@@ -65,7 +68,7 @@ export function UnfinishedSessionActions({
     if (!window.confirm("Discard this workout? Nothing from it is kept.")) {
       return;
     }
-    run(() => discardSession(sessionId, "today"));
+    run(() => discardSession(sessionId, after));
   }
 
   return (

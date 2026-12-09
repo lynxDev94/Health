@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { StartPlannedButton } from "@/components/calendar/start-planned-button";
-import { UnfinishedSessionActions } from "@/components/today/unfinished-session-actions";
+import { UnfinishedSessionCard } from "@/components/today/unfinished-session-card";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import type { PlannedRow } from "@/lib/planning/queries";
 import { getTodayWeek, getWeekNeedsSetup } from "@/lib/planning/today";
@@ -94,10 +94,7 @@ type Content = {
   eyebrow: string;
   title: string;
   summary: string;
-  action:
-    | { kind: "link"; href: string; label: string }
-    | { kind: "start" }
-    | { kind: "unfinished"; sessionId: string; prefillMinutes: number };
+  action: { kind: "link"; href: string; label: string } | { kind: "start" };
   swapHref: string | null;
 };
 
@@ -105,24 +102,9 @@ function content({
   active,
   finished,
   warning,
-  unfinished,
   planned,
   setup,
 }: SessionCardProps): Content {
-  if (active && unfinished) {
-    const label = SESSION_LABELS[active.type];
-    return {
-      eyebrow: "Not finished",
-      title: label,
-      summary: `You started ${label} ${unfinished.startedText}, not finished.`,
-      action: {
-        kind: "unfinished",
-        sessionId: active.id,
-        prefillMinutes: unfinished.prefillMinutes,
-      },
-      swapHref: null,
-    };
-  }
   if (active) {
     return {
       eyebrow: "Today · in progress",
@@ -209,6 +191,18 @@ function content({
 }
 
 export function SessionCard(props: SessionCardProps) {
+  if (props.active && props.unfinished) {
+    return (
+      <UnfinishedSessionCard
+        label="Today's session"
+        after="today"
+        sessionId={props.active.id}
+        type={props.active.type}
+        startedText={props.unfinished.startedText}
+        prefillMinutes={props.unfinished.prefillMinutes}
+      />
+    );
+  }
   const c = content(props);
   const button =
     "flex h-13 flex-1 items-center justify-center rounded-button bg-primary-foreground text-base font-semibold text-primary";
@@ -224,34 +218,25 @@ export function SessionCard(props: SessionCardProps) {
         {c.title}
       </h2>
       <p className="line-clamp-2 text-sm font-medium">{c.summary}</p>
-      {c.action.kind === "unfinished" ? (
-        <UnfinishedSessionActions
-          sessionId={c.action.sessionId}
-          title={c.title}
-          prefillMinutes={c.action.prefillMinutes}
-          buttonClass={button}
-        />
-      ) : (
-        <div className="flex gap-2">
-          {c.action.kind === "start" ? (
-            <StartPlannedButton className={button}>
-              Start workout
-            </StartPlannedButton>
-          ) : (
-            <Link href={c.action.href} className={button}>
-              {c.action.label}
-            </Link>
-          )}
-          {c.swapHref ? (
-            <Link
-              href={c.swapHref}
-              className="flex h-13 items-center justify-center rounded-button border-2 border-primary-foreground px-5 text-base font-semibold"
-            >
-              Swap
-            </Link>
-          ) : null}
-        </div>
-      )}
+      <div className="flex gap-2">
+        {c.action.kind === "start" ? (
+          <StartPlannedButton className={button}>
+            Start workout
+          </StartPlannedButton>
+        ) : (
+          <Link href={c.action.href} className={button}>
+            {c.action.label}
+          </Link>
+        )}
+        {c.swapHref ? (
+          <Link
+            href={c.swapHref}
+            className="flex h-13 items-center justify-center rounded-button border-2 border-primary-foreground px-5 text-base font-semibold"
+          >
+            Swap
+          </Link>
+        ) : null}
+      </div>
     </section>
   );
 }
