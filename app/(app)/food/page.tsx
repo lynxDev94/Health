@@ -10,7 +10,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { addDays } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { isLoggableDate, resolveViewDate } from "@/lib/food/dates";
 import {
   getDayMeals,
@@ -51,7 +51,7 @@ export default async function FoodLogPage({
   searchParams,
 }: PageProps<"/food">) {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const params = await searchParams;
   const date = resolveViewDate(params.date, today);
   const notice =

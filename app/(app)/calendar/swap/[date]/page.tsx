@@ -5,7 +5,7 @@ import { BackLink } from "@/components/calendar/back-link";
 import { SwapChooser } from "@/components/calendar/swap-chooser";
 import { requireAppUser } from "@/lib/auth/session";
 import { isoDateSchema } from "@/lib/dates/iso-date";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { getRoutines } from "@/lib/planning/queries";
 import { parseSwapOption, swapOptionKey } from "@/lib/planning/schema";
 import {
@@ -30,7 +30,7 @@ export default async function SwapDayPage({
   const date = parsed.data;
 
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   if (date < today || date > lastPlannedDate(today)) {
     redirect(`/calendar?week=${date}`);
   }

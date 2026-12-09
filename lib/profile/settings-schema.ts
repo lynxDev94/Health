@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { canonicalTimeZone } from "@/lib/dates/time-zone";
+import { MAX_DAY_START_HOUR } from "@/lib/rules/dates/day-start-hours";
 import { ACCENTS, COLOR_MODES } from "@/lib/theme/accents";
 
 /** One tap in Settings changes one of these; each is saved on its own. */
@@ -23,3 +24,10 @@ export const timeZoneSchema = z
     });
     return z.NEVER;
   });
+
+/** The local hour a new day starts, 00:00–06:00. */
+export const dayStartHourSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_DAY_START_HOUR, "Pick a time from 00:00 to 06:00.");

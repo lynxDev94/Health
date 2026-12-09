@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { ProfileSectionForm } from "@/components/profile/profile-section-form";
 import { requireSignedInUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { getGoalProfile, getLatestWeighIn } from "@/lib/profile/queries";
 
 import { saveOnboardingStep } from "../actions";
@@ -13,7 +13,7 @@ export default async function OnboardingGoalPage() {
   const user = await requireSignedInUser();
   const [profile, latest] = await Promise.all([
     getGoalProfile(user.id),
-    getLatestWeighIn(user.id, todayInZone(user.timezone)),
+    getLatestWeighIn(user.id, userToday(user)),
   ]);
   return (
     <ProfileSectionForm

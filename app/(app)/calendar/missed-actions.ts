@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { requireAppUser } from "@/lib/auth/session";
 import { addDays } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { ensurePlan } from "@/lib/planning/ensure";
 import {
   type MissedLogInput,
@@ -22,7 +22,7 @@ const LOG_DAYS_BACK = 7;
 
 async function context() {
   const user = await requireAppUser();
-  return { today: todayInZone(user.timezone), supabase: await createClient() };
+  return { today: userToday(user), supabase: await createClient() };
 }
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;

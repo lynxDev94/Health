@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { fieldErrorsFrom, type FormState } from "@/lib/forms/fields";
 import { createClient } from "@/lib/supabase/server";
 import type { TablesUpdate } from "@/lib/supabase/database.types";
@@ -66,10 +66,7 @@ async function parseSection(
     case "goal": {
       const parsed = goalSchema.safeParse(values);
       if (!parsed.success) return fail(fieldErrorsFrom(parsed.error));
-      const latest = await getLatestWeighIn(
-        user.id,
-        todayInZone(user.timezone),
-      );
+      const latest = await getLatestWeighIn(user.id, userToday(user));
       const mismatch = goalWeightError(
         parsed.data.goalDirection,
         parsed.data.goalWeightKg,
@@ -147,7 +144,7 @@ export async function saveProfileSection(
     const { error: weighInError } = await supabase
       .from("weigh_ins")
       .upsert(
-        { date: todayInZone(user.timezone), weight_kg: parsed.weightKg },
+        { date: userToday(user), weight_kg: parsed.weightKg },
         { onConflict: "user_id,date" },
       );
     if (weighInError) return { error: SAVE_FAILED, values };

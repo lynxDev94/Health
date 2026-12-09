@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
 import { isoDateSchema } from "@/lib/dates/iso-date";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { isEstimatedMeal } from "@/lib/food/constants";
 import { isLoggableDate } from "@/lib/food/dates";
 import {
@@ -26,7 +26,7 @@ async function context() {
   const user = await requireAppUser();
   return {
     user,
-    today: todayInZone(user.timezone),
+    today: userToday(user),
     supabase: await createClient(),
   };
 }

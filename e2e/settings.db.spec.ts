@@ -87,6 +87,32 @@ test("change the time zone", async ({ page }) => {
   }
 });
 
+test("change when the day starts", async ({ page }) => {
+  // The seed starts the day at 00:00 so the specs' UTC "today" holds. Briefly moving
+  // it to 01:00 could shift other tests' day only in the first hours after midnight UTC.
+  test.skip(new Date().getUTCHours() < 2, "Near midnight UTC");
+  await page.goto("/settings");
+  const dayStart = page.getByRole("combobox", { name: "Day starts at" });
+  await expect(dayStart).toHaveValue("0");
+
+  try {
+    const saved = settingsSaved(page);
+    await dayStart.selectOption("01:00");
+    await saved;
+    await page.reload();
+    await expect(dayStart).toHaveValue("1");
+  } finally {
+    await page.goto("/settings");
+    if ((await dayStart.inputValue()) !== "0") {
+      const saved = settingsSaved(page);
+      await dayStart.selectOption("00:00");
+      await saved;
+    }
+    await page.reload();
+    await expect(dayStart).toHaveValue("0");
+  }
+});
+
 test.describe("log out", () => {
   // Its own session: logging out must not end the shared one the other tests use.
   test.use({ storageState: { cookies: [], origins: [] } });

@@ -2,10 +2,7 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { addDays } from "@/lib/dates/iso-date-math";
 
 import { assertInt } from "../guards";
-
-/** Before this local hour, an instant still belongs to the previous day (late nights). */
-export const DEFAULT_DAY_START_HOUR = 4;
-export const MAX_DAY_START_HOUR = 6;
+import { MAX_DAY_START_HOUR } from "./day-start-hours";
 
 /**
  * The day an instant counts for: its local date in `timeZone`, or the date before

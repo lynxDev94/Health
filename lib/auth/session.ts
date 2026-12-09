@@ -9,7 +9,7 @@ import { safeTimeZone } from "@/lib/dates/time-zone";
 import {
   DEFAULT_DAY_START_HOUR,
   MAX_DAY_START_HOUR,
-} from "@/lib/rules/dates/day-boundary";
+} from "@/lib/rules/dates/day-start-hours";
 import { createClient } from "@/lib/supabase/server";
 import {
   ACCENTS,

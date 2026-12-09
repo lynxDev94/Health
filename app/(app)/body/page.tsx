@@ -12,7 +12,7 @@ import { ScreenHeader } from "@/components/food/close-link";
 import { requireAppUser } from "@/lib/auth/session";
 import { getBodyOverview } from "@/lib/body/overview";
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { formatNumber } from "@/lib/format-number";
 import { DIRECTION_LABELS, QUALITY_LABELS } from "@/lib/profile/options";
 import { paceShort } from "@/lib/profile/pace-text";
@@ -58,7 +58,7 @@ function goalSentence(profile: GoalProfile): string {
 
 export default async function BodyPage() {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const { profile, weighIns, series, trend, targets, checkin } =
     await getBodyOverview(user.id, today);
   const latestWaist = [...weighIns].reverse().find((w) => w.waistCm !== null);

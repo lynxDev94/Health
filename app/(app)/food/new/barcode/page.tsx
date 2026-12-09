@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { BarcodeScanner } from "@/components/food/barcode-scanner";
 import { ScreenHeader } from "@/components/food/close-link";
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { resolveLogDate } from "@/lib/food/dates";
 import { mealTypeSchema } from "@/lib/food/schema";
 
@@ -14,7 +14,7 @@ export default async function BarcodePage({
 }: PageProps<"/food/new/barcode">) {
   const user = await requireAppUser();
   const params = await searchParams;
-  const date = resolveLogDate(params.date, todayInZone(user.timezone));
+  const date = resolveLogDate(params.date, userToday(user));
   const meal = mealTypeSchema.catch("snack").parse(params.meal);
 
   return (

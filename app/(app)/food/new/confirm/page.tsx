@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ScreenHeader } from "@/components/food/close-link";
 import { MealEditor } from "@/components/food/meal-editor";
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import type { DraftItem, LoggableSource } from "@/lib/food/constants";
 import { resolveLogDate } from "@/lib/food/dates";
 import { defaultMealType, hourInZone } from "@/lib/food/meal-type";
@@ -96,7 +96,7 @@ export default async function ConfirmMealPage({
   searchParams,
 }: PageProps<"/food/new/confirm">) {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const params = await searchParams;
   const date = resolveLogDate(params.date, today);
   const requestedMeal = mealTypeSchema.safeParse(params.meal);

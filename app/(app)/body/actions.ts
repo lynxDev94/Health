@@ -8,7 +8,7 @@ import { requireAppUser } from "@/lib/auth/session";
 import { getBodyOverview } from "@/lib/body/overview";
 import { isoDateSchema } from "@/lib/dates/iso-date";
 import { addDays } from "@/lib/dates/iso-date-math";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import type { FormState } from "@/lib/forms/fields";
 import {
   PROFILE_SECTIONS,
@@ -61,7 +61,7 @@ export async function logWeighIn(input: {
   waistCm: string;
 }): Promise<ActionOutcome> {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const parsed = weighInSchema.safeParse(input);
   if (!parsed.success)
     return {
@@ -113,7 +113,7 @@ export async function answerCheckin(accepted: boolean): Promise<ActionOutcome> {
   const user = await requireAppUser();
   if (typeof accepted !== "boolean")
     return { ok: false, error: "Invalid request." };
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const { checkin } = await getBodyOverview(user.id, today);
   if (!checkin) return { ok: false, error: "No check-in is due." };
 

@@ -10,7 +10,7 @@ import { HabitsEmptyState } from "@/components/habits/habits-empty-state";
 import { WeeklyHabitList } from "@/components/habits/weekly-habit-list";
 import { buttonVariants } from "@/components/ui/button";
 import { requireAppUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { getHabitsData } from "@/lib/habits/queries";
 import { buildHabitsView } from "@/lib/habits/view-model";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Habits · Health" };
 
 export default async function HabitsPage() {
   const user = await requireAppUser();
-  const today = todayInZone(user.timezone);
+  const today = userToday(user);
   const view = buildHabitsView(await getHabitsData(user.id, today), today);
 
   return (

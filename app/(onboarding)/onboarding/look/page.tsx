@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { LookForm } from "@/components/onboarding/look-form";
 import { requireSignedInUser } from "@/lib/auth/session";
-import { todayInZone } from "@/lib/dates/today-in-zone";
+import { userToday } from "@/lib/dates/user-today";
 import { paceText } from "@/lib/profile/pace-text";
 import { getUserTargets } from "@/lib/profile/targets";
 
@@ -12,10 +12,7 @@ export const metadata: Metadata = { title: "Getting started · Health" };
 
 export default async function OnboardingLookPage() {
   const user = await requireSignedInUser();
-  const { targets, profile } = await getUserTargets(
-    user.id,
-    todayInZone(user.timezone),
-  );
+  const { targets, profile } = await getUserTargets(user.id, userToday(user));
   return (
     <LookForm
       action={finishOnboarding}
