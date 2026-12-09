@@ -191,11 +191,12 @@ test("move a finished session to another day", async ({ page }) => {
     timeZone: "UTC",
   }).format(to);
 
-  // Recent lists newest days first: today's session is at the top.
+  // This test's session: 30 min at 5 of 10 (other specs log other loads today).
   await page.goto("/train");
   await page
     .getByRole("region", { name: "RECENT" })
     .getByRole("listitem")
+    .filter({ hasText: "30 min · load 150" })
     .first()
     .getByRole("button", { name: /^More for Shadowboxing/ })
     .click();
