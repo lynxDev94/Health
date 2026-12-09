@@ -344,7 +344,7 @@ These override the designs in `docs/design/` from `md` (768 px) up; phones (belo
 ### Onboarding re-entry from Settings (2026-12-09)
 
 - **When:** an onboarded user opening an onboarding step ("Training setup", "Redo onboarding") gets a re-entry frame; first-time onboarding is unchanged (no Close, no Save).
-- **Close and Back:** "✕ Close" returns to where it started without saving; with changes on the step (any form change) it first asks "Discard changes?" in the app's sheet. "‹ Back" (labelled, not icon-only) is on every step after the first.
+- **Close and Back:** "✕ Close" returns to where it started without saving; with changes on the step (any form change) it first asks "Discard changes?" in the app's sheet. "‹ Back" (labelled, not icon-only) is on every step after the first and asks the same way. Discard replaces the step in history, and a step left behind (Next keeps it hidden for Back) resets its form, so browser Back never brings discarded answers back. Both are inactive while a save is in flight.
 - **Save vs Continue:** each step has "Save" (saves just that step, then returns) and "Continue" (saves and walks on, for a full redo); the last step has only "Save". One form, two submit buttons with `name="intent"`; the server action decides. Enter in a field submits the first button, Save.
 - **Return path:** `?from=` carries the page to return to through the steps (`stepPath(step, returnTo)`), checked with `onboardingReturnPath`: a same-origin path, never an onboarding page, else Settings. The server only honours it for onboarded users.
 - **Note:** Save or Continue on "About you" logs today's weight as a weigh-in, as before (the step asks for current weight).

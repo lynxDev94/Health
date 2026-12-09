@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { cn } from "@/lib/utils";
-import { type Reentry, StepShell } from "@/components/onboarding/step-shell";
+import { StepShell } from "@/components/onboarding/step-shell";
+import { useStepDirty } from "@/components/onboarding/use-step-dirty";
 import { Chip, ChipGroup } from "@/components/ui/chip";
 import { Field, inputClass, UnitInput } from "@/components/ui/field";
 import type { FormState } from "@/lib/forms/fields";
@@ -26,6 +27,7 @@ import {
   TRAINING_DAY_OPTIONS,
   WEEKDAY_NAMES,
 } from "@/lib/profile/options";
+import type { Reentry } from "@/lib/profile/onboarding";
 import type { ProfileSection } from "@/lib/profile/schema";
 import type { GoalProfile } from "@/lib/profile/types";
 import {
@@ -83,7 +85,7 @@ export function ProfileSectionForm({
   frame,
 }: ProfileSectionFormProps) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [dirty, setDirty] = useState(false);
+  const { formRef, dirty, markDirty } = useStepDirty();
   const errors = state.fieldErrors ?? {};
   const sent = state.values;
   const text = (key: string, fallback: string | number | null) => {
@@ -111,8 +113,10 @@ export function ProfileSectionForm({
 
   return (
     <form
+      ref={formRef}
       action={formAction}
-      onChange={() => setDirty(true)}
+      // Only an onboarding step asks before leaving; the Body edit page doesn't track it.
+      onChange={frame.kind === "onboarding" ? markDirty : undefined}
       noValidate
       // Editing from Body & goals: a single form column (long inputs read badly stretched).
       className={cn(

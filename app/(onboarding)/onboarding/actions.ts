@@ -57,10 +57,9 @@ export async function saveOnboardingStep(
   if (failed) return failed;
 
   const returnTo = returnPathFor(user, formData);
-  if (returnTo && formData.get("intent") === "save") {
-    revalidatePath("/", "layout");
-    redirect(returnTo);
-  }
+  // A redo can be closed after any step, so the pages it returns to must be fresh.
+  if (returnTo) revalidatePath("/", "layout");
+  if (returnTo && formData.get("intent") === "save") redirect(returnTo);
   redirect(stepPath(NEXT_STEP[parsedStep.data], returnTo));
 }
 

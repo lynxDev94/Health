@@ -4,6 +4,7 @@ import {
   DEFAULT_RETURN_PATH,
   firstIncompleteStep,
   onboardingReturnPath,
+  reentryFor,
   stepPath,
 } from "./onboarding";
 import type { GoalProfile } from "./types";
@@ -80,5 +81,21 @@ describe("onboardingReturnPath", () => {
       DEFAULT_RETURN_PATH,
     );
     expect(onboardingReturnPath("/x/../onboarding")).toBe(DEFAULT_RETURN_PATH);
+    expect(onboardingReturnPath("/onboarding")).toBe(DEFAULT_RETURN_PATH);
+    expect(onboardingReturnPath("/login")).toBe(DEFAULT_RETURN_PATH);
+  });
+});
+
+describe("reentryFor", () => {
+  it("is null for first-time onboarding", () => {
+    expect(reentryFor(null, "/body")).toBeNull();
+  });
+
+  it("returns to the given page, or Settings", () => {
+    const onboardedAt = "2026-01-01T00:00:00Z";
+    expect(reentryFor(onboardedAt, "/body")).toEqual({ returnTo: "/body" });
+    expect(reentryFor(onboardedAt, undefined)).toEqual({
+      returnTo: DEFAULT_RETURN_PATH,
+    });
   });
 });

@@ -47,10 +47,13 @@ export function firstIncompleteStep(
   return null;
 }
 
+/** Re-entered onboarding (already onboarded): where Close and Save go back to. */
+export type Reentry = { returnTo: string };
+
 /** Close and Save for an already onboarded user (re-entered from Settings); else null. */
 export function reentryFor(
   onboardedAt: string | null,
   from: unknown,
-): { returnTo: string } | null {
+): Reentry | null {
   return onboardedAt ? { returnTo: onboardingReturnPath(from) } : null;
 }

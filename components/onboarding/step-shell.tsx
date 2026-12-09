@@ -1,15 +1,20 @@
+"use client";
+
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
+import type { Reentry } from "@/lib/profile/onboarding";
 import { cn } from "@/lib/utils";
 
-import { CloseStep } from "./close-step";
+import { LeaveStep } from "./leave-step";
 
 const TOTAL_STEPS = 4;
 
-/** Re-entered onboarding (already onboarded): where Close and Save go back to. */
-export type Reentry = { returnTo: string };
+const BUTTON_CLASS =
+  "h-13.5 rounded-button font-display text-[22px] font-extrabold tracking-[0.04em] disabled:opacity-60";
+
+type Intent = "save" | "continue";
 
 /**
  * Onboarding step frame: back, "Step n of 4", progress, title, and a sticky button.
@@ -35,44 +40,59 @@ export function StepShell({
   submitLabel: string;
   pending: boolean;
   reentry?: Reentry | null;
-  /** something on this step changed since it opened (Close asks before discarding) */
+  /** something on this step changed since it opened (Back and Close ask first) */
   dirty?: boolean;
   children: ReactNode;
 }) {
   const isLast = step === TOTAL_STEPS;
+  // Which button was pressed, so "SAVING…" shows on that one.
+  const [intent, setIntent] = useState<Intent>("continue");
+  const label = (own: Intent, idle: string) =>
+    pending && intent === own ? "SAVING…" : idle;
+
   return (
     <>
       <div className="flex flex-col gap-4.5">
-        <div className="flex items-center justify-between">
-          {backHref ? (
-            reentry ? (
-              <Link
-                href={backHref}
-                className="flex h-11 items-center gap-1 rounded-full bg-muted pr-4 pl-2.5 text-sm font-semibold"
-              >
-                <ChevronLeft size={18} strokeWidth={2.2} aria-hidden="true" />
-                Back
-              </Link>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+          <div className="justify-self-start">
+            {backHref ? (
+              reentry ? (
+                <LeaveStep
+                  href={backHref}
+                  label="Back"
+                  icon="back"
+                  dirty={dirty}
+                  pending={pending}
+                />
+              ) : (
+                <Link
+                  href={backHref}
+                  aria-label="Back"
+                  className="flex size-11 items-center justify-center rounded-full bg-muted"
+                >
+                  <ChevronLeft size={20} strokeWidth={2.2} aria-hidden="true" />
+                </Link>
+              )
             ) : (
-              <Link
-                href={backHref}
-                aria-label="Back"
-                className="flex size-11 items-center justify-center rounded-full bg-muted"
-              >
-                <ChevronLeft size={20} strokeWidth={2.2} aria-hidden="true" />
-              </Link>
-            )
-          ) : (
-            <span className="size-11" aria-hidden="true" />
-          )}
+              <span className="block size-11" aria-hidden="true" />
+            )}
+          </div>
           <span className="text-[13px] text-muted-foreground">
             Step {step} of {TOTAL_STEPS}
           </span>
-          {reentry ? (
-            <CloseStep href={reentry.returnTo} dirty={dirty} />
-          ) : (
-            <span className="size-11" aria-hidden="true" />
-          )}
+          <div className="justify-self-end">
+            {reentry ? (
+              <LeaveStep
+                href={reentry.returnTo}
+                label="Close"
+                icon="close"
+                dirty={dirty}
+                pending={pending}
+              />
+            ) : (
+              <span className="block size-11" aria-hidden="true" />
+            )}
+          </div>
         </div>
         <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
           {Array.from({ length: TOTAL_STEPS }, (_, i) => (
@@ -114,9 +134,10 @@ export function StepShell({
               name="intent"
               value="save"
               disabled={pending}
-              className="h-13.5 rounded-button bg-muted font-display text-[22px] font-extrabold tracking-[0.04em] disabled:opacity-60"
+              onClick={() => setIntent("save")}
+              className={cn(BUTTON_CLASS, "bg-muted")}
             >
-              SAVE
+              {label("save", "SAVE")}
             </button>
           ) : null}
           <button
@@ -124,9 +145,13 @@ export function StepShell({
             name="intent"
             value={reentry && isLast ? "save" : "continue"}
             disabled={pending}
-            className="h-13.5 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
+            onClick={() => setIntent(reentry && isLast ? "save" : "continue")}
+            className={cn(BUTTON_CLASS, "bg-primary text-primary-foreground")}
           >
-            {pending ? "SAVING…" : reentry && isLast ? "SAVE" : submitLabel}
+            {label(
+              reentry && isLast ? "save" : "continue",
+              reentry && isLast ? "SAVE" : submitLabel,
+            )}
           </button>
         </div>
       </div>
