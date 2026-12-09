@@ -6,9 +6,9 @@ import { TaskRow } from "@/components/life/task-row";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
-import { dueLabel, taskMeta } from "@/lib/life/format";
+import { focusDetail, taskMeta } from "@/lib/life/format";
 import { getOpenLifeTasks, type LifeTask } from "@/lib/life/queries";
-import { type FocusReason, focusView } from "@/lib/rules/gtd/focus";
+import { focusView } from "@/lib/rules/gtd/focus";
 
 export const metadata: Metadata = { title: "Focus · Life" };
 
@@ -46,9 +46,9 @@ export default async function FocusPage() {
         >
           <h2
             id="also-on-focus"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase"
           >
-            ALSO ON FOCUS · {view.also.length}
+            Also on Focus · {view.also.length}
           </h2>
           <ul className="flex flex-col">
             {view.also.map(({ task, reason }) => (
@@ -56,7 +56,7 @@ export default async function FocusPage() {
                 key={task.id}
                 task={task}
                 today={today}
-                detail={alsoDetail(task, reason, today)}
+                detail={focusDetail(task, reason, today)}
               />
             ))}
           </ul>
@@ -85,21 +85,4 @@ function Top3Card({ task, today }: { task: LifeTask; today: IsoDate }) {
       <CompleteTaskButton taskId={task.id} title={task.title} variant="card" />
     </li>
   );
-}
-
-/** Why it's on Focus, after the project: "Car sale · overdue since Tue". */
-function alsoDetail(
-  task: LifeTask,
-  reason: FocusReason,
-  today: IsoDate,
-): string {
-  const why =
-    reason === "from_today"
-      ? "scheduled for today"
-      : reason === "starred"
-        ? null
-        : dueLabel(task.dueDate ?? today, today);
-  return why
-    ? [task.projectName, why].filter(Boolean).join(" · ")
-    : taskMeta(task, today);
 }

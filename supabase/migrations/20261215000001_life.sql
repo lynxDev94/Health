@@ -84,8 +84,8 @@ create table public.life_tasks (
   )
 );
 
--- Open tasks per list (every list screen, the hub counts, Focus).
-create index life_tasks_open_idx on public.life_tasks (user_id, list)
+-- Open tasks per list in their order (every list screen, the hub counts, Focus).
+create index life_tasks_open_idx on public.life_tasks (user_id, list, sort_order, created_at)
   where completed_at is null and deleted_at is null;
 -- "Show completed" and the weekly review.
 create index life_tasks_completed_idx on public.life_tasks (user_id, completed_at desc)

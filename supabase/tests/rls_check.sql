@@ -1293,7 +1293,8 @@ begin
   insert into public.life_notes (title) values ('Own note') returning id into own_note;
   insert into public.life_note_tags (note_id, tag_id) values (own_note, own_tag);
 
-  -- Rows in the partner's name.
+  -- Rows in the partner's name: refused by the column grant (user_id isn't insertable),
+  -- before the policy's user_id check would run.
   begin
     insert into public.life_tasks (user_id, title)
     values ('00000000-0000-4000-8000-0000000000e5', 'planted');
@@ -1330,6 +1331,11 @@ begin
   begin
     insert into public.life_note_tags (note_id, tag_id) values ('00000000-0000-4000-8000-0000000016a4', own_tag);
     raise exception 'FAIL: a1 tagged the partner''s note';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_note_tags (note_id, tag_id) values (own_note, '00000000-0000-4000-8000-0000000016a2');
+    raise exception 'FAIL: a1 put the partner''s tag on its note';
   exception when foreign_key_violation then null;
   end;
 
@@ -1383,6 +1389,10 @@ begin
   if n <> 1 then raise exception 'FAIL: the partner''s task tag disappeared'; end if;
   select count(*) into n from public.life_notes where body = 'private';
   if n <> 1 then raise exception 'FAIL: the partner''s note changed or disappeared'; end if;
+  select count(*) into n from public.life_tags where id = '00000000-0000-4000-8000-0000000016a2';
+  if n <> 1 then raise exception 'FAIL: the partner''s tag disappeared'; end if;
+  select count(*) into n from public.life_note_tags where note_id = '00000000-0000-4000-8000-0000000016a4';
+  if n <> 1 then raise exception 'FAIL: the partner''s note tag disappeared'; end if;
 end $$;
 
 -- 20. Outsider and anon: no Life rows, no writes.

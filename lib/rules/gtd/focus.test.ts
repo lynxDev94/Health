@@ -81,6 +81,27 @@ describe("focusReason", () => {
     expect(focusReason(task("a"), TODAY)).toBeNull();
     expect(focusReason(task("a", { dueDate: "2026-12-11" }), TODAY)).toBeNull();
   });
+
+  it("lets a due date win over the star", () => {
+    expect(
+      focusReason(task("a", { starred: true, dueDate: "2026-12-01" }), TODAY),
+    ).toBe("overdue");
+  });
+
+  it("counts starred inbox items and due waiting tasks", () => {
+    expect(
+      focusReason(task("a", { list: "inbox", starred: true }), TODAY),
+    ).toBe("starred");
+    expect(
+      focusReason(task("a", { list: "waiting", dueDate: TODAY }), TODAY),
+    ).toBe("due_today");
+  });
+
+  it("treats a task scheduled for an earlier day as plain Next", () => {
+    const earlier = task("a", { list: "scheduled", showFrom: "2026-12-05" });
+    expect(focusReason(earlier, TODAY)).toBeNull();
+    expect(focusReason({ ...earlier, starred: true }, TODAY)).toBe("starred");
+  });
 });
 
 describe("focusView", () => {
@@ -97,6 +118,23 @@ describe("focusView", () => {
     expect(view.also).toEqual([
       { task: expect.objectContaining({ id: "old" }), reason: "starred" },
     ]);
+  });
+
+  it("drops a top 3 pick that moved to Someday or a later Scheduled day", () => {
+    const view = focusView(
+      [
+        task("someday", { list: "someday", top3Rank: 1, top3Date: TODAY }),
+        task("later", {
+          list: "scheduled",
+          showFrom: "2026-12-12",
+          top3Rank: 2,
+          top3Date: TODAY,
+        }),
+      ],
+      TODAY,
+    );
+    expect(view.top3).toEqual([]);
+    expect(view.also).toEqual([]);
   });
 
   it("lists the rest by reason, oldest due date first", () => {

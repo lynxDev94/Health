@@ -1,19 +1,27 @@
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { daysBetween } from "@/lib/dates/iso-date-math";
 import { toDayNumber } from "@/lib/dates/iso-date";
+import { daysBetween } from "@/lib/dates/iso-date-math";
+import type { FocusReason } from "@/lib/rules/gtd/focus";
 
-function part(date: IsoDate, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "UTC",
-    ...options,
-  }).format(new Date(toDayNumber(date) * 86_400_000));
+// Dates are calendar days: format them in UTC so the server's zone can't move them.
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  weekday: "short",
+});
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+});
+
+function asInstant(date: IsoDate): Date {
+  return new Date(toDayNumber(date) * 86_400_000);
 }
 
 /** "Tue" within a week of today, "3 Dec" further out. */
 function nearDay(date: IsoDate, today: IsoDate): string {
-  return Math.abs(daysBetween(today, date)) <= 6
-    ? part(date, { weekday: "short" })
-    : `${part(date, { day: "numeric" })} ${part(date, { month: "short" })}`;
+  const format = Math.abs(daysBetween(today, date)) <= 6 ? WEEKDAY : DAY_MONTH;
+  return format.format(asInstant(date));
 }
 
 /** "due today", "due tomorrow", "due Fri", "due 11 Jan", or "overdue since Tue". */
@@ -45,4 +53,24 @@ export function taskMeta(task: MetaTask, today: IsoDate): string {
         ? tagLabel(task.tags[0])
         : null;
   return [task.projectName, detail].filter(Boolean).join(" · ");
+}
+
+type FocusDetailTask = MetaTask & { dueDate: IsoDate | null };
+
+/**
+ * The line under a task in Focus's "also" list: its project, then why it's there
+ * ("overdue since Tue", "due today", "scheduled for today"); starred ones show the usual
+ * meta line.
+ */
+export function focusDetail(
+  task: FocusDetailTask,
+  reason: FocusReason,
+  today: IsoDate,
+): string {
+  if (reason === "starred") return taskMeta(task, today);
+  const why =
+    reason === "from_today" || task.dueDate === null
+      ? "scheduled for today"
+      : dueLabel(task.dueDate, today);
+  return [task.projectName, why].filter(Boolean).join(" · ");
 }

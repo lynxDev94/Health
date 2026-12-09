@@ -6,12 +6,10 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { getTodayWeek, getWeekNeedsSetup } from "@/lib/planning/today";
 
 export function TodayHeader({
-  userId,
   today,
   initial,
   children,
 }: {
-  userId: string;
   today: IsoDate;
   /** first letter of the name, for the Settings button */
   initial: string;
@@ -20,12 +18,7 @@ export function TodayHeader({
 }) {
   return (
     <header className="flex flex-col gap-3.5">
-      <SpaceHeader
-        space="health"
-        userId={userId}
-        today={today}
-        initial={initial}
-      />
+      <SpaceHeader space="health" initial={initial} />
       <div className="flex items-center justify-between gap-3">
         <time
           dateTime={today}

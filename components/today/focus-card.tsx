@@ -36,11 +36,11 @@ export async function TodayFocus({
       <div className="flex items-center justify-between">
         <h2
           id="today-focus"
-          className="text-[11px] font-bold tracking-[0.1em] text-primary-text"
+          className="text-[11px] font-bold tracking-[0.1em] text-primary-text uppercase"
         >
           {shown.length > 0
-            ? `FOCUS TODAY · ${shown.length} OF ${total}`
-            : "FOCUS TODAY"}
+            ? `Focus today · ${shown.length} of ${total}`
+            : "Focus today"}
         </h2>
         <Link
           href="/life"
@@ -58,7 +58,7 @@ export async function TodayFocus({
                 <CompleteTaskButton
                   taskId={task.id}
                   title={task.title}
-                  className="relative -ml-2.5"
+                  className="-ml-2.5"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{task.title}</p>

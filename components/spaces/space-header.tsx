@@ -1,11 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import type { IsoDate } from "@/lib/dates/iso-date";
 import type { SpaceId } from "@/lib/spaces/spaces";
 
 import { SpaceSwitch } from "./space-switch";
-import { spaceSummaries } from "./space-summaries";
 
 /**
  * Top row of a space's start screens: the space title that opens the switch menu, any
@@ -13,24 +11,17 @@ import { spaceSummaries } from "./space-summaries";
  */
 export function SpaceHeader({
   space,
-  userId,
-  today,
   initial,
   actions,
 }: {
   space: SpaceId;
-  userId: string;
-  today: IsoDate;
   /** first letter of the name, for the Settings button */
   initial: string;
   actions?: ReactNode;
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <SpaceSwitch
-        current={space}
-        summaries={spaceSummaries({ userId, today })}
-      />
+      <SpaceSwitch current={space} />
       <div className="flex items-center gap-2">
         {actions}
         <Link

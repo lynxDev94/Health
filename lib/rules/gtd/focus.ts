@@ -48,17 +48,30 @@ export function focusView<T extends FocusTask>(
   return { top3, also };
 }
 
-export function isTop3On(task: FocusTask, today: IsoDate): boolean {
-  return task.top3Rank !== null && task.top3Date === today;
+/** Someday and tasks still hidden in Scheduled are never on Focus, not even as a top 3. */
+function canBeOnFocus(task: FocusTask, today: IsoDate): boolean {
+  const list = effectiveList(task, today);
+  return list !== "someday" && list !== "scheduled";
 }
 
-/** Why the task is on Focus today, or null if it isn't. */
+export function isTop3On(task: FocusTask, today: IsoDate): boolean {
+  return (
+    task.top3Rank !== null &&
+    task.top3Date === today &&
+    canBeOnFocus(task, today)
+  );
+}
+
+/**
+ * Why the task is on Focus today, or null if it isn't. Any list but Someday and hidden
+ * Scheduled counts: a starred inbox item (captured with Focus on) or a waiting task that
+ * is due shows too.
+ */
 export function focusReason(
   task: FocusTask,
   today: IsoDate,
 ): FocusReason | null {
-  const list = effectiveList(task, today);
-  if (list === "someday" || list === "scheduled") return null;
+  if (!canBeOnFocus(task, today)) return null;
   if (task.dueDate !== null && task.dueDate < today) return "overdue";
   if (task.dueDate === today) return "due_today";
   if (task.list === "scheduled" && task.showFrom === today) return "from_today";

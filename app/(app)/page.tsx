@@ -32,11 +32,7 @@ export default async function TodayPage() {
 
   return (
     <>
-      <TodayHeader
-        userId={user.id}
-        today={today}
-        initial={userInitial(user.displayName)}
-      >
+      <TodayHeader today={today} initial={userInitial(user.displayName)}>
         <Suspense fallback={null}>
           <WeekSessions today={today} />
         </Suspense>
@@ -48,9 +44,6 @@ export default async function TodayPage() {
           </Suspense>
           <Suspense fallback={null}>
             <TodayFood userId={user.id} today={today} />
-          </Suspense>
-          <Suspense fallback={null}>
-            <TodayFocus userId={user.id} today={today} />
           </Suspense>
         </Column>
         <Column className="lg:gap-7">
@@ -71,6 +64,10 @@ export default async function TodayPage() {
           </Suspense>
           <Suspense fallback={null}>
             <WeighInTile userId={user.id} today={today} />
+          </Suspense>
+          {/* Last on the page: it streams in without pushing the session or habits down. */}
+          <Suspense fallback={null}>
+            <TodayFocus userId={user.id} today={today} />
           </Suspense>
         </Column>
       </Columns>

@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  type FormEvent,
-  useState,
-  useSyncExternalStore,
-  useTransition,
-} from "react";
+import { type FormEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import { captureTask } from "@/app/(app)/life/actions";
 import { PlusIcon } from "@/components/icons";
@@ -45,29 +40,44 @@ export function CaptureSheetHost() {
   );
 }
 
-type Captured = { key: number; title: string };
+type Captured = { key: number; title: string; saving: boolean };
 
-/** Enter saves and keeps the sheet open for the next item. */
+/**
+ * Enter saves and keeps the sheet open for the next item. Optimistic: the input clears
+ * and the item shows under "Just captured" at once; a failed save puts the text back.
+ */
 function CaptureForm() {
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [captured, setCaptured] = useState<Captured[]>([]);
-  const [pending, startTransition] = useTransition();
+  const nextKey = useRef(1);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = title.trim();
-    if (!text || pending) return;
+    if (!text) return;
+    const key = nextKey.current++;
     setError(null);
-    startTransition(async () => {
-      const result = await captureTask(text);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setTitle("");
-      setCaptured((list) => [{ key: Date.now(), title: text }, ...list]);
-    });
+    setTitle("");
+    setCaptured((list) => [{ key, title: text, saving: true }, ...list]);
+    void captureTask(text).then(
+      (result) => settle(key, text, result.ok ? null : result.error),
+      () => settle(key, text, SAVE_FAILED),
+    );
+  }
+
+  function settle(key: number, text: string, failure: string | null) {
+    if (failure === null) {
+      setCaptured((list) =>
+        list.map((item) =>
+          item.key === key ? { ...item, saving: false } : item,
+        ),
+      );
+      return;
+    }
+    setCaptured((list) => list.filter((item) => item.key !== key));
+    setTitle((current) => (current === "" ? text : current));
+    setError(failure);
   }
 
   return (
@@ -90,19 +100,20 @@ function CaptureForm() {
         </label>
         <button
           type="submit"
-          disabled={pending || title.trim() === ""}
-          className="flex h-14 items-center justify-center gap-2 rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
+          disabled={title.trim() === ""}
+          className="flex h-14 items-center justify-center gap-2 rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground uppercase disabled:opacity-60"
         >
           <PlusIcon size={20} strokeWidth={2.4} />
-          SAVE TO INBOX
+          Save to inbox
         </button>
+        {/* Always mounted, so a new error is announced when it appears. */}
         <p
           id="capture-hint"
+          aria-live="polite"
           className={cn(
             "text-[13px]",
             error ? "font-semibold text-destructive" : "text-muted-foreground",
           )}
-          role={error ? "alert" : undefined}
         >
           {error ?? "Enter saves and keeps the sheet open for the next one."}
         </p>
@@ -114,14 +125,23 @@ function CaptureForm() {
         >
           <h3
             id="just-captured"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase"
           >
-            JUST CAPTURED
+            Just captured
           </h3>
           <ul className="flex flex-col gap-1">
             {captured.map((item) => (
-              <li key={item.key} className="text-sm">
+              <li
+                key={item.key}
+                className={cn(
+                  "text-sm",
+                  item.saving && "text-muted-foreground",
+                )}
+              >
                 {item.title}
+                {item.saving ? (
+                  <span className="sr-only"> (saving)</span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -130,3 +150,5 @@ function CaptureForm() {
     </div>
   );
 }
+
+const SAVE_FAILED = "Couldn't save. Check your connection and try again.";

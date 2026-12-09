@@ -20,7 +20,7 @@ test("the title switches spaces, and the app reopens in the last one", async ({
   await page
     .getByRole("button", { name: "Switch space, current: Health" })
     .click();
-  await page.getByRole("menuitemradio", { name: /^Life/ }).click();
+  await page.getByRole("link", { name: /^Life/ }).click();
 
   await expect(page).toHaveURL(/\/life$/);
   await expect(page.getByRole("heading", { name: "TOP 3" })).toBeVisible();
@@ -36,11 +36,15 @@ test("the title switches spaces, and the app reopens in the last one", async ({
   await page
     .getByRole("button", { name: "Switch space, current: Life" })
     .click();
-  await page.getByRole("menuitemradio", { name: /^Health/ }).click();
+  await page.getByRole("link", { name: /^Health/ }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(
     page.getByRole("button", { name: "Switch space, current: Health" }),
   ).toBeVisible();
+  const cookies = await page.context().cookies();
+  expect(cookies.find((cookie) => cookie.name === "space")?.value).toBe(
+    "health",
+  );
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
 });
@@ -79,7 +83,7 @@ test("Today's Focus card completes a task, with Undo", async ({ page }) => {
   await insertLifeTasks([{ title, list: "next", starred: true }]);
 
   await page.goto("/");
-  const card = page.getByRole("region", { name: /^FOCUS TODAY/ });
+  const card = page.getByRole("region", { name: /^focus today/i });
   await expect(visible(card.getByText(title))).toBeVisible();
 
   await Promise.all([
@@ -101,7 +105,26 @@ test("Today's Focus card completes a task, with Undo", async ({ page }) => {
   await expect(page).toHaveURL(/\/life$/);
   await expect(
     visible(
-      page.getByRole("region", { name: /^ALSO ON FOCUS/ }).getByText(title),
+      page.getByRole("region", { name: /^also on focus/i }).getByText(title),
     ),
   ).toBeVisible();
+});
+
+test.describe("tablet and desktop", () => {
+  test.use({ viewport: { width: 1180, height: 820 }, isMobile: false });
+
+  test("the sidebar's primary button follows the space", async ({ page }) => {
+    await page.goto("/life/lists");
+    const sidebar = page.getByRole("navigation", { name: "Main" });
+    await expect(sidebar.getByRole("link", { name: "Add food" })).toHaveCount(
+      0,
+    );
+    await sidebar.getByRole("button", { name: "Capture" }).click();
+    await expect(page.getByRole("dialog", { name: "Capture" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await sidebar.getByRole("link", { name: "Today" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(sidebar.getByRole("link", { name: "Add food" })).toBeVisible();
+  });
 });

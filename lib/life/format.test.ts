@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dueLabel, taskMeta } from "./format";
+import { dueLabel, focusDetail, taskMeta } from "./format";
 
 // Thursday
 const TODAY = "2026-12-10";
@@ -39,5 +39,25 @@ describe("taskMeta", () => {
     expect(
       taskMeta({ projectName: null, dueDate: null, tags: [] }, TODAY),
     ).toBe("");
+  });
+});
+
+describe("focusDetail", () => {
+  const base = { projectName: "Car sale", dueDate: null, tags: ["home"] };
+
+  it("says why a task is on Focus after its project", () => {
+    expect(
+      focusDetail({ ...base, dueDate: "2026-12-08" }, "overdue", TODAY),
+    ).toBe("Car sale · overdue since Tue");
+    expect(focusDetail({ ...base, dueDate: TODAY }, "due_today", TODAY)).toBe(
+      "Car sale · due today",
+    );
+    expect(focusDetail(base, "from_today", TODAY)).toBe(
+      "Car sale · scheduled for today",
+    );
+  });
+
+  it("shows the usual line for starred tasks", () => {
+    expect(focusDetail(base, "starred", TODAY)).toBe("Car sale · @home");
   });
 });

@@ -1,17 +1,13 @@
 import { SpaceHeader } from "@/components/spaces/space-header";
 import type { AppUser } from "@/lib/auth/session";
-import { userToday } from "@/lib/dates/user-today";
 import { userInitial } from "@/lib/profile/user-initial";
 
 /** "LIFE ▾" and the avatar, on Life's start screens (Focus, Lists, Projects, Review). */
 export function LifeHeader({ user }: { user: AppUser }) {
   return (
-    <SpaceHeader
-      space="life"
-      userId={user.id}
-      today={userToday(user)}
-      initial={userInitial(user.displayName)}
-    />
+    <header>
+      <SpaceHeader space="life" initial={userInitial(user.displayName)} />
+    </header>
   );
 }
 

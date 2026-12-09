@@ -30,6 +30,7 @@ export function CompleteTaskButton({
   const [, startTransition] = useTransition();
 
   function complete() {
+    if (done) return;
     setError(null);
     startTransition(async () => {
       setDone(true);
@@ -38,12 +39,9 @@ export function CompleteTaskButton({
         setError(result.error);
         return;
       }
-      showUndoToast(`Done: ${title}`, () => {
-        startTransition(async () => {
-          const undone = await reopenTask(taskId);
-          if (!undone.ok) setError(undone.error);
-        });
-      });
+      if (!result.changed) return;
+      // The row leaves the list on refresh, so Undo reports its own failure (toast).
+      showUndoToast(`Done: ${title}`, () => reopenTask(taskId));
     });
   }
 
@@ -52,7 +50,8 @@ export function CompleteTaskButton({
       <button
         type="button"
         onClick={complete}
-        disabled={done}
+        // Not `disabled`: that would drop keyboard focus to the page.
+        aria-disabled={done || undefined}
         aria-label={`Complete: ${title}`}
         className={cn(
           "flex items-center justify-center",

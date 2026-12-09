@@ -5,10 +5,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 /** Long enough to read and reach the button, short enough not to linger. */
 export const UNDO_TOAST_MS = 5000;
 
+/** What Undo runs; a result with ok: false shows "Couldn't undo" instead of failing silently. */
+type UndoAction = () => void | Promise<{ ok: boolean } | void>;
+
 type Toast = {
   id: number;
   message: string;
-  undo: () => void;
+  /** null for a plain message (no Undo button) */
+  undo: UndoAction | null;
   /** Where focus goes back to after Undo (the control that made the change). */
   returnFocus: HTMLElement | null;
 };
@@ -29,7 +33,7 @@ function subscribe(listener: () => void) {
 }
 
 /** Opens the app's undo toast for a change that is already saved. */
-export function showUndoToast(message: string, undo: () => void) {
+export function showUndoToast(message: string, undo: UndoAction) {
   const active = document.activeElement;
   setCurrent({
     id: nextId++,
@@ -61,12 +65,20 @@ export function UndoToastHost() {
     return () => clearTimeout(timer);
   }, [toast, paused]);
 
-  function undo() {
-    if (!toast) return;
+  async function undo() {
+    if (!toast?.undo) return;
     setCurrent(null);
     setPaused(false);
-    toast.returnFocus?.focus();
-    toast.undo();
+    restoreFocus(toast.returnFocus);
+    const result = await toast.undo();
+    if (result && !result.ok) {
+      setCurrent({
+        id: nextId++,
+        message: UNDO_FAILED,
+        undo: null,
+        returnFocus: null,
+      });
+    }
   }
 
   return (
@@ -84,15 +96,39 @@ export function UndoToastHost() {
       {toast ? (
         <div className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-inverse py-1 pr-1 pl-4 text-sm text-inverse-foreground shadow-lg">
           <span className="min-w-0 flex-1 break-words">{toast.message}</span>
-          <button
-            type="button"
-            onClick={undo}
-            className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-bold"
-          >
-            Undo
-          </button>
+          {toast.undo ? (
+            <button
+              type="button"
+              onClick={undo}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-bold"
+            >
+              Undo
+            </button>
+          ) : (
+            <span className="min-h-11" />
+          )}
         </div>
       ) : null}
     </div>
   );
+}
+
+const UNDO_FAILED = "Couldn't undo. Check your connection and try again.";
+
+/**
+ * Back to the control that made the change, or, when it's gone (a completed task leaves
+ * its list), to the page's heading, so keyboard and screen reader users keep their place.
+ */
+function restoreFocus(target: HTMLElement | null) {
+  if (target?.isConnected) {
+    target.focus();
+    return;
+  }
+  // Next keeps the previous page mounted but hidden: take the heading on screen.
+  const heading = [...document.querySelectorAll<HTMLElement>("main h1")].find(
+    (element) => element.getClientRects().length > 0,
+  );
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
 }
