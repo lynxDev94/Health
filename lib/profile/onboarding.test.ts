@@ -76,5 +76,9 @@ describe("onboardingReturnPath", () => {
     );
     expect(onboardingReturnPath("//evil.example")).toBe(DEFAULT_RETURN_PATH);
     expect(onboardingReturnPath("/onboarding/goal")).toBe(DEFAULT_RETURN_PATH);
+    expect(onboardingReturnPath("/./onboarding/goal")).toBe(
+      DEFAULT_RETURN_PATH,
+    );
+    expect(onboardingReturnPath("/x/../onboarding")).toBe(DEFAULT_RETURN_PATH);
   });
 });
