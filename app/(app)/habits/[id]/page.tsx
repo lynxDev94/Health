@@ -7,7 +7,7 @@ import { BackLink } from "@/components/calendar/back-link";
 import { HabitDayGrid } from "@/components/habits/habit-day-grid";
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
-import { getHabitsData, getSlipDates } from "@/lib/habits/queries";
+import { getHabitDetailData } from "@/lib/habits/queries";
 import { habitIdSchema } from "@/lib/habits/schema";
 import {
   buildHabitDetail,
@@ -26,11 +26,10 @@ export default async function HabitDetailPage({
 
   const user = await requireAppUser();
   const today = userToday(user);
-  const [data, slipDates] = await Promise.all([
-    getHabitsData(user.id, today),
-    getSlipDates(user.id, habitId.data),
-  ]);
-  const detail = buildHabitDetail(data, habitId.data, today, slipDates);
+  const loaded = await getHabitDetailData(user.id, habitId.data, today);
+  const detail = loaded
+    ? buildHabitDetail(loaded.data, habitId.data, today, loaded.slipDates)
+    : null;
   if (!detail) notFound();
   const { view, streak } = detail;
   const { habit } = view;

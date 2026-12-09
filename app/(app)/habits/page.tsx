@@ -64,6 +64,7 @@ export default async function HabitsPage() {
                 id: habit.id,
                 name: habit.name,
                 type: habit.type,
+                perWeek: habit.frequency === "per_week",
                 days: days.map(({ date, state }) => ({ date, state })),
               }))}
             />

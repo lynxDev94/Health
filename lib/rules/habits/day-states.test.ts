@@ -73,6 +73,13 @@ describe("canEditHabitDay", () => {
     expect(canEditHabitDay(habit, "2026-12-10", TODAY)).toBe(false);
   });
 
+  it("refuses days a set-days habit isn't scheduled on", () => {
+    // Mon/Wed/Fri; 2026-12-08 is a Tuesday.
+    const setDays = makeHabit({ frequency: "set_days", days: [1, 3, 5] });
+    expect(canEditHabitDay(setDays, "2026-12-08", TODAY)).toBe(false);
+    expect(canEditHabitDay(setDays, "2026-12-07", TODAY)).toBe(true);
+  });
+
   it("refuses days before the start and amount habits", () => {
     expect(
       canEditHabitDay(

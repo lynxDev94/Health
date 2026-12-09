@@ -13,7 +13,11 @@ import {
   habitFormSchema,
   habitIdSchema,
 } from "@/lib/habits/schema";
-import { HABIT_TYPES } from "@/lib/habits/types";
+import {
+  HABIT_FREQUENCIES,
+  HABIT_TYPES,
+  type IsoWeekday,
+} from "@/lib/habits/types";
 import { canEditHabitDay } from "@/lib/rules/habits/day-states";
 import { createClient } from "@/lib/supabase/server";
 
@@ -101,7 +105,7 @@ export async function updateHabit(
   if (!data?.length) return { error: "Habit not found.", values };
 
   refreshHabitPages();
-  redirect("/habits");
+  redirect(`/habits/${id.data}`);
 }
 
 export async function archiveHabit(habitId: string): Promise<ActionResult> {
@@ -214,9 +218,11 @@ const setDaySchema = z.object({
   marked: z.boolean(),
 });
 
-const habitTypeRowSchema = z.object({
+const habitDayRowSchema = z.object({
   type: z.enum(HABIT_TYPES),
   start_date: isoDateSchema,
+  frequency: z.enum(HABIT_FREQUENCIES),
+  days: z.array(z.number().int().min(1).max(7)).nullable(),
 });
 
 /**
@@ -235,17 +241,26 @@ export async function setHabitDay(
 
   const { data: row, error: readError } = await supabase
     .from("habits")
-    .select("type, start_date")
+    .select("type, start_date, frequency, days")
     .eq("id", input.data.habitId)
     .eq("user_id", user.id)
     .is("archived_at", null)
     .maybeSingle();
   if (readError) return { ok: false, error: SAVE_FAILED };
-  const habit = habitTypeRowSchema.safeParse(row);
+  const habit = habitDayRowSchema.safeParse(row);
   if (!habit.success) return { ok: false, error: "Habit not found." };
-  const { type, start_date: startDate } = habit.data;
-  if (!canEditHabitDay({ type, startDate }, input.data.date, today)) {
-    return { ok: false, error: "Only the last 7 days can be changed." };
+  const { type, start_date: startDate, frequency, days } = habit.data;
+  const schedule = {
+    type,
+    startDate,
+    frequency,
+    days: days as IsoWeekday[] | null,
+  };
+  if (!canEditHabitDay(schedule, input.data.date, today)) {
+    return {
+      ok: false,
+      error: "Only scheduled days in the last 7 days can be changed.",
+    };
   }
 
   const slip = type === "avoid";

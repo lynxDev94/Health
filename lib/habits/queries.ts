@@ -163,26 +163,57 @@ export async function getHabit(
 
 const slipRowSchema = z.object({ date: z.string() });
 
+export type HabitDetailData = {
+  /** The one habit and its own logs, shaped like the list's data. */
+  data: HabitsData;
+  /** Every slip (avoid habits), newest first, for the longest clean run. */
+  slipDates: IsoDate[];
+};
+
 /**
- * Every slip of one avoid habit, newest first, for its longest streak. Capped at one
- * page: a longest clean run never hides behind 1000 newer slips in practice.
+ * One active habit with its logs from the last HISTORY_DAYS days (at most ~400 rows, one
+ * page) and its slips, or null if it isn't the caller's.
  */
-export async function getSlipDates(
+export async function getHabitDetailData(
   userId: string,
   habitId: string,
-): Promise<IsoDate[]> {
+  today: IsoDate,
+): Promise<HabitDetailData | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("habit_logs")
-    .select("date")
-    .eq("user_id", userId)
-    .eq("habit_id", habitId)
-    .eq("slip", true)
-    .order("date", { ascending: false })
-    .range(0, PAGE_SIZE - 1);
-  if (error) throw new Error("Could not load slips.");
-  return z
+  const [habit, logs, slips] = await Promise.all([
+    getHabit(userId, habitId),
+    supabase
+      .from("habit_logs")
+      .select(LOG_COLUMNS)
+      .eq("user_id", userId)
+      .eq("habit_id", habitId)
+      .gte("date", addDays(today, -HISTORY_DAYS))
+      .lte("date", today)
+      .order("date", { ascending: false })
+      .range(0, PAGE_SIZE - 1),
+    // One page of slips covers years; past 1000 slips the longest run could overstate.
+    supabase
+      .from("habit_logs")
+      .select("date")
+      .eq("user_id", userId)
+      .eq("habit_id", habitId)
+      .eq("slip", true)
+      .order("date", { ascending: false })
+      .range(0, PAGE_SIZE - 1),
+  ]);
+  if (logs.error || slips.error) throw new Error("Could not load the habit.");
+  if (!habit) return null;
+
+  const slipDates = z
     .array(slipRowSchema)
-    .parse(data)
+    .parse(slips.data)
     .map((row) => row.date);
+  return {
+    data: {
+      habits: [habit],
+      logs: z.array(logRowSchema).parse(logs.data).map(toLog),
+      lastSlips: new Map(slipDates[0] ? [[habit.id, slipDates[0]]] : []),
+    },
+    slipDates,
+  };
 }

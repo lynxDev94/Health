@@ -80,7 +80,10 @@ export function HabitDayGrid({
           );
         })}
       </ol>
-      <HabitDayLegend type={habit.type} />
+      <HabitDayLegend
+        type={habit.type}
+        perWeek={habit.frequency === "per_week"}
+      />
       {editable ? (
         <p className="text-[13px] text-muted-foreground">
           {habit.type === "avoid"

@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 
 import { setHabitDone } from "@/app/(app)/habits/actions";
-import { useUndoToast } from "@/components/ui/undo-toast";
+import { showUndoToast } from "@/components/ui/undo-toast";
 import { cn } from "@/lib/utils";
 
 type HabitCheckButtonProps = {
@@ -22,7 +22,6 @@ export function HabitCheckButton({
   const [optimisticDone, setOptimisticDone] = useOptimistic(done);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const { show, toast } = useUndoToast();
 
   function save(next: boolean) {
     setError(null);
@@ -30,7 +29,7 @@ export function HabitCheckButton({
       setOptimisticDone(next);
       const result = await setHabitDone(habitId, next);
       if (!result.ok) setError(result.error);
-      else if (!next) show(`Unticked: ${name}`, () => save(true));
+      else if (!next) showUndoToast(`Unticked: ${name}`, () => save(true));
     });
   }
 
@@ -69,7 +68,6 @@ export function HabitCheckButton({
           Not saved
         </span>
       ) : null}
-      {toast}
     </span>
   );
 }

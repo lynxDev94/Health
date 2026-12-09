@@ -29,6 +29,7 @@ export type HeatmapHabit = {
   id: string;
   name: string;
   type: HabitType;
+  perWeek: boolean;
   days: readonly { date: IsoDate; state: HabitDayState }[];
 };
 
@@ -129,7 +130,7 @@ function HabitDays({ habit, today }: { habit: HeatmapHabit; today: IsoDate }) {
           );
         })}
       </ol>
-      <HabitDayLegend type={habit.type} />
+      <HabitDayLegend type={habit.type} perWeek={habit.perWeek} />
     </>
   );
 }

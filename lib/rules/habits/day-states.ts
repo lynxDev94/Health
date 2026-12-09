@@ -52,17 +52,18 @@ export function habitDays(
 }
 
 /**
- * Whether a day can be changed after the fact: today and the 6 days before, not before
- * the habit started. Amount habits log with "+" only, so their days can't be toggled.
+ * Whether a day can be changed after the fact: today and the 6 days before, when the
+ * habit is scheduled that day (so not before its start). Amount habits log with "+"
+ * only, so their days can't be toggled.
  */
 export function canEditHabitDay(
-  habit: Pick<Habit, "type" | "startDate">,
+  habit: Pick<Habit, "type" | "startDate" | "frequency" | "days">,
   date: IsoDate,
   today: IsoDate,
 ): boolean {
-  if (habit.type === "amount") return false;
+  if (habit.type === "amount" || !isScheduledOn(habit, date)) return false;
   const age = daysBetween(date, today);
-  return age >= 0 && age < EDITABLE_HABIT_DAYS && date >= habit.startDate;
+  return age >= 0 && age < EDITABLE_HABIT_DAYS;
 }
 
 /** The state a day shows once its mark is set or cleared (what a tap will lead to). */

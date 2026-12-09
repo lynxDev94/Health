@@ -30,6 +30,23 @@ test("create a habit, check it off, and it stays checked after reload", async ({
     page.getByRole("button", { name: `${name}: done today. Undo` }),
   ).toHaveAttribute("aria-pressed", "true");
 
+  // Tapping it again unticks it, with an Undo toast that ticks it back.
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    page.getByRole("button", { name: `${name}: done today. Undo` }).click(),
+  ]);
+  await expect(check).toHaveAttribute("aria-pressed", "false");
+  const toast = page
+    .getByRole("status")
+    .filter({ hasText: `Unticked: ${name}` });
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.ok()),
+    toast.getByRole("button", { name: "Undo" }).click(),
+  ]);
+  await expect(
+    page.getByRole("button", { name: `${name}: done today. Undo` }),
+  ).toHaveAttribute("aria-pressed", "true");
+
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "HABITS THIS WEEK" }),

@@ -91,14 +91,26 @@ const LEGEND: { state: HabitDayState; label: string }[] = [
   { state: "off", label: "Not scheduled" },
 ];
 
-/** Legend for a single habit's grid; avoid habits show "Clean" and "Slip". */
-export function HabitDayLegend({ type }: { type: HabitType }) {
+/**
+ * Legend for a single habit's grid: avoid habits show "Clean" and "Slip"; per-week
+ * habits have no missed days.
+ */
+export function HabitDayLegend({
+  type,
+  perWeek,
+}: {
+  type: HabitType;
+  perWeek: boolean;
+}) {
   const items =
     type === "avoid"
       ? LEGEND.filter((item) => item.state !== "missed").map((item) =>
           item.state === "done" ? { ...item, label: "Clean" } : item,
         )
-      : LEGEND.filter((item) => item.state !== "slip");
+      : LEGEND.filter(
+          (item) =>
+            item.state !== "slip" && !(perWeek && item.state === "missed"),
+        );
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
       {items.map((item) => (

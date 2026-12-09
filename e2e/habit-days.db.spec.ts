@@ -21,7 +21,7 @@ async function clickAndSave(page: Page, click: () => Promise<void>) {
 }
 
 function streakTile(page: Page, term: string) {
-  return visible(page.locator("dt", { hasText: term }).locator("+ dd"));
+  return visible(page.locator(`dt:text-is("${term}") + dd`));
 }
 
 test("tick and untick yesterday on a habit's page, with Undo", async ({

@@ -3,7 +3,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 
 import { setHabitDay } from "@/app/(app)/habits/actions";
-import { useUndoToast } from "@/components/ui/undo-toast";
+import { showUndoToast } from "@/components/ui/undo-toast";
 import type { HabitType } from "@/lib/habits/types";
 import type { HabitDayCell } from "@/lib/habits/view-model";
 import { type HabitDayState, isMarkedDay } from "@/lib/rules/habits/day-mark";
@@ -45,7 +45,6 @@ export function HabitDayButton({
   const [state, setOptimisticState] = useOptimistic(cell.state);
   const [error, setError] = useState(false);
   const [, startTransition] = useTransition();
-  const { show, toast } = useUndoToast();
   const marked = isMarkedDay(type, state);
 
   function save(next: HabitDayState, previous: HabitDayState) {
@@ -63,7 +62,7 @@ export function HabitDayButton({
       // Undo where the tap took something away: a tick, or a clean day.
       const lost = type === "avoid" ? markNext : !markNext;
       if (lost) {
-        show(
+        showUndoToast(
           type === "avoid"
             ? `Slip marked: ${name}, ${dayLabel}`
             : `Unticked: ${name}, ${dayLabel}`,
@@ -74,35 +73,34 @@ export function HabitDayButton({
   }
 
   return (
-    <>
-      <button
-        type="button"
-        aria-pressed={marked}
-        aria-label={[
-          type === "avoid"
-            ? `Slip: ${name}, ${dayLabel}`
-            : `${name} done, ${dayLabel}`,
-          error ? "Not saved, try again" : null,
-        ]
-          .filter(Boolean)
-          .join(". ")}
-        title={`${dayLabel}: ${dayStateLabel(type, state, isToday)}`}
-        onClick={() =>
-          save(state === cell.state ? cell.toggled : cell.state, state)
-        }
-        className={cn(
-          dayCellClass(state, isToday),
-          variant === "row"
-            ? `relative ${ROW_CELL_CLASS} after:absolute after:-inset-x-[3px] after:-inset-y-[9px]`
-            : GRID_CELL_CLASS,
-          error && "ring-2 ring-destructive",
-        )}
-      >
-        {variant === "grid" ? (
-          <GridCellContent date={cell.date} state={state} />
-        ) : null}
-      </button>
-      {toast}
-    </>
+    <button
+      type="button"
+      aria-pressed={marked}
+      aria-label={[
+        type === "avoid"
+          ? `Slip: ${name}, ${dayLabel}`
+          : `${name} done, ${dayLabel}`,
+        error ? "Not saved, try again" : null,
+      ]
+        .filter(Boolean)
+        .join(". ")}
+      title={`${dayLabel}: ${dayStateLabel(type, state, isToday)}`}
+      onClick={() => {
+        // Two states per day; a second tap while the first is saving goes back.
+        const next = state === cell.state ? cell.toggled : cell.state;
+        save(next, state);
+      }}
+      className={cn(
+        dayCellClass(state, isToday),
+        variant === "row"
+          ? `relative ${ROW_CELL_CLASS} after:absolute after:-inset-x-[3px] after:-inset-y-[9px]`
+          : GRID_CELL_CLASS,
+        error && "ring-2 ring-destructive",
+      )}
+    >
+      {variant === "grid" ? (
+        <GridCellContent date={cell.date} state={state} />
+      ) : null}
+    </button>
   );
 }

@@ -4,6 +4,7 @@ import { ColorModeSync } from "@/components/color-mode-sync";
 import { ForegroundRefresh } from "@/components/foreground-refresh";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { Sidebar, SidebarView } from "@/components/nav/sidebar";
+import { UndoToastHost } from "@/components/ui/undo-toast";
 import { requireAppUser } from "@/lib/auth/session";
 import { userInitial } from "@/lib/profile/user-initial";
 
@@ -38,6 +39,7 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
     >
       <ColorModeSync mode={user.colorMode} />
       <ForegroundRefresh />
+      <UndoToastHost />
       {children}
     </AppShell>
   );
