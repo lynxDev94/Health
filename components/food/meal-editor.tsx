@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, Info, Plus } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
 import { Column, Columns } from "@/components/layout/columns";
@@ -52,6 +52,8 @@ export function MealEditor(props: MealEditorProps) {
     props.items.map((item) => ({ ...item, editing: props.startEditing })),
   );
   const [mealType, setMealType] = useState<MealType>(props.mealType);
+  // Its own radio group: a copy of this screen kept hidden for Back must not share it.
+  const mealGroup = `mealType${useId()}`;
   const [save, setSave] = useState(false);
   const [saveName, setSaveName] = useState(props.savedName ?? "");
   const { pending, error, run } = useAction();
@@ -177,7 +179,7 @@ export function MealEditor(props: MealEditorProps) {
                 <Chip
                   key={value}
                   type="radio"
-                  name="mealType"
+                  name={mealGroup}
                   value={value}
                   checked={mealType === value}
                   onChange={() => setMealType(value)}

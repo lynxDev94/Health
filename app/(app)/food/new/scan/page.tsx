@@ -29,7 +29,7 @@ export default async function ScanPage({
   const requestedMeal = mealTypeSchema.safeParse(params.meal);
   const mealType = requestedMeal.success
     ? requestedMeal.data
-    : defaultMealType(hourInZone(user.timezone));
+    : defaultMealType(hourInZone(user.timezone), user.dayStartHour);
   const kind: ScanKind = SCAN_KINDS.find((k) => k === params.kind) ?? "photo";
 
   const [{ targets }, eaten] = await Promise.all([
