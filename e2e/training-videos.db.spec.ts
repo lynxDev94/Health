@@ -25,10 +25,7 @@ const TEST_VIDEO = "Test video abcdefghijk";
 async function removeTestVideo(page: Page) {
   await page.goto("/train/follow-along");
   const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
-  // The streamed page can leave a hidden copy of the heading.
-  await expect(
-    visible(page.getByText(/^\d+ VIDEOS?$/)).filter({ visible: true }),
-  ).toBeVisible();
+  await expect(visible(page.getByText(/^\d+ VIDEOS?$/))).toBeVisible();
   if (!(await card.isVisible())) return;
   page.once("dialog", (dialog) => void dialog.accept());
   await card.getByRole("button", { name: `Remove ${TEST_VIDEO}` }).click();
@@ -152,14 +149,10 @@ test("add and remove an own video", async ({ page }) => {
   const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
   const title = TEST_VIDEO;
 
-  // Visible only: Next can keep the previous visit to this page mounted but hidden.
   const form = visible(page.locator("form")).filter({
     hasText: "YouTube link",
-    visible: true,
   });
-  await visible(page.getByText("Add your own video"))
-    .filter({ visible: true })
-    .click();
+  await visible(page.getByText("Add your own video")).click();
   await visible(form.getByLabel("YouTube link")).fill(
     "https://youtu.be/abcdefghijk",
   );
