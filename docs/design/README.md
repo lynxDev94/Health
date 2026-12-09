@@ -23,6 +23,23 @@ Source of truth for each screen is the `.dc.html` file in this folder. They are 
 | 13 | Profile / settings | `13-settings.dc.html` | Done |
 | 14 | Body & goals (weekly weigh-ins, goal profile) | `14-body-goals.dc.html` | Done |
 
+## Life (GTD) screens
+
+Second space next to Health, same tokens and components. Chosen options: **1B** (title menu switch), **2B** (Focus as top 3), **3A** (Lists hub).
+
+| # | Screen | File | Status |
+|---|--------|------|--------|
+| 15 | Space switch: tap "HEALTH ▾" / "LIFE ▾" title to switch spaces (more spaces like Budget can be added later) | `15-life-switch.dc.html` | Done |
+| 16 | Focus: top 3 cards + also starred; "Pick today's 3" sheet | `16a-life-focus.dc.html`, `16b-life-pick-top3.dc.html` | Done |
+| 17 | Lists: hub tiles (Inbox, Next, Waiting, Scheduled, Someday, Notes) + tags; Next (filter button "All tags ▾", group by Project / Tag, show completed, undo toast); Waiting; Scheduled; Someday; Notes | `17a`–`17f-life-*.dc.html` | Done |
+| 18 | Projects list + project detail | `18a-life-projects.dc.html`, `18b-life-project-detail.dc.html` | Done |
+| 19 | Capture sheet (the + button), inbox processing one by one, task detail sheet | `19a`–`19c-life-*.dc.html` | Done |
+| 20 | Weekly review (guided 7 steps) | `20-life-weekly-review.dc.html` | Done |
+
+Life bottom bar: **Focus · Lists · (+) Capture · Projects · Review**. Health keeps its own bottom bar.
+Not drawn (build from the patterns above): note editor, search, tag management, Siri/Shortcut token in Settings, empty states, tablet/desktop (use the existing sidebar layout with a Life section).
+Task data shown in the designs is placeholder content.
+
 `explorations/` holds the rejected Today directions (A: rings dark, B: clean bars light) for reference only.
 
 ## Design tokens (Bold sporty, default theme)

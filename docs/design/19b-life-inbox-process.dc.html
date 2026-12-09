@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox — process one by one</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FF7A2E}a:hover{color:#FFA06A}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111214; color: #F5F3EF; font-family: Inter, system-ui, sans-serif">
+<div style="padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; justify-content: space-between; align-items: center">
+<a href="#" style="height: 44px; padding-right: 12px; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: #F5F3EF; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>Inbox</a><span style="font-size: 13px; color: #A3A6AB">3 left after this</span></div>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 44px; line-height: 0.9; font-weight: 800">PROCESS<span style="color: {{accent}}"> 1/4</span></h1><div style="height: 6px; border-radius: 3px; background: #2A2C30"><div style="width: 25%; height: 100%; border-radius: 3px; background: {{accent}}"></div></div><section style="background: #17181B; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #A3A6AB">Captured Tue 22:14 · via Siri</span>
+<label for="inbox-title" style="position: absolute; left: -9999px">Item</label>
+<input id="inbox-title" type="text" value="dentist for 2026?" style="border: 0; background: transparent; color: #F5F3EF; padding: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 34px; font-weight: 800">
+<span style="font-size: 14px; color: #A3A6AB">Rename it as an action if you can: “Book dentist check-up”.</span>
+</section><div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #A3A6AB">WHAT IS IT?</span></div><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px"><button style="min-height: 60px; border-radius: 16px; background: {{accent}}; color: #111214; border: 0; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Next action</span><span style="display: block; font-size: 11px; color: #111214; font-weight: 500">Do when there’s time</span></span></button><button style="min-height: 60px; border-radius: 16px; background: #17181B; color: #F5F3EF; border: 1px solid #2A2C30; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Do it now</span><span style="display: block; font-size: 11px; color: #A3A6AB; font-weight: 500">Under 2 minutes</span></span></button><button style="min-height: 60px; border-radius: 16px; background: #17181B; color: #F5F3EF; border: 1px solid #2A2C30; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Schedule</span><span style="display: block; font-size: 11px; color: #A3A6AB; font-weight: 500">Show from a date</span></span></button><button style="min-height: 60px; border-radius: 16px; background: #17181B; color: #F5F3EF; border: 1px solid #2A2C30; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h.01M12 12h.01M16 12h.01"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Waiting for</span><span style="display: block; font-size: 11px; color: #A3A6AB; font-weight: 500">Someone else</span></span></button><button style="min-height: 60px; border-radius: 16px; background: #17181B; color: #F5F3EF; border: 1px solid #2A2C30; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Someday</span><span style="display: block; font-size: 11px; color: #A3A6AB; font-weight: 500">Maybe later</span></span></button><button style="min-height: 60px; border-radius: 16px; background: #17181B; color: #F5F3EF; border: 1px solid #2A2C30; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M9 12h6M9 16h6"></path></svg><span><span style="display: block; font-size: 14px; font-weight: 700">Note</span><span style="display: block; font-size: 11px; color: #A3A6AB; font-weight: 500">Not a task</span></span></button></div><div style="display: flex; gap: 8px; flex-wrap: wrap"><button style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600; flex-shrink: 0">+ Project</button><button style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600; flex-shrink: 0">+ @phone</button><button style="height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #2A2C30; background: transparent; color: #C9CCD0; font-size: 13px; font-weight: 600; flex-shrink: 0">Focus</button></div><button style="height: 44px; border: 0; background: transparent; color: #A3A6AB; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>Delete</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF7A2E","options":["#FF7A2E","#C6F25B","#FFD23F","#7CC4FF"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#FF7A2E' };
+}
+}
+</script>
+</body>
+</html>
