@@ -334,12 +334,14 @@ function ItemName({ name }: { name: string }) {
       type="button"
       aria-expanded={full}
       onClick={() => setFull((value) => !value)}
-      className={cn(
-        "block min-h-11 w-full py-1 text-left text-[15px] leading-snug font-semibold break-words",
-        !full && "line-clamp-2",
-      )}
+      className="block min-h-11 w-full py-1 text-left text-[15px] leading-snug font-semibold"
     >
-      {name}
+      <span
+        data-item-name
+        className={cn("block break-words", !full && "line-clamp-2")}
+      >
+        {name}
+      </span>
     </button>
   );
 }
