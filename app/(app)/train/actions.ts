@@ -549,6 +549,7 @@ export async function discardSession(
   const { user, supabase } = await context();
   const id = uuidSchema.safeParse(sessionId);
   if (!id.success) return { ok: false, error: INVALID };
+  const then = z.enum(["train", "today"]).catch("train").parse(after);
 
   const { error } = await supabase
     .from("workout_sessions")
@@ -559,7 +560,7 @@ export async function discardSession(
   if (error) return { ok: false, error: SAVE_FAILED };
 
   revalidatePath("/", "layout");
-  redirect(after === "today" ? "/" : "/train");
+  redirect(then === "today" ? "/" : "/train");
 }
 
 export type ExerciseOption = {
@@ -1095,6 +1096,7 @@ const ANOTHER_OPEN = "Another workout is open. Finish or discard it first.";
 /** Today's plan row the draft was opened from, if it is still today's and not done. */
 async function plannedForDraft(
   supabase: Supabase,
+  userId: string,
   today: IsoDate,
   plannedSessionId: string | null,
   type: string,
@@ -1104,6 +1106,7 @@ async function plannedForDraft(
     .from("planned_sessions")
     .select("id")
     .eq("id", plannedSessionId)
+    .eq("user_id", userId)
     .eq("date", today)
     .eq("type", type)
     .eq("status", "planned")
@@ -1126,11 +1129,16 @@ async function openDraft(
     routineId: null,
     plannedSessionId: await plannedForDraft(
       supabase,
+      userId,
       today,
       draft.plannedSessionId,
       draft.type,
     ),
-    youtubeUrl: draft.youtubeUrl || null,
+    // Only the stopwatch types have a link field.
+    youtubeUrl:
+      SESSION_MODES[draft.type] === "stopwatch"
+        ? draft.youtubeUrl || null
+        : null,
     exercises: [],
     timed: SESSION_MODES[draft.type] === "timed" ? draft.timed : null,
     lighten: null,
@@ -1153,8 +1161,9 @@ export async function openDraftSession(
 ): Promise<OpenDraftResult> {
   const { user, today, supabase } = await context();
   const result = await openDraft(supabase, user.id, today, input);
-  // Today and Train now show the open workout; this page renders it in place.
-  if (result.ok) revalidatePath("/", "layout");
+  // Today and Train now show the open workout; this page renders it in place. When
+  // one is already open (e.g. a resend after a lost response), the refresh shows it.
+  revalidatePath("/", "layout");
   return result;
 }
 
@@ -1170,6 +1179,20 @@ export async function logDraftSession(
   const { draft, durationMinutes, rpe, notes, youtubeUrl } = parsed.data;
   if (draft.type === "youtube" && !youtubeUrl) {
     return { ok: false, error: "Add the YouTube link for this class." };
+  }
+  // A resend (the first response was lost) must not log the workout twice.
+  const { data: justLogged } = await supabase
+    .from("workout_sessions")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("type", draft.type)
+    .eq("date", today)
+    .eq("duration_seconds", durationMinutes * 60)
+    .gte("ended_at", new Date(Date.now() - RESEND_WINDOW_MS).toISOString())
+    .limit(1);
+  if (justLogged && justLogged.length > 0) {
+    revalidatePath("/", "layout");
+    redirect("/");
   }
 
   const opened = await openDraft(supabase, user.id, today, {

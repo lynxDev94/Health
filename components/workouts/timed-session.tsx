@@ -52,11 +52,7 @@ import {
 import { FinishForm } from "./finish-form";
 import { ManualLogForm } from "./manual-log-form";
 import { SetupActions } from "./setup-actions";
-import {
-  type SessionDraft,
-  newDraftSeed,
-  useDraftSession,
-} from "./use-draft-session";
+import { type SessionDraft, useDraftSession } from "./use-draft-session";
 import { useWakeLock } from "./use-wake-lock";
 import { WorkoutsSkeleton } from "./workouts-skeleton";
 
@@ -87,24 +83,27 @@ export function TimedSession({
   combos,
   draft,
 }: TimedSessionProps) {
-  const { sessionId, startedAt, opening, openError, open } = useDraftSession(
-    givenId,
-    givenStartedAt,
-  );
+  // A draft keeps its setup in memory only, until Start creates the session.
+  const [draftState, setDraftState] = useState<IntervalState | null>(null);
+  const { sessionId, startedAt, draftSeed, openError, open, show } =
+    useDraftSession(givenId, givenStartedAt, () => setDraftState(null));
   const [stored, setStored] = useStoredTimer(
     sessionId ?? "",
     parseIntervalState,
   );
   const hydrated = useHydrated();
-  // A draft keeps its setup in memory only, until Start creates the session.
-  const [draftState, setDraftState] = useState<IntervalState | null>(null);
-  const [draftSeed] = useState(newDraftSeed);
   const current = sessionId ? stored : draftState;
   const write = sessionId ? setStored : setDraftState;
   const seed = current?.seed ?? sessionId ?? draftSeed;
   const config = current?.config ?? initial;
   const run: Run = current?.run ?? { status: "setup" };
-  const storedSeed = current?.seed;
+  // A draft's seed travels with its timer into the session it creates.
+  const storedSeed = sessionId ? current?.seed : draftSeed;
+  // The timer as it is now, for storing once the session exists (Start doesn't wait).
+  const latestDraft = useRef(draftState);
+  useEffect(() => {
+    latestDraft.current = draftState;
+  }, [draftState]);
   const setRun = (next: Run) =>
     write({ config, run: next, ...(storedSeed ? { seed: storedSeed } : {}) });
   const setConfig = useCallback(
@@ -206,38 +205,37 @@ export function TimedSession({
   }
 
   async function start() {
-    // Sound unlocks only inside the tap, so before any wait.
     const s = enableSound();
-    if (!sessionId) {
-      if (!draft) return;
-      let at = 0;
-      const opened = await open(
-        () => callAction(() => openDraftSession({ ...draft, timed: config })),
-        (session) => {
-          at = Date.now();
-          // Under the new session, with the draft's seed (the same calls), so a
-          // reload or Resume picks the running timer up.
-          writeStoredTimer(session.sessionId, {
-            config,
-            run: {
-              status: "running",
-              startedAt: at,
-              pausedMs: 0,
-              pausedAt: null,
-            },
-            seed: draftSeed,
-          } satisfies IntervalState);
-        },
-      );
-      if (!opened) return;
-      if (bellOn) s.bell();
-      setNow(at);
-      return;
-    }
     if (bellOn) s.bell();
-    const at = Date.now();
+    const at = tapTime();
     setNow(at);
-    setRun({ status: "running", startedAt: at, pausedMs: 0, pausedAt: null });
+    const running: Run = {
+      status: "running",
+      startedAt: at,
+      pausedMs: 0,
+      pausedAt: null,
+    };
+    setRun(running);
+    if (!sessionId && draft) await openDraft();
+  }
+
+  /**
+   * Creates the draft's session while its timer already runs. Once it exists, the
+   * timer is stored under it (with the draft's seed: the same calls), so a reload or
+   * Resume picks it up. If it can't be created, the timer goes back to setup.
+   */
+  async function openDraft() {
+    if (!draft) return;
+    const opened = await open(() =>
+      callAction(() => openDraftSession({ ...draft, timed: config })),
+    );
+    if (opened) {
+      writeStoredTimer(opened.sessionId, latestDraft.current);
+      show(opened);
+    } else {
+      sounds.current?.stop();
+      setDraftState({ config, run: { status: "setup" }, seed: draftSeed });
+    }
   }
 
   function togglePause() {
@@ -473,10 +471,9 @@ export function TimedSession({
                 <button
                   type="button"
                   onClick={() => void start()}
-                  disabled={opening}
                   className="h-14 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
                 >
-                  {opening ? "STARTING…" : "START"}
+                  START
                 </button>
                 <p
                   role="status"
@@ -528,6 +525,14 @@ export function TimedSession({
       )}
     </div>
   );
+}
+
+/**
+ * The clock, read in a tap handler. (Called inline, the compiler takes Start for render
+ * code once it also creates the draft session.)
+ */
+function tapTime(): number {
+  return Date.now();
 }
 
 function ToggleButton({

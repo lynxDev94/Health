@@ -64,6 +64,7 @@ export async function getOpenSession(
         .from("planned_sessions")
         .select("minutes")
         .eq("id", session.planned_session_id)
+        .eq("user_id", userId)
         .maybeSingle()
     : { data: null };
   return {

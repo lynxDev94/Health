@@ -14,7 +14,7 @@ import {
   TIMED_DEFAULTS,
   type TimedDefaults,
 } from "@/lib/workouts/constants";
-import { getActiveSession, getSession } from "@/lib/workouts/queries";
+import { getOpenSession } from "@/lib/workouts/open-session";
 import {
   type DraftType,
   draftTypeSchema,
@@ -39,11 +39,24 @@ export default async function DraftSessionPage({
   const type = parsed.data;
 
   const user = await requireAppUser();
-  const active = await getActiveSession(user.id);
-  if (active) {
-    // One open session per user. Just started from this screen: show it here.
-    const open = await getSession(user.id, active.id);
-    if (open && active.type === type && open.exercises.length === 0) {
+  const query = await searchParams;
+  const supabase = await createClient();
+  // The plan and repeat lookups are cheap: run them alongside, used only for a draft.
+  const [open, planned, source] = await Promise.all([
+    getOpenSession(user.id),
+    plannedToday(supabase, user.id, userToday(user), query.planned, type),
+    repeatSource(supabase, user.id, query.repeat, type),
+  ]);
+  if (open) {
+    const active = open.session;
+    // Left open over 12 hours: Today offers to log or discard it.
+    if (open.unfinished) redirect("/");
+    // One open session per user. Just started from this screen: show it here, in the
+    // same component, so the running timer carries on.
+    if (
+      active.type === type &&
+      !(await hasExercises(supabase, user.id, active.id))
+    ) {
       return (
         <Screen
           type={type}
@@ -58,12 +71,6 @@ export default async function DraftSessionPage({
     redirect(`/train/${active.id}`);
   }
 
-  const query = await searchParams;
-  const supabase = await createClient();
-  const [planned, source] = await Promise.all([
-    plannedToday(supabase, userToday(user), query.planned, type),
-    repeatSource(supabase, user.id, query.repeat, type),
-  ]);
   return (
     <Screen
       type={type}
@@ -138,9 +145,24 @@ function timedOf(row: {
     : null;
 }
 
+/** A session with exercises (from a routine) is logged set by set, not here. */
+async function hasExercises(
+  supabase: Supabase,
+  userId: string,
+  sessionId: string,
+): Promise<boolean> {
+  const { count } = await supabase
+    .from("session_exercises")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("session_id", sessionId);
+  return (count ?? 0) > 0;
+}
+
 /** `?planned=`: today's plan row of this type, still to do (else not linked). */
 async function plannedToday(
   supabase: Supabase,
+  userId: string,
   today: IsoDate,
   value: string | string[] | undefined,
   type: DraftType,
@@ -151,6 +173,7 @@ async function plannedToday(
     .from("planned_sessions")
     .select("id")
     .eq("id", id.data)
+    .eq("user_id", userId)
     .eq("date", today)
     .eq("type", type)
     .eq("status", "planned")

@@ -2,7 +2,7 @@
 
 import { ChevronDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { openDraftSession } from "@/app/(app)/train/actions";
 import { Column, Columns } from "@/components/layout/columns";
@@ -49,16 +49,19 @@ export function StopwatchSession({
   linkRequired,
   draft,
 }: StopwatchSessionProps) {
-  const { sessionId, startedAt, opening, openError, open } = useDraftSession(
-    givenId,
-    givenStartedAt,
-  );
+  // A draft keeps the link in memory only, until Start creates the session.
+  const [draftWatch, setDraftWatch] = useState<Watch | null>(null);
+  const { sessionId, startedAt, opening, openError, open, show } =
+    useDraftSession(givenId, givenStartedAt, () => setDraftWatch(null));
   const [stored, setStored] = useStoredTimer(
     sessionId ?? "",
     parseStopwatchState,
   );
-  // A draft keeps the link in memory only, until Start creates the session.
-  const [draftWatch, setDraftWatch] = useState<Watch | null>(null);
+  // The stopwatch as it is now, for storing once the session exists.
+  const latestDraft = useRef(draftWatch);
+  useEffect(() => {
+    latestDraft.current = draftWatch;
+  }, [draftWatch]);
   const setWatch = sessionId ? setStored : setDraftWatch;
   const hydrated = useHydrated();
   const watch: Watch = (sessionId ? stored : draftWatch) ?? {
@@ -104,33 +107,29 @@ export function StopwatchSession({
     return { ok: true, url: validUrl ? url.trim() : "" };
   }
 
-  async function startDraft() {
+  /**
+   * Creates the draft's session while its stopwatch already runs, then stores the
+   * stopwatch under it. If it can't be created, the stopwatch goes back to zero.
+   */
+  async function openDraft() {
     if (!draft) return;
     const link = validUrl ? url.trim() : "";
-    let at = 0;
-    const opened = await open(
-      () =>
-        callAction(() =>
-          openDraftSession({ ...draft, timed: null, youtubeUrl: link }),
-        ),
-      (session) => {
-        at = Date.now();
-        writeStoredTimer(session.sessionId, {
-          startedAt: at,
-          accumulatedMs: 0,
-          url,
-        } satisfies Watch);
-      },
+    const opened = await open(() =>
+      callAction(() =>
+        openDraftSession({ ...draft, timed: null, youtubeUrl: link }),
+      ),
     );
-    if (opened) setNow(at);
+    if (opened) {
+      writeStoredTimer(opened.sessionId, latestDraft.current);
+      show(opened);
+    } else {
+      setDraftWatch({ startedAt: null, accumulatedMs: 0, url });
+    }
   }
 
   function toggle() {
-    if (!sessionId) {
-      void startDraft();
-      return;
-    }
-    const at = Date.now();
+    const at = tapTime();
+    if (!sessionId && !opening && watch.startedAt === null) void openDraft();
     setNow(at);
     setWatch(
       watch.startedAt === null
@@ -246,16 +245,9 @@ export function StopwatchSession({
                 <button
                   type="button"
                   onClick={toggle}
-                  disabled={opening}
                   className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
                 >
-                  {opening
-                    ? "STARTING…"
-                    : running
-                      ? "PAUSE"
-                      : elapsedMs > 0
-                        ? "RESUME"
-                        : "START"}
+                  {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
                 </button>
                 {sessionId ? (
                   <button
@@ -294,4 +286,12 @@ export function StopwatchSession({
       </Columns>
     </div>
   );
+}
+
+/**
+ * The clock, read in a tap handler. (Called inline, the compiler takes the handler for
+ * render code once it also creates the draft session.)
+ */
+function tapTime(): number {
+  return Date.now();
 }

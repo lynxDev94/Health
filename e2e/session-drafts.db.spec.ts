@@ -50,3 +50,35 @@ test("a session screen is a draft until Start", async ({ page }) => {
     await discardActiveSession(page);
   }
 });
+
+test("after a session ends, its screen opens again as a fresh draft", async ({
+  page,
+}) => {
+  await discardActiveSession(page);
+  await page.goto("/");
+  await openShadowboxingFromToday(page);
+  await page.getByRole("button", { name: "START" }).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+  // Discard it from the same (draft URL) screen: back on Train.
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Finish early" }).click();
+  await page.getByRole("button", { name: "Discard workout" }).click();
+  await expect(page).toHaveURL(/\/train$/);
+
+  // Next keeps that screen for Back; opened again, it is a new draft, not the old one.
+  await page
+    .getByRole("region", { name: "START A WORKOUT" })
+    .getByRole("link", { name: /^Shadowboxing/ })
+    .click();
+  await expect(page).toHaveURL(/\/train\/new\/boxing$/);
+  await expect(page.getByRole("button", { name: "START" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back" })).toBeVisible();
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page
+      .getByRole("region", { name: "Today's session" })
+      .getByRole("link", { name: "Resume workout" }),
+  ).toHaveCount(0);
+});
