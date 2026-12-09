@@ -29,6 +29,7 @@ const SCREENS = [
   "/train",
   "/train/routines",
   "/food",
+  "/food?view=trends&range=90",
   "/food/new",
   "/body",
   "/settings",

@@ -7,6 +7,7 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { addDays, daysBetween } from "@/lib/dates/iso-date-math";
 import { sumMacros, ZERO_MACROS } from "@/lib/rules/nutrition/day-totals";
 import type { Macros } from "@/lib/rules/nutrition/types";
+import type { FoodItemEntry } from "@/lib/rules/nutrition/trends";
 import type { DayIntake } from "@/lib/rules/nutrition/weekly-average";
 import { createClient } from "@/lib/supabase/server";
 
@@ -117,20 +118,44 @@ export async function getDayTotals(
 
 const rangeRowSchema = z.object({
   date: z.string(),
-  meal_items: z.array(z.object({ kcal: num, protein_g: num })),
+  meal_items: z.array(
+    z.object({ name: z.string(), kcal: num, protein_g: num }),
+  ),
 });
 
-/** Per-day intake from `from` to `to` (inclusive), with the "not fully logged" flags. */
-export const getIntakeRange = cache(
-  async (userId: string, from: IsoDate, to: IsoDate): Promise<DayIntake[]> => {
+/** PostgREST caps a response at 1000 rows; page through longer ranges (90 days). */
+const MEAL_PAGE = 1000;
+
+export type FoodRange = {
+  /** One entry per day from `from` to `to`, with the "not fully logged" flags. */
+  days: DayIntake[];
+  /** Every logged item in the range (for top foods). */
+  items: FoodItemEntry[];
+};
+
+/** Per-day intake and every item from `from` to `to` (inclusive). Cached per request. */
+export const getFoodRange = cache(
+  async (userId: string, from: IsoDate, to: IsoDate): Promise<FoodRange> => {
     const supabase = await createClient();
+    const fetchMeals = async () => {
+      const rows: unknown[] = [];
+      for (let offset = 0; ; offset += MEAL_PAGE) {
+        const { data, error } = await supabase
+          .from("meals")
+          .select("id, date, meal_items (name, kcal, protein_g)")
+          .eq("user_id", userId)
+          .gte("date", from)
+          .lte("date", to)
+          .order("date")
+          .order("id")
+          .range(offset, offset + MEAL_PAGE - 1);
+        if (error) return { rows, error };
+        rows.push(...data);
+        if (data.length < MEAL_PAGE) return { rows, error: null };
+      }
+    };
     const [meals, flags] = await Promise.all([
-      supabase
-        .from("meals")
-        .select("date, meal_items (kcal, protein_g)")
-        .eq("user_id", userId)
-        .gte("date", from)
-        .lte("date", to),
+      fetchMeals(),
       supabase
         .from("food_days")
         .select("date, not_fully_logged")
@@ -138,8 +163,7 @@ export const getIntakeRange = cache(
         .gte("date", from)
         .lte("date", to),
     ]);
-    if (meals.error || flags.error)
-      throw new Error("Could not load the week's food.");
+    if (meals.error || flags.error) throw new Error("Could not load food.");
 
     const days = new Map<IsoDate, DayIntake>();
     for (let i = 0; i <= daysBetween(from, to); i++) {
@@ -152,22 +176,38 @@ export const getIntakeRange = cache(
         notFullyLogged: false,
       });
     }
-    for (const row of z.array(rangeRowSchema).parse(meals.data ?? [])) {
+    const items: FoodItemEntry[] = [];
+    for (const row of z.array(rangeRowSchema).parse(meals.rows)) {
       const day = days.get(row.date);
       if (!day) continue;
       day.mealCount += 1;
       for (const item of row.meal_items) {
         day.kcal += item.kcal;
         day.protein += item.protein_g;
+        items.push({
+          date: row.date,
+          name: item.name,
+          kcal: item.kcal,
+          protein: item.protein_g,
+        });
       }
     }
     for (const flag of flags.data ?? []) {
       const day = days.get(flag.date);
       if (day) day.notFullyLogged = flag.not_fully_logged;
     }
-    return [...days.values()];
+    return { days: [...days.values()], items };
   },
 );
+
+/** Per-day intake from `from` to `to` (inclusive), with the "not fully logged" flags. */
+export async function getIntakeRange(
+  userId: string,
+  from: IsoDate,
+  to: IsoDate,
+): Promise<DayIntake[]> {
+  return (await getFoodRange(userId, from, to)).days;
+}
 
 const savedRowSchema = z.object({
   id: z.string(),
