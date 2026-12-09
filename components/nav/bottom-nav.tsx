@@ -2,21 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 
-import { CameraIcon } from "@/components/icons";
+import { CameraIcon, PlusIcon } from "@/components/icons";
+import { openCaptureSheet } from "@/components/life/capture-sheet";
+import { spaceOfPath } from "@/lib/spaces/spaces";
 import { cn } from "@/lib/utils";
 
 import {
   CALENDAR,
   COACH,
   isActivePath,
+  LIFE_FOCUS,
+  LIFE_LISTS,
+  LIFE_PROJECTS,
+  LIFE_REVIEW,
   type NavItem,
   TODAY,
   TRAIN,
 } from "./nav-items";
-
-const LEFT_ITEMS: NavItem[] = [TODAY, TRAIN];
-const RIGHT_ITEMS: NavItem[] = [COACH, CALENDAR];
 
 export function BottomNav() {
   return <BottomNavView pathname={usePathname()} />;
@@ -24,39 +28,71 @@ export function BottomNav() {
 
 /** Phones only: from md up the sidebar takes over (components/nav/sidebar.tsx). */
 export function BottomNavView({ pathname }: { pathname: string | null }) {
+  const life = pathname !== null && spaceOfPath(pathname) === "life";
+  const [left, right]: [NavItem[], NavItem[]] = life
+    ? [
+        [LIFE_FOCUS, LIFE_LISTS],
+        [LIFE_PROJECTS, LIFE_REVIEW],
+      ]
+    : [
+        [TODAY, TRAIN],
+        [COACH, CALENDAR],
+      ];
+
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto grid h-20 max-w-md grid-cols-5 items-center">
-        {LEFT_ITEMS.map((item) => (
+        {left.map((item) => (
           <NavLink
             key={item.href}
             item={item}
-            active={isActivePath(item.href, pathname)}
+            active={isActivePath(item, pathname)}
           />
         ))}
         <li className="-mt-6.5 flex flex-col items-center gap-0.5">
-          <Link
-            href="/food/new"
-            className="flex flex-col items-center gap-0.5 text-[11px] font-semibold text-primary-text"
-          >
-            <span className="flex size-15 items-center justify-center rounded-full border-4 border-background bg-primary text-primary-foreground">
-              <CameraIcon size={26} strokeWidth={2.2} />
-            </span>
-            Add food
-          </Link>
+          {life ? (
+            <button
+              type="button"
+              onClick={openCaptureSheet}
+              className={CENTER_CLASS}
+            >
+              <CenterIcon>
+                <PlusIcon size={26} strokeWidth={2.2} />
+              </CenterIcon>
+              Capture
+            </button>
+          ) : (
+            <Link href="/food/new" className={CENTER_CLASS}>
+              <CenterIcon>
+                <CameraIcon size={26} strokeWidth={2.2} />
+              </CenterIcon>
+              Add food
+            </Link>
+          )}
         </li>
-        {RIGHT_ITEMS.map((item) => (
+        {right.map((item) => (
           <NavLink
             key={item.href}
             item={item}
-            active={isActivePath(item.href, pathname)}
+            active={isActivePath(item, pathname)}
           />
         ))}
       </ul>
     </nav>
+  );
+}
+
+const CENTER_CLASS =
+  "flex flex-col items-center gap-0.5 text-[11px] font-semibold text-primary-text";
+
+function CenterIcon({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex size-15 items-center justify-center rounded-full border-4 border-background bg-primary text-primary-foreground">
+      {children}
+    </span>
   );
 }
 

@@ -10,6 +10,7 @@ import {
   TodaySession,
   TodaySessionSkeleton,
 } from "@/components/today/session-card";
+import { TodayFocus } from "@/components/today/focus-card";
 import { TodayFood } from "@/components/today/today-food";
 import {
   TodayHabits,
@@ -31,7 +32,11 @@ export default async function TodayPage() {
 
   return (
     <>
-      <TodayHeader today={today} initial={userInitial(user.displayName)}>
+      <TodayHeader
+        userId={user.id}
+        today={today}
+        initial={userInitial(user.displayName)}
+      >
         <Suspense fallback={null}>
           <WeekSessions today={today} />
         </Suspense>
@@ -43,6 +48,9 @@ export default async function TodayPage() {
           </Suspense>
           <Suspense fallback={null}>
             <TodayFood userId={user.id} today={today} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <TodayFocus userId={user.id} today={today} />
           </Suspense>
         </Column>
         <Column className="lg:gap-7">

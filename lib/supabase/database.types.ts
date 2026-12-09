@@ -259,6 +259,272 @@ export type Database = {
         };
         Relationships: [];
       };
+      life_note_tags: {
+        Row: {
+          note_id: string;
+          tag_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          note_id: string;
+          tag_id: string;
+          user_id?: string;
+        };
+        Update: {
+          note_id?: string;
+          tag_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "life_note_tags_note_id_user_id_fkey";
+            columns: ["note_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_notes";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "life_note_tags_tag_id_user_id_fkey";
+            columns: ["tag_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tags";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      life_notes: {
+        Row: {
+          body: string;
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          project_id: string | null;
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          project_id?: string | null;
+          title: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          project_id?: string | null;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "life_notes_project_id_user_id_fkey";
+            columns: ["project_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_projects";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      life_projects: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          notes: string | null;
+          sort_order: number;
+          status: string;
+          target_date: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          notes?: string | null;
+          sort_order?: number;
+          status?: string;
+          target_date?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          notes?: string | null;
+          sort_order?: number;
+          status?: string;
+          target_date?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      life_tags: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      life_task_tags: {
+        Row: {
+          tag_id: string;
+          task_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          tag_id: string;
+          task_id: string;
+          user_id?: string;
+        };
+        Update: {
+          tag_id?: string;
+          task_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "life_task_tags_tag_id_user_id_fkey";
+            columns: ["tag_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tags";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "life_task_tags_task_id_user_id_fkey";
+            columns: ["task_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      life_tasks: {
+        Row: {
+          completed_at: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          due_date: string | null;
+          follow_up_date: string | null;
+          id: string;
+          list: string;
+          notes: string | null;
+          project_id: string | null;
+          repeat_every_days: number | null;
+          repeat_kind: string | null;
+          repeat_month_day: number | null;
+          repeat_weekdays: number[] | null;
+          repeated_from: string | null;
+          show_from: string | null;
+          sort_order: number;
+          source: string;
+          starred: boolean;
+          title: string;
+          top3_date: string | null;
+          top3_rank: number | null;
+          updated_at: string;
+          user_id: string;
+          waiting_for: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          completed_at?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          due_date?: string | null;
+          follow_up_date?: string | null;
+          id?: string;
+          list?: string;
+          notes?: string | null;
+          project_id?: string | null;
+          repeat_every_days?: number | null;
+          repeat_kind?: string | null;
+          repeat_month_day?: number | null;
+          repeat_weekdays?: number[] | null;
+          repeated_from?: string | null;
+          show_from?: string | null;
+          sort_order?: number;
+          source?: string;
+          starred?: boolean;
+          title: string;
+          top3_date?: string | null;
+          top3_rank?: number | null;
+          updated_at?: string;
+          user_id?: string;
+          waiting_for?: string | null;
+        };
+        Update: {
+          completed_at?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          due_date?: string | null;
+          follow_up_date?: string | null;
+          id?: string;
+          list?: string;
+          notes?: string | null;
+          project_id?: string | null;
+          repeat_every_days?: number | null;
+          repeat_kind?: string | null;
+          repeat_month_day?: number | null;
+          repeat_weekdays?: number[] | null;
+          repeated_from?: string | null;
+          show_from?: string | null;
+          sort_order?: number;
+          source?: string;
+          starred?: boolean;
+          title?: string;
+          top3_date?: string | null;
+          top3_rank?: number | null;
+          updated_at?: string;
+          user_id?: string;
+          waiting_for?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "life_tasks_project_id_user_id_fkey";
+            columns: ["project_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_projects";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "life_tasks_repeated_from_user_id_fkey";
+            columns: ["repeated_from", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
       meal_items: {
         Row: {
           barcode: string | null;

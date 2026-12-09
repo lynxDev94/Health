@@ -2,8 +2,10 @@ import { type ReactNode, Suspense } from "react";
 
 import { ColorModeSync } from "@/components/color-mode-sync";
 import { ForegroundRefresh } from "@/components/foreground-refresh";
+import { CaptureSheetHost } from "@/components/life/capture-sheet";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { Sidebar, SidebarView } from "@/components/nav/sidebar";
+import { RememberSpace } from "@/components/spaces/remember-space";
 import { UndoToastHost } from "@/components/ui/undo-toast";
 import { requireAppUser } from "@/lib/auth/session";
 import { userInitial } from "@/lib/profile/user-initial";
@@ -40,6 +42,10 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
       <ColorModeSync mode={user.colorMode} />
       <ForegroundRefresh />
       <UndoToastHost />
+      <CaptureSheetHost />
+      <Suspense fallback={null}>
+        <RememberSpace />
+      </Suspense>
       {children}
     </AppShell>
   );
