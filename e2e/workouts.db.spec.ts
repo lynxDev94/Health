@@ -19,9 +19,10 @@ test("start a gym session from a routine", async ({ page }) => {
   await expect(
     picker.getByRole("button", { name: /^Empty session/ }),
   ).toBeVisible();
-  // The seed's routines, whichever of them is today's plan.
-  await expect(picker.getByRole("button", { name: /Push day/ })).toBeVisible();
-  await picker.getByRole("button", { name: /Pull \+ legs/ }).click();
+  // Today's plan may be one of the seed's routines: start one from the list itself.
+  const routines = picker.getByRole("list", { name: "Your routines" });
+  await expect(routines.getByRole("button").first()).toBeVisible();
+  await routines.getByRole("button").first().click();
 
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
   await expect(

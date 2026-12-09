@@ -44,14 +44,17 @@ export function GymPicker({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        setError(null);
+        onClose();
+      }}
       title="Gym"
       subtitle="Start from a routine or an empty session."
     >
       <div className="flex flex-col gap-2">
         {choices.planned ? (
           <Option
-            label="TODAY'S PLAN"
+            label="Today's plan"
             choice={choices.planned}
             starting={starting === PLANNED}
             disabled={pending}
@@ -138,7 +141,7 @@ function Option({
     >
       <span className="min-w-0 flex-1">
         {label ? (
-          <span className="block text-[11px] font-bold tracking-[0.08em]">
+          <span className="block text-[11px] font-bold tracking-[0.08em] uppercase">
             {label}
           </span>
         ) : null}

@@ -13,10 +13,11 @@ import {
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
 import { ensurePlan } from "@/lib/planning/ensure";
-import { getRoutine } from "@/lib/planning/queries";
+import { type Routine, getRoutine } from "@/lib/planning/queries";
 import { routineFromSession } from "@/lib/planning/routine-from-session";
 import { routineNameSchema } from "@/lib/planning/schema";
 import {
+  type StartExercise,
   type StartResult,
   startSessionFrom,
 } from "@/lib/planning/start-session";
@@ -686,14 +687,7 @@ export async function startPlannedSession(): Promise<ActionResult> {
     date: today,
     routineId: routine?.id ?? null,
     plannedSessionId: planned.id,
-    exercises: (routine?.exercises ?? []).map((e) => ({
-      exerciseId: e.exerciseId,
-      movementPattern: e.movementPattern,
-      equipment: e.equipment,
-      targetSets: e.targetSets,
-      targetReps: e.targetReps,
-      restSeconds: e.restSeconds,
-    })),
+    exercises: routine ? toStartExercises(routine) : [],
     timed: null,
     lighten:
       planned.lighten_family && planned.lighten_pct
@@ -719,14 +713,7 @@ export async function startRoutine(routineId: string): Promise<ActionResult> {
     date: today,
     routineId: routine.id,
     plannedSessionId: null,
-    exercises: routine.exercises.map((e) => ({
-      exerciseId: e.exerciseId,
-      movementPattern: e.movementPattern,
-      equipment: e.equipment,
-      targetSets: e.targetSets,
-      targetReps: e.targetReps,
-      restSeconds: e.restSeconds,
-    })),
+    exercises: toStartExercises(routine),
     timed: null,
     lighten: null,
   });
@@ -904,6 +891,17 @@ export async function repeatSession(sessionId: string): Promise<ActionResult> {
     lighten: null,
   });
   return finishStart(result);
+}
+
+function toStartExercises(routine: Routine): StartExercise[] {
+  return routine.exercises.map((e) => ({
+    exerciseId: e.exerciseId,
+    movementPattern: e.movementPattern,
+    equipment: e.equipment,
+    targetSets: e.targetSets,
+    targetReps: e.targetReps,
+    restSeconds: e.restSeconds,
+  }));
 }
 
 function finishStart(result: StartResult): ActionResult {
