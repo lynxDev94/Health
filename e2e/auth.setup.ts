@@ -7,6 +7,7 @@ import {
   ONBOARD_AUTH_STATE_PATH,
   ONBOARD_USER,
 } from "./test-user";
+import { visible } from "./visible";
 
 setup("sign in the e2e user", async ({ page, baseURL }) => {
   await signIn(page, baseURL, E2E_USER);
@@ -23,6 +24,8 @@ setup("sign in the onboarding user", async ({ page, baseURL }) => {
   await page.goto("/onboarding/about");
   await expect(page).toHaveURL(/\/onboarding\/about$/);
   // Scoped to <main>: the streamed page can leave a hidden copy in the DOM.
-  await expect(page.getByRole("main").getByLabel("BIRTH YEAR")).toBeVisible();
+  await expect(
+    visible(page.getByRole("main").getByLabel("BIRTH YEAR")),
+  ).toBeVisible();
   await page.context().storageState({ path: ONBOARD_AUTH_STATE_PATH });
 });

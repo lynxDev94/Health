@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 test("create a habit, check it off, and it stays checked after reload", async ({
@@ -7,9 +8,9 @@ test("create a habit, check it off, and it stays checked after reload", async ({
   const name = `Stretch ${Date.now()}`;
 
   await page.goto("/habits/new");
-  await page.getByLabel("NAME").fill(name);
-  await page.getByText("Do it").click();
-  await page.getByText("Every day").click();
+  await visible(page.getByLabel("NAME")).fill(name);
+  await visible(page.getByText("Do it")).click();
+  await visible(page.getByText("Every day")).click();
   await page.getByRole("button", { name: "CREATE HABIT" }).click();
 
   await expect(page).toHaveURL(/\/habits$/);
@@ -35,6 +36,8 @@ test("create a habit, check it off, and it stays checked after reload", async ({
   ).toBeVisible();
   // Scoped to the section: while it streams in, React can keep a hidden copy in the DOM.
   await expect(
-    page.getByRole("region", { name: "HABITS THIS WEEK" }).getByText(name),
+    visible(
+      page.getByRole("region", { name: "HABITS THIS WEEK" }).getByText(name),
+    ),
   ).toBeVisible();
 });

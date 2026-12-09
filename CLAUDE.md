@@ -57,6 +57,7 @@ A personal health web app for two users (owner + partner), mobile-first:
 - Python (Phase 3+): Ruff and mypy must pass, type hints everywhere.
 - Small, single-purpose functions and components. Clear names over comments.
 - Tests: Vitest for logic, Playwright for key flows, pytest for Python.
+- Playwright: Next keeps the previous page mounted but hidden (for Back), so a query can match that hidden copy and fail in strict mode. Use role queries (`getByRole` skips hidden elements), and wrap every other locator (`getByText`, `getByLabel`, `locator`, …) in `visible()` from `e2e/visible.ts`. ESLint enforces this in `e2e/`.
 
 ## AI engineering (Phase 3+)
 

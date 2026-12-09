@@ -2,6 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { discardActiveSession } from "./active-session";
 import { deleteFollowAlongSessions } from "./db-cleanup";
+import { visible } from "./visible";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // The seed gives the test user an active program with a session on every weekday
@@ -49,16 +50,18 @@ async function swapToday(page: Page, option: RegExp, minutes: string) {
   await expect(page).toHaveURL(new RegExp(`/calendar/swap/${today.iso}$`));
 
   await page.getByRole("button", { name: minutes }).click();
-  const row = page
-    .getByRole("group", { name: "INSTEAD, DO" })
-    .locator(":scope > ul > li")
+  const row = visible(
+    page
+      .getByRole("group", { name: "INSTEAD, DO" })
+      .locator(":scope > ul > li"),
+  )
     .filter({ hasText: option })
     .first();
   // The verdict shows before choosing, with a one-line reason.
   await expect(row).toContainText(
     /Looks good|OK with one change|Not recommended/,
   );
-  await row.locator("label").click();
+  await visible(row.locator("label")).click();
   // "Swap anyway" for a bad verdict, "Swap only" with a change, "APPLY SWAP" otherwise.
   await row
     .getByRole("button", { name: /^(APPLY SWAP|Swap only.*|Swap anyway)$/ })
@@ -73,9 +76,9 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
   // The calendar shows today's seeded plan (or the first attempt's swap).
   await page.goto("/calendar");
   // Inside the visible "Days" list: the streamed page can leave a hidden copy.
-  const todayRow = page
-    .getByRole("list", { name: "Days" })
-    .locator('li[aria-current="date"]');
+  const todayRow = visible(
+    page.getByRole("list", { name: "Days" }).locator('li[aria-current="date"]'),
+  );
   await expect(todayRow).toContainText(
     new RegExp(
       `${escapeRegExp(SEEDED_PLAN[today.weekday]!)}|Shadowboxing · 35 min`,
@@ -97,7 +100,9 @@ test("swap today's planned session for shadowboxing", async ({ page }) => {
   // Today's card shows the swapped session, and Start opens it.
   await page.goto("/");
   const card = page.getByRole("region", { name: "Today's session" });
-  await expect(card.getByText("Today · Shadowboxing · 35 min")).toBeVisible();
+  await expect(
+    visible(card.getByText("Today · Shadowboxing · 35 min")),
+  ).toBeVisible();
   await card.getByRole("button", { name: "Start workout" }).click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
 
@@ -119,15 +124,19 @@ test("try a follow-along, discard it, log another: the planned day is done once"
 
   try {
     await swapToday(page, /^Follow-along/, "20 min");
-    const todayRow = page
-      .getByRole("list", { name: "Days" })
-      .locator('li[aria-current="date"]');
+    const todayRow = visible(
+      page
+        .getByRole("list", { name: "Days" })
+        .locator('li[aria-current="date"]'),
+    );
     await expect(todayRow).toContainText("Follow-along · 20 min");
 
     // No video was chosen: Start opens the library at that length.
     await page.goto("/");
     const card = page.getByRole("region", { name: "Today's session" });
-    await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
+    await expect(
+      visible(card.getByText("Today · Follow-along · 20 min")),
+    ).toBeVisible();
     await card.getByRole("button", { name: "Start workout" }).click();
     await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
 
@@ -146,23 +155,31 @@ test("try a follow-along, discard it, log another: the planned day is done once"
 
     // The day is still planned: video B, logged with Done.
     await page.goto("/");
-    await expect(card.getByText("Today · Follow-along · 20 min")).toBeVisible();
+    await expect(
+      visible(card.getByText("Today · Follow-along · 20 min")),
+    ).toBeVisible();
     await card.getByRole("button", { name: "Start workout" }).click();
     await expect(page).toHaveURL(/\/train\/follow-along\?length=medium$/);
     await page.getByRole("link", { name: /Yoga For Lower Back Pain/ }).click();
     await expect(page).toHaveURL(/\/train\/follow-along\/[\w-]{11}$/);
     await page.getByRole("button", { name: "DONE" }).click();
     await expect(
-      page.getByText("How long did you follow along?"),
+      visible(page.getByText("How long did you follow along?")),
     ).toBeVisible();
-    await expect(page.getByLabel("Duration (minutes)")).toHaveValue("16");
+    await expect(visible(page.getByLabel("Duration (minutes)"))).toHaveValue(
+      "16",
+    );
     await page.getByRole("button", { name: "5 of 10" }).click();
     await page.getByRole("button", { name: "SAVE WORKOUT" }).click();
     await expect(page).toHaveURL(/\/$/);
 
     // Done once: one follow-along, no workout left open.
-    await expect(card.getByText("Today · done · 16 min")).toBeVisible();
-    await expect(card.getByText("Follow-along", { exact: true })).toBeVisible();
+    await expect(
+      visible(card.getByText("Today · done · 16 min")),
+    ).toBeVisible();
+    await expect(
+      visible(card.getByText("Follow-along", { exact: true })),
+    ).toBeVisible();
     await page.goto("/train");
     await expect(page.getByRole("heading", { name: "TRAIN" })).toBeVisible();
     await expect(
@@ -187,7 +204,7 @@ test("a routine pre-fills its target weight from the last session", async ({
     await existing.click();
   } else {
     const form = page.getByRole("form", { name: "New routine" });
-    await form.getByLabel("Routine name").fill(name);
+    await visible(form.getByLabel("Routine name")).fill(name);
     await form.getByRole("button", { name: "Create routine" }).click();
   }
   await expect(page).toHaveURL(/\/train\/routines\/[0-9a-f-]{36}$/);
@@ -195,7 +212,7 @@ test("a routine pre-fills its target weight from the last session", async ({
   await expect(
     page.getByRole("button", { name: "Add exercise" }),
   ).toBeVisible();
-  const bench = page.getByText("barbell bench press");
+  const bench = visible(page.getByText("barbell bench press"));
   if (!(await bench.isVisible())) {
     await page.getByRole("button", { name: "Add exercise" }).click();
     await page
@@ -215,7 +232,7 @@ test("a routine pre-fills its target weight from the last session", async ({
   await page.goto("/");
   const card = page.getByRole("region", { name: "Today's session" });
   await expect(card).toBeVisible();
-  if (!(await card.getByText(/^Today · done/).isVisible())) {
+  if (!(await visible(card.getByText(/^Today · done/)).isVisible())) {
     await swapToday(page, new RegExp(`^${name}`), "45 min");
     await page.goto("/");
     await card.getByRole("button", { name: "Start workout" }).click();
@@ -224,8 +241,8 @@ test("a routine pre-fills its target weight from the last session", async ({
       page.getByRole("heading", { level: 2, name: "barbell bench press" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "+ Add set" }).click();
-    await page.getByLabel("Set 1 weight in kg").fill("60");
-    await page.getByLabel("Set 1 reps").fill("8");
+    await visible(page.getByLabel("Set 1 weight in kg")).fill("60");
+    await visible(page.getByLabel("Set 1 reps")).fill("8");
     await page.getByRole("button", { name: "Complete set 1" }).click();
     await expect(
       page.getByRole("button", {
@@ -250,7 +267,9 @@ test("a routine pre-fills its target weight from the last session", async ({
   await page.getByRole("button", { name: "Repeat this session" }).click();
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
   await page.getByRole("button", { name: "+ Add set" }).click();
-  await expect(page.getByLabel("Set 1 weight in kg")).toHaveValue("62.5");
+  await expect(visible(page.getByLabel("Set 1 weight in kg"))).toHaveValue(
+    "62.5",
+  );
 
   await discardActiveSession(page);
 });
