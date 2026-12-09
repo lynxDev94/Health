@@ -6,6 +6,10 @@ import { z } from "zod";
 
 import { checkAccess } from "@/lib/auth/allowlist";
 import { safeTimeZone } from "@/lib/dates/time-zone";
+import {
+  DEFAULT_DAY_START_HOUR,
+  MAX_DAY_START_HOUR,
+} from "@/lib/rules/dates/day-boundary";
 import { createClient } from "@/lib/supabase/server";
 import {
   ACCENTS,
@@ -20,6 +24,12 @@ const profileSchema = z.object({
   color_mode: z.enum(COLOR_MODES).catch("dark"),
   // Always a zone Intl knows (UTC otherwise), so a bad stored value can't break a page.
   timezone: z.string().nullable().catch(null).transform(safeTimeZone),
+  day_start_hour: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_DAY_START_HOUR)
+    .catch(DEFAULT_DAY_START_HOUR),
   onboarded_at: z.string().nullable().catch(null),
   created_at: z.string().nullable().catch(null),
 });
@@ -33,6 +43,8 @@ export type AppUser = {
   accent: Accent;
   colorMode: ColorMode;
   timezone: string;
+  /** local hour (0–6) a new day starts; earlier counts for the previous day */
+  dayStartHour: number;
   /** null until onboarding is finished */
   onboardedAt: string | null;
   /** when the profile was created (ISO timestamp) */
@@ -70,7 +82,7 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
     supabase
       .from("profiles")
       .select(
-        "display_name, theme, color_mode, timezone, onboarded_at, created_at",
+        "display_name, theme, color_mode, timezone, day_start_hour, onboarded_at, created_at",
       )
       .eq("user_id", userId)
       .maybeSingle(),
@@ -93,6 +105,7 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
     accent: profile.theme,
     colorMode: profile.color_mode,
     timezone: profile.timezone,
+    dayStartHour: profile.day_start_hour,
     onboardedAt: profile.onboarded_at,
     memberSince: profile.created_at,
   };
