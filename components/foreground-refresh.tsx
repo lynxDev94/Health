@@ -5,8 +5,11 @@ import { useEffect } from "react";
 
 import { shouldRefresh } from "@/lib/pwa/refresh-throttle";
 
-/** A running workout (/train/<id>): its own state is current, so returning never refreshes. */
-const ACTIVE_SESSION = /^\/train\/[^/]+$/;
+/**
+ * A workout screen (/train/<id>, or a draft at /train/new/<type> that may now be
+ * running): its own state is current, so returning never refreshes.
+ */
+const ACTIVE_SESSION = /^\/train\/(new\/)?[^/]+$/;
 
 /**
  * The Home Screen app has no pull-to-refresh: reload server data when it comes back

@@ -51,8 +51,14 @@ import {
 } from "@/lib/workouts/queries";
 import { capitalise, summarise } from "@/lib/workouts/view-model";
 import {
+  type DraftInput,
+  type DraftManualLogInput,
   type FinishInput,
   type ManualLogInput,
+  type UnfinishedLogInput,
+  draftManualLogSchema,
+  draftSchema,
+  draftTypeSchema,
   exerciseIdSchema,
   finishSchema,
   manualLogSchema,
@@ -60,8 +66,10 @@ import {
   searchQuerySchema,
   sessionTypeSchema,
   setValuesSchema,
+  unfinishedLogSchema,
   uuidSchema,
 } from "@/lib/workouts/schema";
+import { isPastUnfinishedWindow } from "@/lib/rules/workouts/unfinished-session";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -123,6 +131,9 @@ export async function startSession(type: SessionType): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: INVALID };
   // A follow-along starts from a video in the library.
   if (parsed.data === "follow_along") redirect("/train/follow-along");
+  // A timer or stopwatch opens as a draft: the session is created on Start.
+  const draftType = draftTypeSchema.safeParse(parsed.data);
+  if (draftType.success) redirect(`/train/new/${draftType.data}`);
 
   const timed =
     SESSION_MODES[parsed.data] === "timed"
@@ -527,11 +538,18 @@ export async function logSessionManually(
   redirect("/");
 }
 
-/** Deletes an active session the user doesn't want to keep. */
-export async function discardSession(sessionId: string): Promise<ActionResult> {
+/**
+ * Deletes an active session the user doesn't want to keep, then goes to Train (or
+ * stays on Today, for the unfinished-session card there).
+ */
+export async function discardSession(
+  sessionId: string,
+  after: "train" | "today" = "train",
+): Promise<ActionResult> {
   const { user, supabase } = await context();
   const id = uuidSchema.safeParse(sessionId);
   if (!id.success) return { ok: false, error: INVALID };
+  const then = z.enum(["train", "today"]).catch("train").parse(after);
 
   const { error } = await supabase
     .from("workout_sessions")
@@ -542,7 +560,7 @@ export async function discardSession(sessionId: string): Promise<ActionResult> {
   if (error) return { ok: false, error: SAVE_FAILED };
 
   revalidatePath("/", "layout");
-  redirect("/train");
+  redirect(then === "today" ? "/" : "/train");
 }
 
 export type ExerciseOption = {
@@ -684,6 +702,11 @@ export async function startPlannedSession(): Promise<ActionResult> {
   const routine = planned.routine_id
     ? await getRoutine(supabase, planned.routine_id)
     : null;
+  // A planned timer or stopwatch opens as a draft, linked to the plan on Start.
+  const draftType = draftTypeSchema.safeParse(type.data);
+  if (!routine && draftType.success) {
+    redirect(`/train/new/${draftType.data}?planned=${planned.id}`);
+  }
 
   const result = await startSessionFrom(supabase, user.id, {
     type: type.data,
@@ -874,6 +897,11 @@ export async function repeatSession(sessionId: string): Promise<ActionResult> {
       targetReps: e.target_reps,
       restSeconds: e.rest_seconds,
     }));
+  // A timer or stopwatch repeat opens as a draft with the same setup.
+  const draftType = draftTypeSchema.safeParse(type.data);
+  if (exercises.length === 0 && draftType.success) {
+    redirect(`/train/new/${draftType.data}?repeat=${id.data}`);
+  }
   const result = await startSessionFrom(supabase, user.id, {
     type: type.data,
     date: today,
@@ -1057,4 +1085,196 @@ export async function moveSession(
 
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+export type OpenDraftResult =
+  | { ok: true; sessionId: string; startedAt: string }
+  | { ok: false; error: string };
+
+const ANOTHER_OPEN = "Another workout is open. Finish or discard it first.";
+
+/** Today's plan row the draft was opened from, if it is still today's and not done. */
+async function plannedForDraft(
+  supabase: Supabase,
+  userId: string,
+  today: IsoDate,
+  plannedSessionId: string | null,
+  type: string,
+): Promise<string | null> {
+  if (!plannedSessionId) return null;
+  const { data } = await supabase
+    .from("planned_sessions")
+    .select("id")
+    .eq("id", plannedSessionId)
+    .eq("user_id", userId)
+    .eq("date", today)
+    .eq("type", type)
+    .eq("status", "planned")
+    .maybeSingle();
+  return data?.id ?? null;
+}
+
+async function openDraft(
+  supabase: Supabase,
+  userId: string,
+  today: IsoDate,
+  input: DraftInput,
+): Promise<OpenDraftResult> {
+  const parsed = draftSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: INVALID };
+  const draft = parsed.data;
+  const result = await startSessionFrom(supabase, userId, {
+    type: draft.type,
+    date: today,
+    routineId: null,
+    plannedSessionId: await plannedForDraft(
+      supabase,
+      userId,
+      today,
+      draft.plannedSessionId,
+      draft.type,
+    ),
+    // Only the stopwatch types have a link field.
+    youtubeUrl:
+      SESSION_MODES[draft.type] === "stopwatch"
+        ? draft.youtubeUrl || null
+        : null,
+    exercises: [],
+    timed: SESSION_MODES[draft.type] === "timed" ? draft.timed : null,
+    lighten: null,
+  });
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.activeSessionId ? ANOTHER_OPEN : START_FAILED,
+    };
+  }
+  return { ok: true, sessionId: result.sessionId, startedAt: result.startedAt };
+}
+
+/**
+ * Start on a draft timer or stopwatch: only now is the session created, with the setup
+ * chosen on the screen. Backing out of a draft before this leaves nothing behind.
+ */
+export async function openDraftSession(
+  input: DraftInput,
+): Promise<OpenDraftResult> {
+  const { user, today, supabase } = await context();
+  const result = await openDraft(supabase, user.id, today, input);
+  // Today and Train now show the open workout; this page renders it in place. When
+  // one is already open (e.g. a resend after a lost response), the refresh shows it.
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** "Log without timer" on a draft: creates the session and finishes it at once. */
+export async function logDraftSession(
+  input: DraftManualLogInput,
+): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const parsed = draftManualLogSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
+  }
+  const { draft, durationMinutes, rpe, notes, youtubeUrl } = parsed.data;
+  if (draft.type === "youtube" && !youtubeUrl) {
+    return { ok: false, error: "Add the YouTube link for this class." };
+  }
+  // A resend (the first response was lost) must not log the workout twice.
+  const { data: justLogged } = await supabase
+    .from("workout_sessions")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("type", draft.type)
+    .eq("date", today)
+    .eq("duration_seconds", durationMinutes * 60)
+    .gte("ended_at", new Date(Date.now() - RESEND_WINDOW_MS).toISOString())
+    .limit(1);
+  if (justLogged && justLogged.length > 0) {
+    revalidatePath("/", "layout");
+    redirect("/");
+  }
+
+  const opened = await openDraft(supabase, user.id, today, {
+    ...draft,
+    youtubeUrl,
+  });
+  if (!opened.ok) return opened;
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({
+      // The database requires ended_at >= started_at (its own clock).
+      ended_at: new Date(
+        Math.max(Date.now(), Date.parse(opened.startedAt)),
+      ).toISOString(),
+      duration_seconds: durationMinutes * 60,
+      rpe,
+      notes: notes || null,
+    })
+    .eq("id", opened.sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null);
+  if (error) {
+    // Nothing half-made: the draft stays a draft.
+    await supabase
+      .from("workout_sessions")
+      .delete()
+      .eq("id", opened.sessionId)
+      .eq("user_id", user.id);
+    return { ok: false, error: SAVE_FAILED };
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+/**
+ * Logs a timer session left open over 12 hours (Today's "not finished" card): the
+ * entered minutes from when it started, so it counts for the day it was started.
+ */
+export async function logUnfinishedSession(
+  input: UnfinishedLogInput,
+): Promise<ActionResult> {
+  const { user, supabase } = await context();
+  const parsed = unfinishedLogSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? INVALID };
+  }
+  const { sessionId, durationMinutes, rpe } = parsed.data;
+
+  const { data: session } = await supabase
+    .from("workout_sessions")
+    .select("started_at, type, session_exercises(id)")
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null)
+    .maybeSingle();
+  if (!session) {
+    return { ok: false, error: "This session has already finished." };
+  }
+  if (
+    SESSION_MODES[session.type as SessionType] === "sets" ||
+    session.session_exercises.length > 0
+  ) {
+    return { ok: false, error: "Log a gym session set by set." };
+  }
+  const startedAtMs = Date.parse(session.started_at);
+  if (!isPastUnfinishedWindow(startedAtMs, Date.now())) {
+    return { ok: false, error: "Finish this workout from its screen." };
+  }
+
+  const { error } = await supabase
+    .from("workout_sessions")
+    .update({
+      ended_at: new Date(startedAtMs + durationMinutes * 60_000).toISOString(),
+      duration_seconds: durationMinutes * 60,
+      rpe,
+    })
+    .eq("id", sessionId)
+    .eq("user_id", user.id)
+    .is("ended_at", null);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  revalidatePath("/", "layout");
+  redirect("/");
 }

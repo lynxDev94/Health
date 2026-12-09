@@ -2,45 +2,69 @@
 
 import { ChevronDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { openDraftSession } from "@/app/(app)/train/actions";
 import { Column, Columns } from "@/components/layout/columns";
+import { callAction } from "@/lib/workouts/call-action";
 import { formatClock } from "@/lib/workouts/format";
 import {
   STORED_URL_MAX,
   type StopwatchState,
   parseStopwatchState,
 } from "@/lib/workouts/timer-state";
-import { useHydrated, useStoredTimer } from "@/lib/workouts/use-stored-timer";
+import {
+  useHydrated,
+  useStoredTimer,
+  writeStoredTimer,
+} from "@/lib/workouts/use-stored-timer";
 import { isYouTubeVideoUrl } from "@/lib/workouts/youtube";
 
 import { FinishForm } from "./finish-form";
 import { ManualLogForm } from "./manual-log-form";
 import { SetupActions } from "./setup-actions";
+import { type SessionDraft, useDraftSession } from "./use-draft-session";
 import { useWakeLock } from "./use-wake-lock";
 import { WorkoutsSkeleton } from "./workouts-skeleton";
 
 type StopwatchSessionProps = {
-  sessionId: string;
+  /** null while a draft: the session is created on Start */
+  sessionId: string | null;
   title: string;
-  startedAt: string;
+  startedAt: string | null;
   youtubeUrl: string | null;
   linkRequired: boolean;
+  /** set on a draft: what Start creates */
+  draft: SessionDraft | null;
 };
 
 type Watch = StopwatchState;
 
 /** YouTube classes and mobility: a link plus a stopwatch, then RPE. */
 export function StopwatchSession({
-  sessionId,
+  sessionId: givenId,
   title,
-  startedAt,
+  startedAt: givenStartedAt,
   youtubeUrl,
   linkRequired,
+  draft,
 }: StopwatchSessionProps) {
-  const [stored, setWatch] = useStoredTimer(sessionId, parseStopwatchState);
+  // A draft keeps the link in memory only, until Start creates the session.
+  const [draftWatch, setDraftWatch] = useState<Watch | null>(null);
+  const { sessionId, startedAt, opening, openError, open, show } =
+    useDraftSession(givenId, givenStartedAt, () => setDraftWatch(null));
+  const [stored, setStored] = useStoredTimer(
+    sessionId ?? "",
+    parseStopwatchState,
+  );
+  // The stopwatch as it is now, for storing once the session exists.
+  const latestDraft = useRef(draftWatch);
+  useEffect(() => {
+    latestDraft.current = draftWatch;
+  }, [draftWatch]);
+  const setWatch = sessionId ? setStored : setDraftWatch;
   const hydrated = useHydrated();
-  const watch: Watch = stored ?? {
+  const watch: Watch = (sessionId ? stored : draftWatch) ?? {
     startedAt: null,
     accumulatedMs: 0,
     url: youtubeUrl ?? "",
@@ -83,8 +107,29 @@ export function StopwatchSession({
     return { ok: true, url: validUrl ? url.trim() : "" };
   }
 
+  /**
+   * Creates the draft's session while its stopwatch already runs, then stores the
+   * stopwatch under it. If it can't be created, the stopwatch goes back to zero.
+   */
+  async function openDraft() {
+    if (!draft) return;
+    const link = validUrl ? url.trim() : "";
+    const opened = await open(() =>
+      callAction(() =>
+        openDraftSession({ ...draft, timed: null, youtubeUrl: link }),
+      ),
+    );
+    if (opened) {
+      writeStoredTimer(opened.sessionId, latestDraft.current);
+      show(opened);
+    } else {
+      setDraftWatch({ startedAt: null, accumulatedMs: 0, url });
+    }
+  }
+
   function toggle() {
-    const at = Date.now();
+    const at = tapTime();
+    if (!sessionId && !opening && watch.startedAt === null) void openDraft();
     setNow(at);
     setWatch(
       watch.startedAt === null
@@ -104,7 +149,7 @@ export function StopwatchSession({
       <header className="flex items-center justify-between">
         <Link
           href="/"
-          aria-label="Minimise workout"
+          aria-label={sessionId ? "Minimise workout" : "Back"}
           className="flex size-11 items-center justify-center rounded-full bg-muted"
         >
           <ChevronDown size={20} strokeWidth={2.2} aria-hidden="true" />
@@ -170,7 +215,7 @@ export function StopwatchSession({
           )}
         </Column>
         <Column className="lg:gap-3.5">
-          {finishing ? (
+          {finishing && sessionId && startedAt ? (
             <section className="flex flex-col gap-2.5 border-t border-border pt-3.5">
               <FinishForm
                 sessionId={sessionId}
@@ -185,6 +230,7 @@ export function StopwatchSession({
           ) : manual ? (
             <ManualLogForm
               sessionId={sessionId}
+              draft={draft ? { ...draft, timed: null } : undefined}
               youtubeLink={() => {
                 const link = checkLink();
                 // Also flag the field itself, which sits above the form.
@@ -199,26 +245,35 @@ export function StopwatchSession({
                 <button
                   type="button"
                   onClick={toggle}
-                  className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground"
+                  className="h-14 flex-1 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground disabled:opacity-60"
                 >
                   {running ? "PAUSE" : elapsedMs > 0 ? "RESUME" : "START"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const link = checkLink();
-                    if (!link.ok) {
-                      setLinkError(link.error);
-                      return;
-                    }
-                    if (running) toggle();
-                    setFinishing(true);
-                  }}
-                  className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
-                >
-                  Finish
-                </button>
+                {sessionId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const link = checkLink();
+                      if (!link.ok) {
+                        setLinkError(link.error);
+                        return;
+                      }
+                      if (running) toggle();
+                      setFinishing(true);
+                    }}
+                    className="h-14 flex-1 rounded-button bg-inverse text-[15px] font-bold text-inverse-foreground"
+                  >
+                    Finish
+                  </button>
+                ) : null}
               </div>
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-sm text-destructive empty:hidden"
+              >
+                {openError ?? ""}
+              </p>
               {!running && elapsedMs === 0 ? (
                 <SetupActions
                   sessionId={sessionId}
@@ -231,4 +286,12 @@ export function StopwatchSession({
       </Columns>
     </div>
   );
+}
+
+/**
+ * The clock, read in a tap handler. (Called inline, the compiler takes the handler for
+ * render code once it also creates the draft session.)
+ */
+function tapTime(): number {
+  return Date.now();
 }

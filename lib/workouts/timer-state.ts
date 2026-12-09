@@ -21,7 +21,17 @@ export type IntervalRun =
     }
   | { status: "done"; activeMs: number };
 
-export type IntervalState = { config: TimedDefaults; run: IntervalRun };
+export type IntervalState = {
+  config: TimedDefaults;
+  run: IntervalRun;
+  /**
+   * Seeds the boxing calls. A draft picks one before its session exists, so the
+   * rounds shown before Start stay the same after (else the session id seeds them).
+   */
+  seed?: string;
+};
+
+const SEED = /^[A-Za-z0-9-]{1,64}$/;
 export type StopwatchState = {
   startedAt: number | null;
   accumulatedMs: number;
@@ -85,7 +95,10 @@ export function parseIntervalState(value: unknown): IntervalState | null {
   if (!isRecord(value)) return null;
   const config = parseConfig(value.config);
   const run = parseRun(value.run);
-  return config && run ? { config, run } : null;
+  if (!config || !run) return null;
+  return typeof value.seed === "string" && SEED.test(value.seed)
+    ? { config, run, seed: value.seed }
+    : { config, run };
 }
 
 export function parseStopwatchState(value: unknown): StopwatchState | null {

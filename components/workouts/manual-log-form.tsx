@@ -2,19 +2,24 @@
 
 import { useState, useTransition } from "react";
 
-import { logSessionManually } from "@/app/(app)/train/actions";
+import { logDraftSession, logSessionManually } from "@/app/(app)/train/actions";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { loadText } from "@/lib/workouts/effort";
 import { callAction } from "@/lib/workouts/call-action";
 import {
   MANUAL_MAX_MINUTES,
   SESSION_NOTES_MAX,
+  type TimedDefaults,
 } from "@/lib/workouts/constants";
 
 import { RpePicker } from "./rpe-picker";
+import type { SessionDraft } from "./use-draft-session";
 
 type ManualLogFormProps = {
-  sessionId: string;
+  /** null on a draft: saving creates the session and finishes it at once */
+  sessionId: string | null;
+  /** a draft's type, plan and timer setup */
+  draft?: SessionDraft & { timed: TimedDefaults | null };
   /** stopwatch sessions: checks the YouTube link field; returns an error or the link */
   youtubeLink?: () => { ok: true; url: string } | { ok: false; error: string };
   /** prefilled minutes (a follow-along: the video's length) */
@@ -26,6 +31,7 @@ type ManualLogFormProps = {
 /** Log a session done without the timer: minutes and RPE typed in by hand. */
 export function ManualLogForm({
   sessionId,
+  draft,
   youtubeLink,
   initialMinutes,
   onCancel,
@@ -61,15 +67,19 @@ export function ManualLogForm({
       return;
     }
     setError(null);
+    const values = {
+      durationMinutes: minutes,
+      rpe,
+      notes,
+      youtubeUrl: link?.url,
+    };
     startTransition(async () => {
       const result = await callAction(() =>
-        logSessionManually({
-          sessionId,
-          durationMinutes: minutes,
-          rpe,
-          notes,
-          youtubeUrl: link?.url,
-        }),
+        sessionId
+          ? logSessionManually({ sessionId, ...values })
+          : draft
+            ? logDraftSession({ draft, ...values })
+            : Promise.resolve({ ok: false as const, error: "Nothing to log." }),
       );
       if (!result.ok) setError(result.error);
     });

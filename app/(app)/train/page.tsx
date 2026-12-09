@@ -16,7 +16,8 @@ import { planLabel } from "@/lib/planning/view-model";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS, SESSION_TYPES } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
-import { getActiveSession, getRecentSessions } from "@/lib/workouts/queries";
+import { getOpenSession } from "@/lib/workouts/open-session";
+import { getRecentSessions } from "@/lib/workouts/queries";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Train · Health" };
@@ -24,8 +25,8 @@ export const metadata: Metadata = { title: "Train · Health" };
 export default async function TrainPage() {
   const user = await requireAppUser();
   const today = userToday(user);
-  const [active, recent, week, routines] = await Promise.all([
-    getActiveSession(user.id),
+  const [open, recent, week, routines] = await Promise.all([
+    getOpenSession(user.id),
     getRecentSessions(user.id, 8),
     getTodayWeek(today),
     createClient().then(getRoutines),
@@ -39,6 +40,7 @@ export default async function TrainPage() {
     planned: doneToday ? undefined : plannedToday,
     routines,
   });
+  const active = open?.session ?? null;
   const forgotten = active ? forgottenSessionWarning(active.started_at) : null;
 
   return (

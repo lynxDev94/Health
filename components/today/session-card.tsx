@@ -1,18 +1,17 @@
 import Link from "next/link";
 
 import { StartPlannedButton } from "@/components/calendar/start-planned-button";
+import { UnfinishedSessionActions } from "@/components/today/unfinished-session-actions";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import type { PlannedRow } from "@/lib/planning/queries";
 import { getTodayWeek, getWeekNeedsSetup } from "@/lib/planning/today";
 import { getGoalProfile } from "@/lib/profile/queries";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
+import { startedDayText } from "@/lib/rules/workouts/unfinished-session";
 import { SESSION_LABELS } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
-import {
-  type SessionRow,
-  getActiveSession,
-  getSessionsOn,
-} from "@/lib/workouts/queries";
+import { getOpenSession } from "@/lib/workouts/open-session";
+import { type SessionRow, getSessionsOn } from "@/lib/workouts/queries";
 
 /** Loads today's workout on its own so the rest of Today doesn't wait for it. */
 export async function TodaySession({
@@ -23,8 +22,8 @@ export async function TodaySession({
   today: IsoDate;
 }) {
   // The profile is already loaded for the calorie card (React cache): no extra query.
-  const [active, todays, week, needsSetup, profile] = await Promise.all([
-    getActiveSession(userId),
+  const [open, todays, week, needsSetup, profile] = await Promise.all([
+    getOpenSession(userId),
     getSessionsOn(userId, today),
     getTodayWeek(today),
     getWeekNeedsSetup(today),
@@ -32,13 +31,22 @@ export async function TodaySession({
   ]);
   const setup = needsSetup ? { trainingDays: profile.trainingDays } : undefined;
   const finished = todays.filter((s) => s.ended_at !== null);
+  const active = open?.session ?? null;
   const warning = active ? forgottenSessionWarning(active.started_at) : null;
+  const unfinished =
+    active && open?.unfinished
+      ? {
+          prefillMinutes: open.unfinished.prefillMinutes,
+          startedText: startedDayText(active.date as IsoDate, today),
+        }
+      : null;
   const planned = week.planned.find((row) => row.date === today) ?? null;
   return (
     <SessionCard
       active={active}
       finished={finished}
       warning={warning}
+      unfinished={unfinished}
       planned={planned}
       setup={setup}
     />
@@ -60,6 +68,8 @@ type SessionCardProps = {
   finished: SessionRow[];
   /** shown instead of the summary for a session left running */
   warning: string | null;
+  /** a timer session open over 12 hours: log it or discard it */
+  unfinished?: { prefillMinutes: number; startedText: string } | null;
   planned: PlannedRow | null;
   /** set when the weekly template has no training days yet */
   setup?: { trainingDays: number | null };
@@ -84,7 +94,10 @@ type Content = {
   eyebrow: string;
   title: string;
   summary: string;
-  action: { kind: "link"; href: string; label: string } | { kind: "start" };
+  action:
+    | { kind: "link"; href: string; label: string }
+    | { kind: "start" }
+    | { kind: "unfinished"; sessionId: string; prefillMinutes: number };
   swapHref: string | null;
 };
 
@@ -92,9 +105,24 @@ function content({
   active,
   finished,
   warning,
+  unfinished,
   planned,
   setup,
 }: SessionCardProps): Content {
+  if (active && unfinished) {
+    const label = SESSION_LABELS[active.type];
+    return {
+      eyebrow: "Not finished",
+      title: label,
+      summary: `You started ${label} ${unfinished.startedText}, not finished.`,
+      action: {
+        kind: "unfinished",
+        sessionId: active.id,
+        prefillMinutes: unfinished.prefillMinutes,
+      },
+      swapHref: null,
+    };
+  }
   if (active) {
     return {
       eyebrow: "Today · in progress",
@@ -195,26 +223,35 @@ export function SessionCard(props: SessionCardProps) {
       <h2 className="line-clamp-1 font-display text-5xl leading-[0.9] font-extrabold uppercase">
         {c.title}
       </h2>
-      <p className="line-clamp-1 text-sm font-medium">{c.summary}</p>
-      <div className="flex gap-2">
-        {c.action.kind === "start" ? (
-          <StartPlannedButton className={button}>
-            Start workout
-          </StartPlannedButton>
-        ) : (
-          <Link href={c.action.href} className={button}>
-            {c.action.label}
-          </Link>
-        )}
-        {c.swapHref ? (
-          <Link
-            href={c.swapHref}
-            className="flex h-13 items-center justify-center rounded-button border-2 border-primary-foreground px-5 text-base font-semibold"
-          >
-            Swap
-          </Link>
-        ) : null}
-      </div>
+      <p className="line-clamp-2 text-sm font-medium">{c.summary}</p>
+      {c.action.kind === "unfinished" ? (
+        <UnfinishedSessionActions
+          sessionId={c.action.sessionId}
+          title={c.title}
+          prefillMinutes={c.action.prefillMinutes}
+          buttonClass={button}
+        />
+      ) : (
+        <div className="flex gap-2">
+          {c.action.kind === "start" ? (
+            <StartPlannedButton className={button}>
+              Start workout
+            </StartPlannedButton>
+          ) : (
+            <Link href={c.action.href} className={button}>
+              {c.action.label}
+            </Link>
+          )}
+          {c.swapHref ? (
+            <Link
+              href={c.swapHref}
+              className="flex h-13 items-center justify-center rounded-button border-2 border-primary-foreground px-5 text-base font-semibold"
+            >
+              Swap
+            </Link>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

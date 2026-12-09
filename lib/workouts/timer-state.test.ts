@@ -22,6 +22,19 @@ describe("parseIntervalState", () => {
     }
   });
 
+  it("keeps a draft's call seed, and drops a malformed one", () => {
+    const run = { status: "setup" };
+    expect(parseIntervalState({ config, run, seed: "abc-123" })).toEqual({
+      config,
+      run,
+      seed: "abc-123",
+    });
+    expect(parseIntervalState({ config, run, seed: "<script>" })).toEqual({
+      config,
+      run,
+    });
+  });
+
   it("drops unknown fields", () => {
     expect(
       parseIntervalState({

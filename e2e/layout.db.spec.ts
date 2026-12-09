@@ -153,8 +153,11 @@ for (const viewport of VIEWPORTS) {
 
       test("boxing timer", async ({ page }, testInfo) => {
         await discardActiveSession(page);
-        await page.getByRole("button", { name: /^Shadowboxing/ }).click();
-        await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+        await page
+          .getByRole("region", { name: "START A WORKOUT" })
+          .getByRole("link", { name: /^Shadowboxing/ })
+          .click();
+        await expect(page).toHaveURL(/\/train\/new\/boxing$/);
         await expect(
           page.getByRole("list", { name: "Round themes" }),
         ).toBeVisible();
