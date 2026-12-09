@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { Column, Columns } from "@/components/layout/columns";
 import { StartPlannedButton } from "@/components/calendar/start-planned-button";
+import { UnfinishedSessionCard } from "@/components/today/unfinished-session-card";
 import { SessionMenu } from "@/components/workouts/session-menu";
 import { StartSession } from "@/components/workouts/start-session";
 import { requireAppUser } from "@/lib/auth/session";
@@ -14,6 +15,8 @@ import { getTodayWeek } from "@/lib/planning/today";
 import { buildGymChoices } from "@/lib/workouts/gym-choices";
 import { planLabel } from "@/lib/planning/view-model";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
+import { startedDayText } from "@/lib/rules/workouts/unfinished-session";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import { SESSION_LABELS, SESSION_TYPES } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
 import { getOpenSession } from "@/lib/workouts/open-session";
@@ -59,7 +62,17 @@ export default async function TrainPage() {
 
       <Columns>
         <Column>
-          {active ? (
+          {active && open?.unfinished ? (
+            // Left open over 12 hours: the same card as Today, never "Resume".
+            <UnfinishedSessionCard
+              label="Workout not finished"
+              after="train"
+              sessionId={active.id}
+              type={active.type}
+              startedText={startedDayText(active.date as IsoDate, today)}
+              prefillMinutes={open.unfinished.prefillMinutes}
+            />
+          ) : active ? (
             <section
               aria-label="Workout in progress"
               className="flex flex-col gap-2.5 rounded-card bg-primary p-4 text-primary-foreground"
