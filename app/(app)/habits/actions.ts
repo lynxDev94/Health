@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { addDays } from "@/lib/dates/iso-date-math";
+import { isoDateSchema } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
 import {
   type HabitFormRaw,
@@ -13,6 +13,12 @@ import {
   habitFormSchema,
   habitIdSchema,
 } from "@/lib/habits/schema";
+import {
+  HABIT_FREQUENCIES,
+  HABIT_TYPES,
+  type IsoWeekday,
+} from "@/lib/habits/types";
+import { canEditHabitDay } from "@/lib/rules/habits/day-states";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -99,7 +105,7 @@ export async function updateHabit(
   if (!data?.length) return { error: "Habit not found.", values };
 
   refreshHabitPages();
-  redirect("/habits");
+  redirect(`/habits/${id.data}`);
 }
 
 export async function archiveHabit(habitId: string): Promise<ActionResult> {
@@ -121,23 +127,16 @@ export async function archiveHabit(habitId: string): Promise<ActionResult> {
 const setDoneSchema = z.object({
   habitId: habitIdSchema,
   done: z.boolean(),
-  day: z.enum(["today", "yesterday"]),
 });
 
-/**
- * Sets (not toggles) a check-off, so retries and double taps are safe. Today, or
- * yesterday for something done but not ticked in time; the server picks the date.
- */
+/** Sets (not toggles) today's check-off, so retries and double taps are safe. */
 export async function setHabitDone(
   habitId: string,
   done: boolean,
-  day: "today" | "yesterday" = "today",
 ): Promise<ActionResult> {
-  const { user, today: localToday, supabase } = await context();
-  const input = setDoneSchema.safeParse({ habitId, done, day });
+  const { user, today, supabase } = await context();
+  const input = setDoneSchema.safeParse({ habitId, done });
   if (!input.success) return { ok: false, error: "Invalid request." };
-  const today =
-    input.data.day === "yesterday" ? addDays(localToday, -1) : localToday;
 
   const { error } = input.data.done
     ? await supabase
@@ -207,6 +206,79 @@ export async function undoHabitSlip(habitId: string): Promise<ActionResult> {
     .eq("user_id", user.id)
     .eq("date", today)
     .eq("slip", true);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+const setDaySchema = z.object({
+  habitId: habitIdSchema,
+  date: isoDateSchema,
+  marked: z.boolean(),
+});
+
+const habitDayRowSchema = z.object({
+  type: z.enum(HABIT_TYPES),
+  start_date: isoDateSchema,
+  frequency: z.enum(HABIT_FREQUENCIES),
+  days: z.array(z.number().int().min(1).max(7)).nullable(),
+});
+
+/**
+ * Sets one day of the last 7 after the fact: a "do" habit done or not, an "avoid" habit
+ * slipped or not. Sets rather than toggles, so retries are safe. Amount habits log with
+ * "+" only, so their days can't be set here.
+ */
+export async function setHabitDay(
+  habitId: string,
+  date: string,
+  marked: boolean,
+): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const input = setDaySchema.safeParse({ habitId, date, marked });
+  if (!input.success) return { ok: false, error: "Invalid request." };
+
+  const { data: row, error: readError } = await supabase
+    .from("habits")
+    .select("type, start_date, frequency, days")
+    .eq("id", input.data.habitId)
+    .eq("user_id", user.id)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (readError) return { ok: false, error: SAVE_FAILED };
+  const habit = habitDayRowSchema.safeParse(row);
+  if (!habit.success) return { ok: false, error: "Habit not found." };
+  const { type, start_date: startDate, frequency, days } = habit.data;
+  const schedule = {
+    type,
+    startDate,
+    frequency,
+    days: days as IsoWeekday[] | null,
+  };
+  if (!canEditHabitDay(schedule, input.data.date, today)) {
+    return {
+      ok: false,
+      error: "Only scheduled days in the last 7 days can be changed.",
+    };
+  }
+
+  const slip = type === "avoid";
+  const { error } = input.data.marked
+    ? await supabase
+        .from("habit_logs")
+        .upsert(
+          { habit_id: input.data.habitId, date: input.data.date, slip },
+          { onConflict: "habit_id,user_id,date", ignoreDuplicates: true },
+        )
+    : await supabase
+        .from("habit_logs")
+        .delete()
+        .eq("habit_id", input.data.habitId)
+        .eq("user_id", user.id)
+        .eq("date", input.data.date)
+        .is("value", null)
+        .eq("slip", slip);
   if (error) return { ok: false, error: SAVE_FAILED };
 
   refresh();

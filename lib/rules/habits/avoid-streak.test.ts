@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { avoidStreak } from "./avoid-streak";
+import { avoidStreak, bestAvoidStreak } from "./avoid-streak";
 
 describe("avoidStreak", () => {
   it("counts from the start date, including today", () => {
@@ -70,5 +70,46 @@ describe("avoidStreak over long periods", () => {
         today: "2026-12-07",
       }),
     ).toBe(2533);
+  });
+});
+
+describe("bestAvoidStreak", () => {
+  const startDate = "2026-11-01";
+  const today = "2026-11-30";
+
+  it("is the current run with no slips", () => {
+    expect(bestAvoidStreak({ startDate, slipDates: [], today })).toBe(30);
+  });
+
+  it("finds the longest gap between slips", () => {
+    // Clean Nov 1–9 (9 days), slip 10th, clean 11th–14th (4), slip 15th,
+    // clean 16th–30th (15, the current run).
+    expect(
+      bestAvoidStreak({
+        startDate,
+        slipDates: ["2026-11-10", "2026-11-15"],
+        today,
+      }),
+    ).toBe(15);
+    expect(
+      bestAvoidStreak({
+        startDate,
+        slipDates: ["2026-11-20", "2026-11-28"],
+        today,
+      }),
+    ).toBe(19);
+  });
+
+  it("ignores slips outside the habit's life and counts a slip today as 0", () => {
+    expect(
+      bestAvoidStreak({
+        startDate,
+        slipDates: ["2026-10-20", "2026-12-05", today],
+        today,
+      }),
+    ).toBe(29);
+    expect(
+      bestAvoidStreak({ startDate, slipDates: [], today: "2026-10-01" }),
+    ).toBe(0);
   });
 });

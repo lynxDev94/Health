@@ -42,3 +42,27 @@ function countDistinctDaysPerWeek(
   }
   return counts;
 }
+
+/**
+ * Longest run of consecutive ISO weeks that met the target, up to the current week
+ * (which counts only once met).
+ */
+export function bestWeeklyStreak(input: WeeklyStreakInput): number {
+  const { completedDates, targetPerWeek, today } = inputSchema.parse(input);
+  const metWeeks = [
+    ...countDistinctDaysPerWeek(completedDates, today).entries(),
+  ]
+    .filter(([, count]) => count >= targetPerWeek)
+    .map(([week]) => week)
+    .sort((a, b) => a - b);
+
+  let best = 0;
+  let run = 0;
+  let previous: number | null = null;
+  for (const week of metWeeks) {
+    run = previous !== null && week - previous === 7 ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = week;
+  }
+  return best;
+}

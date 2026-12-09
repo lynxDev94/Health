@@ -159,3 +159,9 @@ values ('00000000-0000-4000-8000-00000000e2e1', 'New Tester', 'UTC', 0);
 insert into public.food_scans (id, user_id, kind, status, prompt_version, model)
 values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-00000000e2e0',
   'photo', 'ok', 'food_scan.v1', 'e2e-mock');
+
+-- Two habits started 20 days ago, so e2e/habit-days.db.spec.ts can change past days
+-- (a new habit starts today). The spec puts every day it changes back.
+insert into public.habits (user_id, name, type, frequency, start_date) values
+  ('00000000-0000-4000-8000-00000000e2e0', 'Seeded walk', 'do', 'daily', current_date - 20),
+  ('00000000-0000-4000-8000-00000000e2e0', 'Seeded no sugar', 'avoid', 'daily', current_date - 20);
