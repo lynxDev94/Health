@@ -9,6 +9,7 @@ import { isoDateSchema } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
 import { isEstimatedMeal } from "@/lib/food/constants";
 import { isLoggableDate } from "@/lib/food/dates";
+import { editWindow, isInEditWindow } from "@/lib/rules/dates/edit-window";
 import {
   gramsSchema,
   itemsForSql,
@@ -21,6 +22,7 @@ import type { ActionOutcome } from "@/lib/workouts/call-action";
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 const OUTSIDE_WINDOW = "Meals can be logged for today and up to 30 days back.";
+const MOVE_WINDOW = "Pick today or a day in the last 30 days.";
 
 async function context() {
   const user = await requireAppUser();
@@ -210,13 +212,17 @@ export async function moveMeal(
   const { user, today, supabase } = await context();
   const id = z.uuid().safeParse(mealId);
   if (!id.success) return { ok: false, error: "Invalid request." };
-  if (!isLoggableDate(date, today)) return { ok: false, error: OUTSIDE_WINDOW };
+  const day = isoDateSchema.safeParse(date);
+  if (!day.success || !isInEditWindow(day.data, today))
+    return { ok: false, error: MOVE_WINDOW };
 
+  // Only meals still in the window can move (older days are read-only).
   const { data, error } = await supabase
     .from("meals")
-    .update({ date })
+    .update({ date: day.data })
     .eq("id", id.data)
     .eq("user_id", user.id)
+    .gte("date", editWindow(today).min)
     .select("id")
     .maybeSingle();
   if (error) return { ok: false, error: SAVE_FAILED };

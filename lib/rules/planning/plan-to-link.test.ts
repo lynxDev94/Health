@@ -28,6 +28,29 @@ describe("planToLink", () => {
     ).toBeNull();
   });
 
+  it("is null on a day with no plan", () => {
+    expect(
+      planToLink({
+        sessionType: "gym",
+        dayPlans: [],
+        linkedPlanIds: new Set(),
+      }),
+    ).toBeNull();
+  });
+
+  it("takes the next free plan of the type when the first is done", () => {
+    expect(
+      planToLink({
+        sessionType: "gym",
+        dayPlans: [
+          { id: "p1", type: "gym", status: "planned" },
+          { id: "p2", type: "gym", status: "planned" },
+        ],
+        linkedPlanIds: new Set(["p1"]),
+      }),
+    ).toBe("p2");
+  });
+
   it("doesn't take a plan another session already did", () => {
     expect(
       planToLink({

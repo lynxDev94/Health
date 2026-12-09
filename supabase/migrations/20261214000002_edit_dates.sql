@@ -29,8 +29,7 @@ end;
 $$;
 
 -- Moving: finished sessions only, within the back-logging window ("today" can trail the
--- server's UTC date by two days), and a new plan link must be the caller's plan for the
--- new day.
+-- server's UTC date by two days); a moved session can't keep the old day's plan link.
 create or replace function public.workout_sessions_move_validate()
 returns trigger
 language plpgsql
@@ -45,11 +44,17 @@ begin
       raise exception 'session date out of range' using errcode = '23514';
     end if;
   end if;
+  -- A moved session (or a changed link) may only count for the caller's own plan of the
+  -- same type, still planned, on the session's day.
   if new.planned_session_id is not null
-    and new.planned_session_id is distinct from old.planned_session_id
+    and (
+      new.planned_session_id is distinct from old.planned_session_id
+      or new.date is distinct from old.date
+    )
     and not exists (
       select 1 from public.planned_sessions
       where id = new.planned_session_id and user_id = new.user_id and date = new.date
+        and type = new.type and status = 'planned'
     ) then
     raise exception 'planned session not found' using errcode = '42501';
   end if;

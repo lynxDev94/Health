@@ -32,7 +32,6 @@ export function MoveDateForm({
 
   return (
     <form
-      aria-label={label}
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();

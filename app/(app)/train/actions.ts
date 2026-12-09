@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
@@ -984,6 +985,12 @@ export async function saveSessionAsRoutine(
 
 const MOVE_WINDOW = "Pick today or a day in the last 30 days.";
 
+const dayPlanSchema = z.object({
+  id: z.string(),
+  type: sessionTypeSchema.nullable(),
+  status: z.enum(["planned", "skipped", "moved"]),
+});
+
 /**
  * Moves a finished session to another day (the last 30). It counts for that day's plan
  * when the plan is the same type and not done yet; the week's targets follow the date.
@@ -1008,9 +1015,11 @@ export async function moveSession(
     .maybeSingle();
   const type = sessionTypeSchema.safeParse(session?.type);
   if (!session || !type.success) return { ok: false, error: INVALID };
+  if (!isInEditWindow(session.date, today))
+    return { ok: false, error: MOVE_WINDOW };
   if (session.date === day.data) return { ok: true };
 
-  const [{ data: plans }, { data: linked }] = await Promise.all([
+  const [plans, linked] = await Promise.all([
     supabase
       .from("planned_sessions")
       .select("id, type, status")
@@ -1019,25 +1028,32 @@ export async function moveSession(
       .from("workout_sessions")
       .select("planned_session_id")
       .eq("date", day.data)
-      .not("ended_at", "is", null)
       .not("planned_session_id", "is", null),
   ]);
+  // Without the day's plans the link would be dropped silently: fail instead.
+  if (plans.error || linked.error) return { ok: false, error: SAVE_FAILED };
   const plannedSessionId = planToLink({
     sessionType: type.data,
-    dayPlans: (plans ?? []) as DayPlan[],
+    dayPlans: plans.data.flatMap((row): DayPlan[] => {
+      const parsed = dayPlanSchema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    }),
     linkedPlanIds: new Set(
-      (linked ?? []).flatMap((row) =>
+      linked.data.flatMap((row) =>
         row.planned_session_id ? [row.planned_session_id] : [],
       ),
     ),
   });
 
-  const { error } = await supabase
+  const { data: moved, error } = await supabase
     .from("workout_sessions")
     .update({ date: day.data, planned_session_id: plannedSessionId })
     .eq("id", id.data)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id")
+    .maybeSingle();
   if (error) return { ok: false, error: SAVE_FAILED };
+  if (!moved) return { ok: false, error: INVALID };
 
   revalidatePath("/", "layout");
   return { ok: true };
