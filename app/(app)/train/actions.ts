@@ -706,6 +706,33 @@ export async function startPlannedSession(): Promise<ActionResult> {
   return finishStart(result);
 }
 
+/** Starts one of the caller's routines (RLS limits the read to their own). */
+export async function startRoutine(routineId: string): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const id = uuidSchema.safeParse(routineId);
+  if (!id.success) return { ok: false, error: INVALID };
+  const routine = await getRoutine(supabase, id.data);
+  if (!routine) return { ok: false, error: INVALID };
+
+  const result = await startSessionFrom(supabase, user.id, {
+    type: routine.type,
+    date: today,
+    routineId: routine.id,
+    plannedSessionId: null,
+    exercises: routine.exercises.map((e) => ({
+      exerciseId: e.exerciseId,
+      movementPattern: e.movementPattern,
+      equipment: e.equipment,
+      targetSets: e.targetSets,
+      targetReps: e.targetReps,
+      restSeconds: e.restSeconds,
+    })),
+    timed: null,
+    lighten: null,
+  });
+  return finishStart(result);
+}
+
 /**
  * Logs a follow-along on Done: the session is created and finished here, so trying a
  * video and backing out leaves nothing. When today's plan is a follow-along not yet

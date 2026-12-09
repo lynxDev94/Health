@@ -8,28 +8,36 @@ import { SessionMenu } from "@/components/workouts/session-menu";
 import { StartSession } from "@/components/workouts/start-session";
 import { requireAppUser } from "@/lib/auth/session";
 import { todayInZone } from "@/lib/dates/today-in-zone";
+import { getRoutines } from "@/lib/planning/queries";
 import { getTodayWeek } from "@/lib/planning/today";
+import { buildGymChoices } from "@/lib/workouts/gym-choices";
 import { planLabel } from "@/lib/planning/view-model";
 import { sessionLoad } from "@/lib/rules/workouts/session-load";
 import { SESSION_LABELS, SESSION_TYPES } from "@/lib/workouts/constants";
 import { forgottenSessionWarning } from "@/lib/workouts/forgotten-session";
 import { getActiveSession, getRecentSessions } from "@/lib/workouts/queries";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Train · Health" };
 
 export default async function TrainPage() {
   const user = await requireAppUser();
   const today = todayInZone(user.timezone);
-  const [active, recent, week] = await Promise.all([
+  const [active, recent, week, routines] = await Promise.all([
     getActiveSession(user.id),
     getRecentSessions(user.id, 8),
     getTodayWeek(today),
+    createClient().then(getRoutines),
   ]);
   const doneToday = week.finished.some((s) => s.date === today);
   const plannedToday = week.planned.find(
     (row) =>
       row.date === today && row.type !== null && row.status === "planned",
   );
+  const gymChoices = buildGymChoices({
+    planned: doneToday ? undefined : plannedToday,
+    routines,
+  });
   const forgotten = active ? forgottenSessionWarning(active.started_at) : null;
 
   return (
@@ -99,7 +107,7 @@ export default async function TrainPage() {
                   </StartPlannedButton>
                 </section>
               ) : null}
-              <StartSession types={SESSION_TYPES} />
+              <StartSession types={SESSION_TYPES} gymChoices={gymChoices} />
             </>
           )}
         </Column>

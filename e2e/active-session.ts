@@ -29,3 +29,18 @@ export async function discardActiveSession(page: Page) {
   }
   await expect(page).toHaveURL(/\/train$/);
 }
+
+/** Train → Gym asks what to start from (the seed has routines): start an empty session. */
+export async function startEmptyGymSession(page: Page) {
+  await page.getByRole("button", { name: /^Gym/ }).click();
+  await pickEmptyGymSession(page);
+}
+
+/** With the Gym picker open, starts an empty session. */
+export async function pickEmptyGymSession(page: Page) {
+  await page
+    .getByRole("dialog", { name: "Gym" })
+    .getByRole("button", { name: /^Empty session/ })
+    .click();
+  await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+}

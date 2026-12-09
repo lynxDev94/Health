@@ -26,6 +26,10 @@ export function Sheet({
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
+    // Leaving the page (unmounted, or hidden but kept for Back) must not leave a modal open.
+    return () => {
+      if (dialog.open) dialog.close();
+    };
   }, [open]);
 
   return (

@@ -1,6 +1,6 @@
 import { type Page, type TestInfo, expect, test } from "@playwright/test";
 
-import { discardActiveSession } from "./active-session";
+import { discardActiveSession, pickEmptyGymSession } from "./active-session";
 
 /**
  * Every main screen at four sizes: the narrowest phone (iPhone SE / mini), iPad
@@ -125,7 +125,9 @@ for (const viewport of VIEWPORTS) {
       test("gym session", async ({ page }, testInfo) => {
         await discardActiveSession(page);
         await page.getByRole("button", { name: /^Gym/ }).click();
-        await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
+        await expect(page.getByRole("dialog", { name: "Gym" })).toBeVisible();
+        await screenshot(page, testInfo, `${viewport.name}-picker`);
+        await pickEmptyGymSession(page);
         for (const name of ["barbell bench press", "barbell full squat"]) {
           await page.getByRole("button", { name: "Add exercise" }).click();
           await page
