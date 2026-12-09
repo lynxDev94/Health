@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { discardActiveSession } from "./active-session";
+import { discardActiveSession, startEmptyGymSession } from "./active-session";
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // Serial: every test needs the user's one active-session slot.
@@ -10,13 +10,38 @@ function waitForAction(page: Page) {
   return page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
 }
 
-test("log a gym session with two sets and finish it", async ({ page }) => {
+test("start a gym session from a routine", async ({ page }) => {
   await discardActiveSession(page);
 
   await page.goto("/train");
   await page.getByRole("button", { name: /^Gym/ }).click();
+  const picker = page.getByRole("dialog", { name: "Gym" });
+  await expect(
+    picker.getByRole("button", { name: /^Empty session/ }),
+  ).toBeVisible();
+  // Today's plan may be one of the seed's routines: start one from the list itself.
+  const routines = picker.getByRole("list", { name: "Your routines" });
+  await expect(routines.getByRole("button").first()).toBeVisible();
+  await routines.getByRole("button").first().click();
+
   await expect(page).toHaveURL(/\/train\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Empty session")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add exercise" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Add your first exercise to start logging sets."),
+  ).toBeHidden();
+  await discardActiveSession(page);
+});
+
+test("log a gym session with two sets and finish it", async ({ page }) => {
+  await discardActiveSession(page);
+
+  await page.goto("/train");
+  await startEmptyGymSession(page);
+  await expect(
+    page.getByText("Add your first exercise to start logging sets."),
+  ).toBeVisible();
 
   // Add the bench press by search.
   await page.getByRole("button", { name: "Add exercise" }).click();

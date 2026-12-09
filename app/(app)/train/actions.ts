@@ -13,10 +13,11 @@ import {
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { resolveExerciseMedia } from "@/lib/exercises/media";
 import { ensurePlan } from "@/lib/planning/ensure";
-import { getRoutine } from "@/lib/planning/queries";
+import { type Routine, getRoutine } from "@/lib/planning/queries";
 import { routineFromSession } from "@/lib/planning/routine-from-session";
 import { routineNameSchema } from "@/lib/planning/schema";
 import {
+  type StartExercise,
   type StartResult,
   startSessionFrom,
 } from "@/lib/planning/start-session";
@@ -686,14 +687,7 @@ export async function startPlannedSession(): Promise<ActionResult> {
     date: today,
     routineId: routine?.id ?? null,
     plannedSessionId: planned.id,
-    exercises: (routine?.exercises ?? []).map((e) => ({
-      exerciseId: e.exerciseId,
-      movementPattern: e.movementPattern,
-      equipment: e.equipment,
-      targetSets: e.targetSets,
-      targetReps: e.targetReps,
-      restSeconds: e.restSeconds,
-    })),
+    exercises: routine ? toStartExercises(routine) : [],
     timed: null,
     lighten:
       planned.lighten_family && planned.lighten_pct
@@ -702,6 +696,26 @@ export async function startPlannedSession(): Promise<ActionResult> {
             pct: planned.lighten_pct,
           }
         : null,
+  });
+  return finishStart(result);
+}
+
+/** Starts one of the caller's routines (RLS limits the read to their own). */
+export async function startRoutine(routineId: string): Promise<ActionResult> {
+  const { user, today, supabase } = await context();
+  const id = uuidSchema.safeParse(routineId);
+  if (!id.success) return { ok: false, error: INVALID };
+  const routine = await getRoutine(supabase, id.data);
+  if (!routine) return { ok: false, error: INVALID };
+
+  const result = await startSessionFrom(supabase, user.id, {
+    type: routine.type,
+    date: today,
+    routineId: routine.id,
+    plannedSessionId: null,
+    exercises: toStartExercises(routine),
+    timed: null,
+    lighten: null,
   });
   return finishStart(result);
 }
@@ -877,6 +891,17 @@ export async function repeatSession(sessionId: string): Promise<ActionResult> {
     lighten: null,
   });
   return finishStart(result);
+}
+
+function toStartExercises(routine: Routine): StartExercise[] {
+  return routine.exercises.map((e) => ({
+    exerciseId: e.exerciseId,
+    movementPattern: e.movementPattern,
+    equipment: e.equipment,
+    targetSets: e.targetSets,
+    targetReps: e.targetReps,
+    restSeconds: e.restSeconds,
+  }));
 }
 
 function finishStart(result: StartResult): ActionResult {
