@@ -6,6 +6,7 @@ import { useActionState, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { StepShell } from "@/components/onboarding/step-shell";
+import { useStepDirty } from "@/components/onboarding/use-step-dirty";
 import { Chip, ChipGroup } from "@/components/ui/chip";
 import { Field, inputClass, UnitInput } from "@/components/ui/field";
 import type { FormState } from "@/lib/forms/fields";
@@ -26,6 +27,7 @@ import {
   TRAINING_DAY_OPTIONS,
   WEEKDAY_NAMES,
 } from "@/lib/profile/options";
+import type { Reentry } from "@/lib/profile/onboarding";
 import type { ProfileSection } from "@/lib/profile/schema";
 import type { GoalProfile } from "@/lib/profile/types";
 import {
@@ -35,7 +37,13 @@ import {
 } from "@/lib/rules/nutrition/types";
 
 type Frame =
-  | { kind: "onboarding"; step: number; backHref: string | null }
+  | {
+      kind: "onboarding";
+      step: number;
+      backHref: string | null;
+      /** already onboarded, opened from Settings: Close and Save go back there */
+      reentry: Reentry | null;
+    }
   | { kind: "edit" };
 
 type ProfileSectionFormProps = {
@@ -77,6 +85,7 @@ export function ProfileSectionForm({
   frame,
 }: ProfileSectionFormProps) {
   const [state, formAction, pending] = useActionState(action, {});
+  const { formRef, dirty, markDirty } = useStepDirty();
   const errors = state.fieldErrors ?? {};
   const sent = state.values;
   const text = (key: string, fallback: string | number | null) => {
@@ -104,7 +113,10 @@ export function ProfileSectionForm({
 
   return (
     <form
+      ref={formRef}
       action={formAction}
+      // Only an onboarding step asks before leaving; the Body edit page doesn't track it.
+      onChange={frame.kind === "onboarding" ? markDirty : undefined}
       noValidate
       // Editing from Body & goals: a single form column (long inputs read badly stretched).
       className={cn(
@@ -121,6 +133,8 @@ export function ProfileSectionForm({
           error={state.error}
           submitLabel="CONTINUE"
           pending={pending}
+          reentry={frame.reentry}
+          dirty={dirty}
         >
           {fields}
         </StepShell>

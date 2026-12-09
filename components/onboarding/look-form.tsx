@@ -1,14 +1,16 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { Chip, ChipGroup } from "@/components/ui/chip";
 import type { FormState } from "@/lib/forms/fields";
 import { formatNumber } from "@/lib/format-number";
 import { ACCENTS, type Accent, type ColorMode } from "@/lib/theme/accents";
+import type { Reentry } from "@/lib/profile/onboarding";
 import { cn } from "@/lib/utils";
 
 import { StepShell } from "./step-shell";
+import { useStepDirty } from "./use-step-dirty";
 
 const ACCENT_NAMES: Record<Accent, string> = {
   ember: "Ember",
@@ -35,22 +37,38 @@ export function LookForm({
   accent: savedAccent,
   colorMode,
   targets,
+  backHref,
+  reentry,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   accent: Accent;
   colorMode: ColorMode;
   targets: StartingTargets | null;
+  backHref: string;
+  reentry: Reentry | null;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
-  // Preview the picked accent on this screen before it's saved.
-  const [accent, setAccent] = useState<Accent>(savedAccent);
+  // Preview the picked accent on this screen before it's saved (null: the saved one).
+  const [picked, setPicked] = useState<Accent | null>(null);
+  const accent = picked ?? savedAccent;
+  const { formRef, dirty, markDirty } = useStepDirty();
+  // Leaving drops the preview too (see useStepDirty).
+  useEffect(() => () => setPicked(null), []);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} noValidate data-accent={accent}>
+    <form
+      ref={formRef}
+      action={formAction}
+      onChange={markDirty}
+      noValidate
+      data-accent={accent}
+    >
       <StepShell
         step={4}
-        backHref="/onboarding/training"
+        backHref={backHref}
+        reentry={reentry}
+        dirty={dirty}
         title="Pick your look"
         subtitle="Your partner can pick their own."
         error={state.error}
@@ -76,7 +94,7 @@ export function LookForm({
                   name="accent"
                   value={value}
                   checked={accent === value}
-                  onChange={() => setAccent(value)}
+                  onChange={() => setPicked(value)}
                   className="sr-only"
                 />
                 <span
