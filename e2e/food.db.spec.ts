@@ -68,3 +68,60 @@ test("mark yesterday as not fully logged", async ({ page }) => {
     page.getByRole("checkbox", { name: /Not fully logged/ }),
   ).toBeChecked();
 });
+
+test.describe("long item names at 375 px", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("wrap instead of truncating, with the grams stepper on its own row", async ({
+    page,
+  }) => {
+    const name = `Grilled chicken breast with roasted sweet potatoes, broccoli and garlic yoghurt sauce ${Date.now()}`;
+    await page.goto("/food/new/confirm?source=manual");
+    const main = page.getByRole("main");
+    await main.getByLabel("ITEM", { exact: true }).fill(name);
+    await main.getByLabel("AMOUNT G").fill("350");
+    await main.getByLabel("KCAL", { exact: true }).fill("620");
+    await main.getByLabel("PROTEIN G").fill("48");
+    await page.getByRole("button", { name: "Done" }).click();
+
+    const nameButton = main.getByRole("button", { name, exact: true });
+    await expect(nameButton).toHaveAttribute("aria-expanded", "false");
+    // Clamped to two lines at most, then the whole name on tap.
+    const lineHeight = await nameButton.evaluate((el) =>
+      parseFloat(getComputedStyle(el).lineHeight),
+    );
+    const clamped = await nameButton.boundingBox();
+    expect(clamped?.height ?? 0).toBeLessThanOrEqual(lineHeight * 2 + 10);
+    await nameButton.click();
+    await expect(nameButton).toHaveAttribute("aria-expanded", "true");
+    expect(
+      await nameButton.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+    ).toBe(true);
+
+    const stepper = main.getByRole("textbox", { name: `Grams of ${name}` });
+    const nameBox = await nameButton.boundingBox();
+    const stepperBox = await stepper.boundingBox();
+    expect(stepperBox?.y ?? 0).toBeGreaterThanOrEqual(
+      (nameBox?.y ?? 0) + (nameBox?.height ?? 0),
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    // The food log wraps the name too: nothing cut off with an ellipsis.
+    await page.getByRole("button", { name: "SAVE TO LOG" }).click();
+    await expect(page).toHaveURL(/\/food\?date=/);
+    const logged = page.getByRole("button", { name: `${name} 350 g` });
+    await expect(logged).toBeVisible();
+    const nameSpan = logged.getByText(name, { exact: true });
+    expect(
+      await nameSpan.evaluate(
+        (el) =>
+          getComputedStyle(el).textOverflow !== "ellipsis" &&
+          el.scrollWidth <= el.clientWidth + 1,
+      ),
+    ).toBe(true);
+  });
+});

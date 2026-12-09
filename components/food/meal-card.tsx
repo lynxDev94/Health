@@ -11,6 +11,7 @@ import {
   type MealItem,
 } from "@/lib/food/constants";
 import { formatNumber } from "@/lib/format-number";
+import { cn } from "@/lib/utils";
 import { sumMacros } from "@/lib/rules/nutrition/day-totals";
 import { scalePer100 } from "@/lib/rules/nutrition/portion";
 import {
@@ -115,9 +116,17 @@ export function MealCard({
               type="button"
               disabled={!editable || pending}
               onClick={() => setOpenItem(item)}
-              className="flex min-h-11 w-full items-center justify-between gap-3 py-1.5 text-left disabled:cursor-default"
+              className="flex min-h-11 w-full flex-col justify-center py-1.5 text-left disabled:cursor-default md:flex-row md:items-center md:justify-between md:gap-3"
             >
-              <span className="min-w-0 truncate text-[15px]">{item.name}</span>
+              {/* Two lines; the full name is in the item sheet, or shown whole when it can't open. */}
+              <span
+                className={cn(
+                  "min-w-0 text-[15px] leading-snug break-words",
+                  editable && "line-clamp-2",
+                )}
+              >
+                {item.name}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {formatNumber(item.grams)} g ·{" "}
                 {formatNumber(Math.round(item.totals.kcal))} kcal ·{" "}
