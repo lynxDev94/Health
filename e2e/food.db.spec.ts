@@ -75,8 +75,8 @@ test.describe("long item names at 375 px", () => {
   test("wrap instead of truncating, with the grams stepper on its own row", async ({
     page,
   }) => {
-    // 76 characters (items allow 80): three lines at 375 px.
-    const name = `Grilled chicken breast, sweet potato, broccoli, garlic yoghurt ${Date.now()}`;
+    // 76 characters (items allow 80), in capitals so it needs three lines at 375 px.
+    const name = `GRILLED CHICKEN BREAST, SWEET POTATO, BROCCOLI, GARLIC YOGHURT ${Date.now()}`;
     await page.goto("/food/new/confirm?source=manual");
     const main = page.getByRole("main");
     await main.getByLabel("ITEM", { exact: true }).fill(name);
