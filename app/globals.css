@@ -49,7 +49,8 @@
   /* Session type colours (calendar dots and outlines). */
   --type-gym: var(--primary);
   --type-kettlebell: var(--accent-gold);
-  --type-boxing: var(--foreground);
+  /* Magenta: clear of every accent (Gym) and of the error red. */
+  --type-boxing: #e05bd6;
   --type-conditioning: var(--accent-ice);
   --type-mobility: var(--muted-foreground);
 
@@ -84,6 +85,7 @@
   --primary-text: color-mix(in oklab, var(--primary) 55%, #000);
   --destructive: #c62828;
   --type-kettlebell: #b8900a;
+  --type-boxing: #a3329b;
   --type-conditioning: #2b7bc0;
   --warning: #8a6a00;
 
