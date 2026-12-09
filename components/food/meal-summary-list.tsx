@@ -13,7 +13,7 @@ export function MealSummaryList({ meals }: { meals: readonly Meal[] }) {
           <span className="w-20 shrink-0 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
             {MEAL_TYPE_LABELS[meal.mealType]}
           </span>
-          <span className="min-w-0 flex-1 truncate font-semibold">
+          <span className="line-clamp-2 min-w-0 flex-1 font-semibold break-words">
             {meal.name || meal.items.map((item) => item.name).join(", ")}
           </span>
           <span className="shrink-0 text-muted-foreground tabular-nums">

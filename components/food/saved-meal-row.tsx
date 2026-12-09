@@ -16,7 +16,9 @@ export function SavedMealRow({ meal }: { meal: SavedMeal }) {
   return (
     <li className="flex min-h-14 flex-wrap items-center gap-2 border-b border-border py-1.5 last:border-b-0">
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-semibold">{meal.name}</div>
+        <div className="line-clamp-2 text-[15px] leading-snug font-semibold break-words">
+          {meal.name}
+        </div>
         <div className="text-xs text-muted-foreground">
           {formatNumber(meal.kcal)} kcal · {meal.protein} g protein ·{" "}
           {meal.itemCount} {meal.itemCount === 1 ? "item" : "items"}

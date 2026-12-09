@@ -18,6 +18,7 @@ import {
   SAVED_NAME_MAX,
 } from "@/lib/food/constants";
 import { formatNumber } from "@/lib/format-number";
+import { cn } from "@/lib/utils";
 import { scalePer100 } from "@/lib/rules/nutrition/portion";
 import type { Macros } from "@/lib/rules/nutrition/types";
 import { logMeal } from "@/app/(app)/food/actions";
@@ -287,9 +288,10 @@ function ItemRow({
 }) {
   const totals = scalePer100(item.per100, item.grams);
   return (
-    <li className="flex min-h-16.5 items-center gap-2.5 border-b border-border py-2 last:border-b-0">
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-semibold">{item.name}</div>
+    // Phones: name and numbers on top, the stepper on its own row; md up: side by side.
+    <li className="flex flex-col gap-1 border-b border-border py-2 last:border-b-0 md:flex-row md:items-center md:gap-2.5">
+      <div className="min-w-0 md:flex-1">
+        <ItemName name={item.name} />
         {item.confidence === "low" ? (
           <div className="flex items-center gap-1 text-xs font-semibold text-primary-text">
             <CircleAlert size={14} aria-hidden="true" />
@@ -300,7 +302,10 @@ function ItemRow({
           {formatNumber(Math.round(totals.kcal))} kcal ·{" "}
           {Math.round(totals.protein)} g protein
         </div>
-        <div className="-ml-2 flex">
+      </div>
+      <div className="flex items-center gap-1 md:contents">
+        <GramsStepper name={item.name} grams={item.grams} onChange={onGrams} />
+        <div className="ml-auto flex md:ml-0">
           <button
             type="button"
             onClick={onEdit}
@@ -317,7 +322,26 @@ function ItemRow({
           </button>
         </div>
       </div>
-      <GramsStepper name={item.name} grams={item.grams} onChange={onGrams} />
     </li>
+  );
+}
+
+/** Up to two lines; a tap shows the whole name. */
+function ItemName({ name }: { name: string }) {
+  const [full, setFull] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-expanded={full}
+      onClick={() => setFull((value) => !value)}
+      className="block min-h-11 w-full py-1 text-left text-[15px] leading-snug font-semibold"
+    >
+      <span
+        data-item-name
+        className={cn("block break-words", !full && "line-clamp-2")}
+      >
+        {name}
+      </span>
+    </button>
   );
 }

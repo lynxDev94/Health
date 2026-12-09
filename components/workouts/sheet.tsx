@@ -54,7 +54,7 @@ export function Sheet({
         />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[30px] leading-none font-extrabold uppercase">
+            <h2 className="font-display text-[30px] leading-tight font-extrabold break-words uppercase">
               {title}
             </h2>
             {subtitle ? (

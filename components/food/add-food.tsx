@@ -265,7 +265,7 @@ function SavedMeals({
               className="flex min-h-14 items-center gap-3 border-b border-border last:border-b-0"
             >
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[15px] font-semibold">
+                <div className="line-clamp-2 text-[15px] leading-snug font-semibold break-words">
                   {meal.name}
                 </div>
                 <div className="text-xs text-muted-foreground">

@@ -145,8 +145,11 @@ test("add and remove an own video", async ({ page }) => {
   const card = page.getByRole("listitem").filter({ hasText: TEST_VIDEO });
   const title = TEST_VIDEO;
 
-  const form = page.locator("form").filter({ hasText: "YouTube link" });
-  await page.getByText("Add your own video").click();
+  // Visible only: Next can keep the previous visit to this page mounted but hidden.
+  const form = page
+    .locator("form")
+    .filter({ hasText: "YouTube link", visible: true });
+  await page.getByText("Add your own video").filter({ visible: true }).click();
   await form.getByLabel("YouTube link").fill("https://youtu.be/abcdefghijk");
   await form.getByLabel("Type").selectOption("mobility");
   await form.getByLabel("Minutes").fill("20");
