@@ -8,7 +8,8 @@ import {
 import { TargetsSummary } from "@/components/calendar/targets-summary";
 import { WeekList } from "@/components/calendar/week-list";
 import { requireAppUser } from "@/lib/auth/session";
-import { isoDateSchema, isoWeekNumber } from "@/lib/dates/iso-date";
+import { isoWeekNumber } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
 import { MAX_WEEKS_AHEAD } from "@/lib/planning/constants";

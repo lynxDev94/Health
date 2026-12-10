@@ -1,0 +1,207 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { type FormEvent, useId, useState, useTransition } from "react";
+
+import { type PeriodResult, startPeriod } from "@/app/(app)/money/actions";
+import { showMessageToast } from "@/components/ui/undo-toast";
+import type { IsoDate } from "@/lib/dates/iso-date";
+import {
+  amountInputValue,
+  formatEuros,
+  formatEurosRounded,
+  parseAmountCents,
+} from "@/lib/money/amount";
+import { formatShortDate } from "@/lib/money/format";
+import { cn } from "@/lib/utils";
+
+import { DayChips } from "./day-chips";
+import { FreshOnReturn } from "./fresh-on-return";
+import { MoneyLabel } from "./money-header";
+import { Stepper } from "./pill";
+
+/** Savings move in €50 steps. */
+const SAVINGS_STEP_CENTS = 5000;
+
+type Failure = Exclude<PeriodResult, { ok: true }>;
+
+type SalaryFormProps = {
+  lastSalaryCents: number;
+  firstTime: boolean;
+  usualSavingsCents: number;
+  /** what the current period ends with; null before the first period */
+  previousLeftCents: number | null;
+  today: IsoDate;
+};
+
+/**
+ * Salary arrived (23b, without the goals split): the amount (prefilled with the last
+ * salary), its day, what's put aside, and the planned spending that follows.
+ */
+export function SalaryForm(props: SalaryFormProps) {
+  return (
+    <FreshOnReturn>
+      <SalaryFields {...props} />
+    </FreshOnReturn>
+  );
+}
+
+function SalaryFields({
+  lastSalaryCents,
+  firstTime,
+  usualSavingsCents,
+  previousLeftCents,
+  today,
+}: SalaryFormProps) {
+  const id = useId();
+  const router = useRouter();
+  const [amount, setAmount] = useState(amountInputValue(lastSalaryCents));
+  const [savings, setSavings] = useState(usualSavingsCents);
+  const [date, setDate] = useState<IsoDate>(today);
+  const [error, setError] = useState<Failure | null>(null);
+  const [pending, startTransition] = useTransition();
+  const salary = parseAmountCents(amount);
+  const planned = salary === null ? null : salary - savings;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await startPeriod({
+        salary: amount,
+        savingsCents: savings,
+        startDate: date,
+      });
+      if (!result.ok) {
+        setError(result);
+        return;
+      }
+      router.push("/money");
+      showMessageToast("New period started");
+    });
+  }
+
+  const fieldError = (field: Failure["field"]) =>
+    error && error.field === field ? error.error : undefined;
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-amount`}>
+          <MoneyLabel>Amount</MoneyLabel>
+        </label>
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[17px] font-semibold"
+          >
+            €
+          </span>
+          <input
+            id={`${id}-amount`}
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            aria-invalid={fieldError("salary") ? true : undefined}
+            aria-describedby={`${id}-amount-hint`}
+            className="h-13 w-full rounded-[14px] border-2 border-primary bg-muted pr-3.5 pl-8 text-[17px] font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/60 aria-invalid:border-destructive"
+          />
+        </div>
+        <span
+          id={`${id}-amount-hint`}
+          className={cn(
+            "text-xs",
+            fieldError("salary") ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {fieldError("salary") ??
+            (firstTime
+              ? `Your usual salary is ${formatEuros(lastSalaryCents)}. Check it.`
+              : `Last time ${formatEuros(lastSalaryCents)}. It varies, so check it.`)}
+        </span>
+      </div>
+
+      <DayChips
+        label="Date"
+        value={date}
+        today={today}
+        onChange={setDate}
+        todaySuffix={formatShortDate(today)}
+        error={fieldError("date")}
+      />
+
+      <div className="rounded-[18px] bg-surface px-4 py-3">
+        <div className="flex items-baseline justify-between">
+          <MoneyLabel>Put aside this time</MoneyLabel>
+          <span className="text-xs text-muted-foreground">
+            Usual {formatEurosRounded(usualSavingsCents)}
+          </span>
+        </div>
+        <div className="flex min-h-15 items-center gap-2.5">
+          <span className="min-w-0 flex-1 text-[15px] font-semibold">
+            Savings
+          </span>
+          <Stepper
+            label="Savings"
+            value={formatEuros(savings)}
+            onLess={() =>
+              setSavings((value) => Math.max(0, value - SAVINGS_STEP_CENTS))
+            }
+            onMore={() =>
+              setSavings((value) =>
+                Math.min(salary ?? value, value + SAVINGS_STEP_CENTS),
+              )
+            }
+            lessDisabled={savings === 0}
+            moreDisabled={salary !== null && savings >= salary}
+          />
+        </div>
+        {fieldError("savings") ? (
+          <p className="text-xs text-destructive">{fieldError("savings")}</p>
+        ) : null}
+      </div>
+
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm text-muted-foreground">Planned to spend</span>
+        <output
+          aria-label="Planned to spend"
+          className="font-display text-[34px] font-extrabold"
+        >
+          {planned === null
+            ? "—"
+            : `${planned < 0 ? "−" : ""}${formatEurosRounded(planned)}`}
+        </output>
+      </div>
+
+      <p className="flex gap-2.5 rounded-[14px] bg-surface px-3.5 py-3 text-[13px] leading-snug text-foreground-soft">
+        <span
+          aria-hidden="true"
+          className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+        />
+        <span>
+          {previousLeftCents === null
+            ? "Starts your first period. From now on, a period runs from one salary to the next."
+            : `Starts a new period ${date === today ? "today" : `on ${formatShortDate(date)}`}. ${
+                previousLeftCents >= 0
+                  ? `Last period ends with ${formatEurosRounded(previousLeftCents)} unspent: it stays in your accounts, nothing carries over in the budget.`
+                  : `Last period ends ${formatEurosRounded(previousLeftCents)} over: nothing carries over in the budget.`
+              }`}
+        </span>
+      </p>
+
+      {error && error.field === undefined ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error.error}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={pending}
+        className="h-13.5 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground uppercase disabled:opacity-60"
+      >
+        Start new period
+      </button>
+    </form>
+  );
+}

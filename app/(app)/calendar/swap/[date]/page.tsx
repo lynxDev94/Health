@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/calendar/back-link";
 import { SwapChooser } from "@/components/calendar/swap-chooser";
 import { requireAppUser } from "@/lib/auth/session";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { userToday } from "@/lib/dates/user-today";
 import { getRoutines } from "@/lib/planning/queries";
 import { parseSwapOption, swapOptionKey } from "@/lib/planning/schema";

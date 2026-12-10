@@ -8,6 +8,12 @@ describe("spaceOfPath", () => {
     expect(spaceOfPath("/life/lists/next")).toBe("life");
   });
 
+  it("puts /money and everything under it in Money", () => {
+    expect(spaceOfPath("/money")).toBe("money");
+    expect(spaceOfPath("/money/history")).toBe("money");
+    expect(spaceOfPath("/moneyball")).toBe("health");
+  });
+
   it("keeps every other page in Health, but not a lookalike path", () => {
     expect(spaceOfPath("/")).toBe("health");
     expect(spaceOfPath("/habits/abc")).toBe("health");
@@ -33,6 +39,7 @@ describe("lastSpaceRedirect", () => {
 
   it("reopens Life when the app is loaded at its start page", () => {
     expect(lastSpaceRedirect(open)).toBe("/life");
+    expect(lastSpaceRedirect({ ...open, lastSpace: "money" })).toBe("/money");
   });
 
   it("stays when the last space was Health, unknown or missing", () => {

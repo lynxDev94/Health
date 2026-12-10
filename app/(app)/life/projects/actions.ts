@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import {
   PROJECT_NAME_MAX,
   PROJECT_NOTES_MAX,

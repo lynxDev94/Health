@@ -15,6 +15,8 @@ import {
   ChevronDownIcon,
   HeartIcon,
 } from "@/components/icons";
+import { Wallet } from "lucide-react";
+
 import { SPACES, type SpaceId } from "@/lib/spaces/spaces";
 import { loadSpaceSummaries } from "@/lib/spaces/summary-actions";
 import { cn } from "@/lib/utils";
@@ -24,6 +26,7 @@ import { writeSpaceCookie } from "./remember-space";
 const SPACE_ICONS: Record<SpaceId, ComponentType<{ size?: number }>> = {
   health: HeartIcon,
   life: CheckSquareIcon,
+  money: Wallet,
 };
 
 type Summaries = Record<SpaceId, string | null>;

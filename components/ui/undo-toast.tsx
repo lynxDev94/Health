@@ -43,6 +43,11 @@ export function showUndoToast(message: string, undo: UndoAction) {
   });
 }
 
+/** A plain message in the same slot (no Undo), e.g. after an edit. */
+export function showMessageToast(message: string) {
+  setCurrent({ id: nextId++, message, undo: null, returnFocus: null });
+}
+
 /**
  * Rendered once in the app layout. The live region is always mounted, so screen readers
  * announce the message when it changes; the timer pauses while the toast is hovered or

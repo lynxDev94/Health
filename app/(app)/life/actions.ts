@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { addDays } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
 import { NUDGE_DAYS, TASK_TITLE_MAX } from "@/lib/life/constants";

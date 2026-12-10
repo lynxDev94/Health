@@ -1,4 +1,5 @@
-import { type IsoDate, isoDateSchema } from "@/lib/dates/iso-date";
+import { type IsoDate } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { addDays } from "@/lib/dates/iso-date-math";
 
 import { BACKLOG_DAYS } from "./constants";

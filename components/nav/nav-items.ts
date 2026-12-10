@@ -1,4 +1,10 @@
-import { ListChecks, Utensils } from "lucide-react";
+import {
+  ChartColumn,
+  History,
+  ListChecks,
+  Target,
+  Utensils,
+} from "lucide-react";
 import type { ComponentType } from "react";
 
 import {
@@ -77,6 +83,29 @@ export const LIFE_REVIEW: NavItem = {
   Icon: ReviewIcon,
 };
 
+export const MONEY_HOME: NavItem = {
+  href: "/money",
+  label: "Home",
+  Icon: HomeIcon,
+  exact: true,
+};
+export const MONEY_HISTORY: NavItem = {
+  href: "/money/history",
+  label: "History",
+  Icon: History,
+  also: ["/money/transactions"],
+};
+export const MONEY_CHARTS: NavItem = {
+  href: "/money/charts",
+  label: "Charts",
+  Icon: ChartColumn,
+};
+export const MONEY_GOALS: NavItem = {
+  href: "/money/goals",
+  label: "Goals",
+  Icon: Target,
+};
+
 /** Sidebar sections (md up), one per space. */
 export const HEALTH_SIDEBAR: NavItem[] = [
   TODAY,
@@ -91,6 +120,12 @@ export const LIFE_SIDEBAR: NavItem[] = [
   LIFE_LISTS,
   LIFE_PROJECTS,
   LIFE_REVIEW,
+];
+export const MONEY_SIDEBAR: NavItem[] = [
+  MONEY_HOME,
+  MONEY_HISTORY,
+  MONEY_CHARTS,
+  MONEY_GOALS,
 ];
 
 /** `pathname` is null while it streams in (dynamic routes), so nothing is active yet. */

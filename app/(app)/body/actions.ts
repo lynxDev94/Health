@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
 import { getBodyOverview } from "@/lib/body/overview";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { addDays } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
 import type { FormState } from "@/lib/forms/fields";
