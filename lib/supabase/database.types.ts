@@ -259,6 +259,37 @@ export type Database = {
         };
         Relationships: [];
       };
+      life_capture_tokens: {
+        Row: {
+          created_at: string;
+          id: string;
+          last_used_at: string | null;
+          name: string;
+          revoked_at: string | null;
+          token_hash: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          last_used_at?: string | null;
+          name: string;
+          revoked_at?: string | null;
+          token_hash: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          last_used_at?: string | null;
+          name?: string;
+          revoked_at?: string | null;
+          token_hash?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       life_note_tags: {
         Row: {
           note_id: string;
@@ -454,6 +485,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
           waiting_for: string | null;
+          waiting_since: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -481,6 +513,7 @@ export type Database = {
           updated_at?: string;
           user_id?: string;
           waiting_for?: string | null;
+          waiting_since?: string | null;
         };
         Update: {
           completed_at?: string | null;
@@ -507,6 +540,7 @@ export type Database = {
           updated_at?: string;
           user_id?: string;
           waiting_for?: string | null;
+          waiting_since?: string | null;
         };
         Relationships: [
           {
@@ -1407,6 +1441,10 @@ export type Database = {
       };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      life_capture_with_token: {
+        Args: { p_notes?: string; p_title: string; p_token: string };
+        Returns: string;
+      };
       latest_habit_slips: {
         Args: { p_today: string };
         Returns: {

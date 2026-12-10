@@ -166,3 +166,56 @@ export async function restoreNote(
   refresh();
   return { ok: true };
 }
+
+const convertSchema = z.object({
+  title: z.string().trim().min(1).max(NOTE_TITLE_MAX),
+  body: z.string().max(NOTE_BODY_MAX),
+  projectId: z.uuid().nullable(),
+  tagIds: z.array(z.uuid()).max(20),
+});
+
+/** Inbox processing's "Note · not a task": the item becomes a note and the task goes. */
+export async function convertTaskToNote(
+  taskId: string,
+  input: {
+    title: string;
+    body: string;
+    projectId: string | null;
+    tagIds: string[];
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAppUser();
+  const id = z.uuid().safeParse(taskId);
+  const parsed = convertSchema.safeParse(input);
+  if (!id.success || !parsed.success)
+    return {
+      ok: false,
+      error: "Check the title (up to " + NOTE_TITLE_MAX + " characters).",
+    };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_notes")
+    .insert({
+      title: parsed.data.title,
+      body: parsed.data.body,
+      project_id: parsed.data.projectId,
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: SAVE_FAILED };
+  await setTagLinks(
+    supabase,
+    { table: "life_note_tags", column: "note_id" },
+    user.id,
+    data.id,
+    parsed.data.tagIds,
+  );
+  const { error: deleteError } = await supabase
+    .from("life_tasks")
+    .delete()
+    .eq("id", id.data)
+    .eq("user_id", user.id);
+  if (deleteError) return { ok: false, error: SAVE_FAILED };
+  refresh();
+  return { ok: true };
+}

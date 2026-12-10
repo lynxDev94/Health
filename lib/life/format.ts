@@ -122,3 +122,10 @@ export function dayLabel(date: IsoDate, today: IsoDate): string {
   if (days === 1) return "yesterday";
   return nearDay(date, today);
 }
+
+/** How long a task has waited: "today", "1 day", "5 days". */
+export function waitingAge(since: IsoDate, today: IsoDate): string {
+  const days = Math.max(0, daysBetween(since, today));
+  if (days === 0) return "today";
+  return days === 1 ? "1 day" : `${days} days`;
+}

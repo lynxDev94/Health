@@ -1434,6 +1434,128 @@ begin
 end $$;
 reset role;
 
+-- 21. Life capture tokens (L3): own tokens only, the hash is never readable, revoking is
+--     one-way; life_capture_with_token runs only as service_role and answers generically.
+insert into public.life_capture_tokens (id, user_id, name, token_hash)
+values
+  ('00000000-0000-4000-8000-0000000017a1', '00000000-0000-4000-8000-0000000000a1', 'a1 phone',
+   encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex')),
+  ('00000000-0000-4000-8000-0000000017a2', '00000000-0000-4000-8000-0000000000e5', 'partner phone',
+   encode(sha256(convert_to('e5-token-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'UTF8')), 'hex')),
+  ('00000000-0000-4000-8000-0000000017a3', '00000000-0000-4000-8000-0000000000b2', 'outsider phone',
+   encode(sha256(convert_to('b2-token-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'UTF8')), 'hex'));
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int; t uuid; r text;
+begin
+  select count(*) into n from public.life_capture_tokens;
+  if n <> 1 then raise exception 'FAIL: a1 sees % capture tokens, expected its own 1', n; end if;
+  begin
+    perform token_hash from public.life_capture_tokens;
+    raise exception 'FAIL: a1 can read token hashes';
+  exception when insufficient_privilege then null;
+  end;
+
+  update public.life_capture_tokens set revoked_at = now()
+  where id = '00000000-0000-4000-8000-0000000017a2';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 revoked the partner''s token'; end if;
+
+  insert into public.life_capture_tokens (name, token_hash)
+  values ('second', repeat('a', 64)) returning id into t;
+  begin
+    update public.life_capture_tokens set name = 'renamed' where id = t;
+    raise exception 'FAIL: a1 renamed a token';
+  exception when insufficient_privilege then null;
+  end;
+  update public.life_capture_tokens set revoked_at = now() where id = t;
+  begin
+    update public.life_capture_tokens set revoked_at = null where id = t;
+    raise exception 'FAIL: a1 un-revoked a token';
+  exception when insufficient_privilege or check_violation then null;
+  end;
+
+  begin
+    r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'x');
+    raise exception 'FAIL: authenticated can call life_capture_with_token';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Waiting's start is kept by the database.
+  insert into public.life_tasks (title, list) values ('Wait for it', 'waiting') returning id into t;
+  select count(*) into n from public.life_tasks where id = t and waiting_since is not null;
+  if n <> 1 then raise exception 'FAIL: waiting_since not set on a new Waiting task'; end if;
+  update public.life_tasks set list = 'next' where id = t;
+  select count(*) into n from public.life_tasks where id = t and waiting_since is null;
+  if n <> 1 then raise exception 'FAIL: waiting_since kept after leaving Waiting'; end if;
+  begin
+    update public.life_tasks set waiting_since = now() where id = t;
+    raise exception 'FAIL: a1 set waiting_since';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+declare r text;
+begin
+  begin
+    r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'x');
+    raise exception 'FAIL: anon can call life_capture_with_token';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.life_capture_tokens;
+    raise exception 'FAIL: anon can query life_capture_tokens';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- The partner's token, revoked (as the table owner: service_role has no table grants).
+update public.life_capture_tokens set revoked_at = now()
+where id = '00000000-0000-4000-8000-0000000017a2';
+
+set local role service_role;
+do $
+declare r text; n int; i int;
+begin
+  r := public.life_capture_with_token('not-a-token-zzzzzzzzzzzzzzzzzzzzzzzzzzzz', 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: unknown token gave %', r; end if;
+  r := public.life_capture_with_token('short', 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: short token gave %', r; end if;
+  r := public.life_capture_with_token('b2-token-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: outsider''s token gave %', r; end if;
+  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '   ');
+  if r <> 'invalid' then raise exception 'FAIL: empty title gave %', r; end if;
+  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', repeat('x', 201));
+  if r <> 'invalid' then raise exception 'FAIL: long title gave %', r; end if;
+
+  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ' Call mechanic ', 'about the brakes');
+  if r <> 'ok' then raise exception 'FAIL: a valid capture gave %', r; end if;
+  select count(*) into n from public.life_tasks
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and title = 'Call mechanic'
+    and notes = 'about the brakes' and list = 'inbox' and source = 'shortcut';
+  if n <> 1 then raise exception 'FAIL: the capture did not land in a1''s inbox'; end if;
+  select count(*) into n from public.life_capture_tokens
+  where id = '00000000-0000-4000-8000-0000000017a1' and last_used_at is not null;
+  if n <> 1 then raise exception 'FAIL: last_used_at not set'; end if;
+
+  for i in 2..10 loop
+    r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'item ' || i);
+    if r <> 'ok' then raise exception 'FAIL: capture % gave %', i, r; end if;
+  end loop;
+  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'one too many');
+  if r <> 'rate_limited' then raise exception 'FAIL: the 11th capture in a minute gave %', r; end if;
+
+  r := public.life_capture_with_token('e5-token-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: revoked token gave %', r; end if;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

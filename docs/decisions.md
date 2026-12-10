@@ -418,3 +418,22 @@ No migration: L2 is screens and server actions on the L1 tables.
   - Setting tags is two requests, not a transaction. A failure leaves some links missing and reports "Couldn't save".
   - "→ Next" clears a Someday task's show-from day, and Undo doesn't restore it.
   - Search shows at most 50 tasks and 30 notes.
+
+### Life (GTD) L3: capture, inbox processing, iPhone capture (2026-12-10)
+
+Migration `20261216000001_life_capture.sql`.
+
+- **Capture sheet (19a):** besides the title, optional Focus (star), one tag and a due date. They reset after each item, and Enter still saves and keeps the sheet open. The tag list loads when the sheet opens (a server action), not with every page, because the sheet lives in the layout.
+- **Inbox processing (19b)** at `/life/lists/inbox/process`, oldest first, one item at a time.
+  - Rename the item, pick what it is (Next action, Do it now, Schedule with a show-from day, Waiting for with who and an optional follow-up, Someday, Note), then optionally a project, tags and Focus.
+  - "Do it now" saves and completes. "Note" turns the item into a note and deletes the task.
+  - Delete has Undo. The screen ends on "Inbox zero".
+  - It reuses `updateTask` and its normalising rules, so processing and the task sheet can't disagree.
+- **iPhone capture** (`docs/iphone-capture.md`): a Shortcut POSTs to `/hooks/life/inbox` with `Authorization: Bearer lc_…`. The route lives under `/hooks`, not `/api` (CLAUDE.md), and the proxy skips it because there is no session.
+  - **Tokens** (`life_capture_tokens`): 256 random bits. Only the SHA-256 is stored, and the app can't even read that column back. The token is shown once in Settings → iPhone capture.
+  - Revoking is one-way (a policy check). At most 5 active tokens per user (server action).
+  - **`life_capture_with_token` (SECURITY DEFINER, `search_path = ''`)** checks the token hash and that its owner is still allowed (the same conditions as `is_allowed()`). It validates the title (1–200) and notes (≤ 4,000), rate-limits to 10 a minute and 100 a day per user (counting the user's Shortcut captures), inserts into the inbox with `source = 'shortcut'`, and stamps `last_used_at`. It answers only `ok`, `unauthorized`, `rate_limited` or `invalid`: an unknown token, a revoked one and a no-longer-allowed owner all get the same `unauthorized`.
+  - **Who may call it:** EXECUTE is revoked from public, anon and authenticated, and granted only to `service_role`. The route calls it with the server-only `SUPABASE_SECRET_KEY` (already in Vercel). `lib/life/capture-rpc.ts` exports only `captureWithToken`, never a client, so the secret key can't be used for anything else. Granting it to anon instead would let anyone holding the public key call the function directly, past the route's body cap.
+  - **The route** caps the body at 6 KB while reading it, even if Content-Length lies (413), and caps the title at 1 KB and notes at 4 KB (400). It answers 401, 429 and 400 with generic bodies and `Cache-Control: no-store`. It logs nothing, so neither the Authorization header nor the body reaches our logs. Vercel's function logs record method, path and status only.
+- **Waiting's "n days"** comes from `waiting_since`, set by a trigger when a task enters Waiting and cleared when it leaves (not a client column). Existing Waiting tasks got their `updated_at`.
+- **Tests:** `capture-request.test.ts` (token format, body parsing, limits, status mapping), `format.test.ts` (`waitingAge`), `task-edit.test.ts`; `rls_check.sql` section 21 (own tokens only, hash unreadable, one-way revoke, the function closed to anon and authenticated, its answers, rate limit, revoked and outsider tokens, `waiting_since` kept by the database); `e2e/life-capture.db.spec.ts` (capture with Focus and a date, processing three items, token → endpoint 201/400/401/413 → revoke → 401). CI exports the local stack's secret key for the endpoint test.

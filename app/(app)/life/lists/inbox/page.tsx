@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import {
   EmptyState,
@@ -33,8 +34,16 @@ export default async function InboxPage() {
         <ListTitle
           title="Inbox"
           count={tasks.length}
-          subtitle="Captured, not sorted yet. Open each one and give it a list."
+          subtitle="Captured, not sorted yet. Give each one a place."
         />
+        {tasks.length > 0 ? (
+          <Link
+            href="/life/lists/inbox/process"
+            className="flex h-14 items-center justify-center rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground uppercase"
+          >
+            Process one by one
+          </Link>
+        ) : null}
         <WithTaskSheet userId={user.id}>
           {tasks.length === 0 ? (
             <EmptyState>Inbox zero. Capture anything with +.</EmptyState>

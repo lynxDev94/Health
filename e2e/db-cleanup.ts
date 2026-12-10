@@ -62,6 +62,29 @@ export async function deleteLifeItems(prefix: string): Promise<void> {
   });
 }
 
+/** Empties the e2e user's inbox (deletes open inbox tasks), so processing starts clean. */
+export async function clearLifeInbox(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { error } = await supabase
+      .from("life_tasks")
+      .delete()
+      .eq("list", "inbox")
+      .is("completed_at", null);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+  });
+}
+
+/** Revokes the e2e user's capture tokens (tokens can't be deleted by their owner). */
+export async function revokeCaptureTokens(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { error } = await supabase
+      .from("life_capture_tokens")
+      .update({ revoked_at: new Date().toISOString() })
+      .is("revoked_at", null);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+  });
+}
+
 /** Adds Life tasks for the e2e user straight through the local API (test setup). */
 export async function insertLifeTasks(
   tasks: {
