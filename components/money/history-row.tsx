@@ -72,6 +72,8 @@ export function HistoryRow({ id, view }: { id: string; view: HistoryRowView }) {
           href={`/money/transactions/${id}`}
           // Up to 300 rows: load an edit screen on tap, not every one in view.
           prefetch={false}
+          // A mouse swipe would otherwise drag the link itself and cancel the swipe.
+          draggable={false}
           className="flex min-h-14 flex-1 items-center gap-3 py-1"
         >
           <RowBody view={view} />
