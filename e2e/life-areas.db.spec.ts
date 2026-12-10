@@ -153,13 +153,13 @@ test("areas: create, fill, filter, reorder, delete with Undo", async ({
   // Project options: Move up among the area's projects (the filter is on), with Undo.
   await page.goto(`/life/projects/${oneId}/edit`);
   await expect(
-    visible(page.getByText(`2 of 2 in ${area} · Active`)),
+    visible(page.getByText(`2 of 2 in ${area} · Active`, { exact: true })),
   ).toHaveCount(1);
   const up = savedAction(page);
   await page.getByRole("button", { name: "Move up" }).click();
   await up;
   await expect(
-    visible(page.getByText(`1 of 2 in ${area} · Active`)),
+    visible(page.getByText(`1 of 2 in ${area} · Active`, { exact: true })),
   ).toHaveCount(1);
   const back = savedAction(page);
   await page
@@ -169,7 +169,7 @@ test("areas: create, fill, filter, reorder, delete with Undo", async ({
     .click();
   await back;
   await expect(
-    visible(page.getByText(`2 of 2 in ${area} · Active`)),
+    visible(page.getByText(`2 of 2 in ${area} · Active`, { exact: true })),
   ).toHaveCount(1);
 
   // New project in <Area> picks the area.
