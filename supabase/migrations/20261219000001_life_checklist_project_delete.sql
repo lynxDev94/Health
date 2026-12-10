@@ -310,7 +310,8 @@ begin
     update public.life_tasks t set
       project_id = p_project_id,
       list = m.list,
-      show_from = m.show_from
+      -- Only a task the delete moved gets its date back; others keep any change since.
+      show_from = case when m.moved then m.show_from else t.show_from end
     from jsonb_to_recordset(v_moves) as m (id uuid, list text, show_from date, moved boolean)
     where t.id = m.id and t.user_id = v_user_id
       and t.project_id is null and t.deleted_at is null

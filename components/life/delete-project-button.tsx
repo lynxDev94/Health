@@ -1,17 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import {
-  deleteProject,
-  restoreProject,
-} from "@/app/(app)/life/projects/actions";
-import { showUndoToast } from "@/components/ui/undo-toast";
+import { deleteProject } from "@/app/(app)/life/projects/actions";
 
 /**
  * Delete project, after a choice: delete its tasks too, or keep them (Inbox, Next and
- * Scheduled ones move to Next without a project). Back to Projects with Undo.
+ * Scheduled ones move to Next without a project). Projects then offers Undo.
  */
 export function DeleteProjectButton({
   projectId,
@@ -23,22 +18,13 @@ export function DeleteProjectButton({
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   function remove(deleteTasks: boolean) {
     setError(null);
     startTransition(async () => {
+      // On success the action redirects to Projects, which offers Undo.
       const result = await deleteProject(projectId, deleteTasks);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      router.push("/life/projects");
-      showUndoToast(`Deleted: ${projectName}`, async () => {
-        const undone = await restoreProject(projectId);
-        if (undone.ok) router.refresh();
-        return undone;
-      });
+      if (!result.ok) setError(result.error);
     });
   }
 

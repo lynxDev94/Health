@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
@@ -8,6 +7,8 @@ import { CHECKLIST_MAX, CHECKLIST_TEXT_MAX } from "@/lib/life/constants";
 import type { ChecklistItem } from "@/lib/life/queries";
 import { createClient } from "@/lib/supabase/server";
 
+// No refresh() here: the task sheet refreshes the page once when it closes, so ticking
+// five items isn't five page renders.
 type Result = { ok: true } | { ok: false; error: string };
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
@@ -64,7 +65,6 @@ export async function addChecklistItem(
     };
   if (error) return { ok: false, error: SAVE_FAILED };
 
-  refresh();
   return { ok: true, item: data };
 }
 
@@ -101,7 +101,6 @@ async function updateItem(
     .eq("user_id", user.id)
     .select("id");
   if (error || data.length === 0) return { ok: false, error: SAVE_FAILED };
-  refresh();
   return { ok: true };
 }
 
@@ -116,7 +115,6 @@ export async function deleteChecklistItem(itemId: string): Promise<Result> {
     .eq("id", id.data)
     .eq("user_id", user.id);
   if (error) return { ok: false, error: SAVE_FAILED };
-  refresh();
   return { ok: true };
 }
 
@@ -135,6 +133,5 @@ export async function reorderChecklist(
     p_item_ids: ids.data,
   });
   if (error) return { ok: false, error: SAVE_FAILED };
-  refresh();
   return { ok: true };
 }

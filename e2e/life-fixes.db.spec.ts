@@ -97,9 +97,7 @@ test("Delete project with its tasks, then Undo brings both back", async ({
 
   await page.goto(`/life/projects/${id}/edit`);
   await page.getByRole("button", { name: "Delete project" }).click();
-  await clickAndSave(page, () =>
-    page.getByRole("button", { name: "Delete its tasks too" }).click(),
-  );
+  await page.getByRole("button", { name: "Delete its tasks too" }).click();
   await expect(page).toHaveURL(/\/life\/projects$/);
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(
     0,
@@ -118,9 +116,7 @@ test("Delete project with its tasks, then Undo brings both back", async ({
   // Deleted for good this time: the task is gone from Next.
   await page.goto(`/life/projects/${id}/edit`);
   await page.getByRole("button", { name: "Delete project" }).click();
-  await clickAndSave(page, () =>
-    page.getByRole("button", { name: "Delete its tasks too" }).click(),
-  );
+  await page.getByRole("button", { name: "Delete its tasks too" }).click();
   await expect(page).toHaveURL(/\/life\/projects$/);
   await page.goto("/life/lists/next");
   await expect(page.getByRole("button", { name: `Open: ${task}` })).toHaveCount(
@@ -150,13 +146,11 @@ test("Delete project, keeping tasks: Inbox and Scheduled go to Next, Waiting sta
   async function deleteKeepingTasks() {
     await page.goto(`/life/projects/${id}/edit`);
     await page.getByRole("button", { name: "Delete project" }).click();
-    await clickAndSave(page, () =>
-      page
-        .getByRole("button", {
-          name: "Keep tasks (move them to Next without a project)",
-        })
-        .click(),
-    );
+    await page
+      .getByRole("button", {
+        name: "Keep tasks (move them to Next without a project)",
+      })
+      .click();
     await expect(page).toHaveURL(/\/life\/projects$/);
   }
 
@@ -196,9 +190,9 @@ test("Delete project, keeping tasks: Inbox and Scheduled go to Next, Waiting sta
 
 /** Drags a task row to the left, like a finger swipe. */
 async function swipeLeft(page: Page, title: string) {
-  const box = await page
-    .getByRole("button", { name: `Open: ${title}` })
-    .boundingBox();
+  const row = page.getByRole("button", { name: `Open: ${title}` });
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
   if (!box) throw new Error(`No row for ${title}`);
   const y = box.y + box.height / 2;
   const x = box.x + box.width - 10;

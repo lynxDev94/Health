@@ -35,16 +35,20 @@ const MARKDOWN: Components = {
   ol: ({ children }) => (
     <ol className="flex list-decimal flex-col gap-1 pl-5">{children}</ol>
   ),
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="font-semibold text-primary-text underline underline-offset-2"
-    >
-      {children}
-    </a>
-  ),
+  // A link the filter dropped (empty href) is plain text, not a link to this page.
+  a: ({ href, children }) =>
+    !href ? (
+      <span>{children}</span>
+    ) : (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-semibold text-primary-text underline underline-offset-2"
+      >
+        {children}
+      </a>
+    ),
   blockquote: ({ children }) => (
     <blockquote className="border-l-2 border-track pl-3 text-foreground-soft">
       {children}

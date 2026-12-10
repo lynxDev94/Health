@@ -218,6 +218,24 @@ export const getLifeProjects = cache(
   },
 );
 
+/** A deleted (still restorable) project's name, for its Undo toast; null otherwise. */
+export async function getDeletedProjectName(
+  userId: string,
+  projectId: string,
+): Promise<string | null> {
+  if (!z.uuid().safeParse(projectId).success) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_projects")
+    .select("name")
+    .eq("user_id", userId)
+    .eq("id", projectId)
+    .not("deleted_at", "is", null)
+    .maybeSingle();
+  if (error) return null;
+  return data?.name ?? null;
+}
+
 export type LifeNote = {
   id: string;
   title: string;

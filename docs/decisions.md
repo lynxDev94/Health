@@ -493,6 +493,8 @@ Migration `20261219000001_life_checklist_project_delete.sql`.
   - Column grants: `task_id` can't be updated, so an item never moves to another task. A trigger caps a checklist at 50 items.
   - `life_reorder_checklist(task_id, ids[])` saves a new order in one statement, and only with every item of the task, each listed once.
   - The task sheet saves each checklist change at once rather than with the sheet's Done button, so "open, tick, close" keeps the tick.
+  - Changes show immediately, including new items, and a failed save undoes only that change.
+  - The checklist actions don't refresh the page. The sheet refreshes it once, when it closes and every save has settled, so ticking five items isn't five page renders.
   - Rows show "2/5"; for screen readers it reads "Checklist 2 of 5". Completing a task never requires every item to be ticked.
   - `life_complete_task` (replaced) copies the checklist to a repeating task's next copy, with every item unticked. Undo removes the copy and its items.
 - **Deleting a project:** soft delete (`life_projects.deleted_at`), with Undo, like tasks. The app purges deleted projects a day later.
@@ -501,6 +503,8 @@ Migration `20261219000001_life_checklist_project_delete.sql`.
   - **"Delete its tasks too":** soft-deletes the tasks with the project's timestamp, so Undo brings back exactly those. A top 3 rank another task took meanwhile is dropped.
   - **"Keep tasks":** the tasks lose the project. Open Inbox and Scheduled tasks go to Next; Waiting and Someday tasks stay, because moving them would lose who you're waiting for (user's choice). `deleted_moves` records where each task was, and Undo puts back any task you haven't moved since.
   - Notes keep their link until the purge. While the project is deleted, reads show no project name.
+  - The delete action redirects to Projects (`?deleted=<id>`, replacing the options page so it never renders a 404). Projects shows the Undo toast and drops the parameter.
+  - Accepted: a stale page can still link a task to a project during its Undo window. The composite foreign key only checks ownership, so the task shows no project until the purge clears the link.
 - **Swipe:** a task row slides left to show Done and Delete (a done row shows Delete only), each with the usual Undo toast.
   - Built on pointer events, and it only reacts to a mostly sideways drag, so scrolling is untouched.
   - Only one row is open at a time.

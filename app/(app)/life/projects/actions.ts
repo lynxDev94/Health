@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 
@@ -118,7 +118,7 @@ export async function updateProject(
       values: sentValues(formData),
     };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("life_projects")
     .update({
       name: parsed.data.name,
@@ -129,8 +129,10 @@ export async function updateProject(
     })
     .eq("id", id.data)
     .eq("user_id", user.id)
-    .is("deleted_at", null);
-  if (error) return { error: SAVE_FAILED, values: sentValues(formData) };
+    .is("deleted_at", null)
+    .select("id");
+  if (error || data.length === 0)
+    return { error: SAVE_FAILED, values: sentValues(formData) };
   // Lists, Focus and Back's kept pages show the change too.
   revalidatePath("/", "layout");
   redirect(`/life/projects/${id.data}`);
@@ -165,7 +167,8 @@ export async function saveProjectNotes(
 /**
  * Deletes a project with Undo (restoreProject). Its tasks are deleted too, or kept
  * without a project (open Inbox, Next and Scheduled ones go to Next). Its notes keep the
- * link until the project is purged a day later; then they have no project.
+ * link until the project is purged a day later; then they have no project. Redirects to
+ * Projects (replacing the options page, now gone), which offers the Undo.
  */
 export async function deleteProject(
   projectId: string,
@@ -193,7 +196,7 @@ export async function deleteProject(
 
   // Lists, Focus and Back's kept pages show the change too.
   revalidatePath("/", "layout");
-  return { ok: true };
+  redirect(`/life/projects?deleted=${id.data}`, RedirectType.replace);
 }
 
 const PURGE_AFTER_MS = 24 * 60 * 60 * 1000;

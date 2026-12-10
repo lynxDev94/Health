@@ -2240,13 +2240,15 @@ begin
     raise exception 'FAIL: a deleted project was deleted again';
   end if;
 
-  -- Moved by hand before Undo: that task stays where it was put.
+  -- Moved by hand before Undo: that task stays where it was put; a date set on a task
+  -- the delete didn't move survives Undo.
   update public.life_tasks set list = 'someday' where id = inbox;
+  update public.life_tasks set show_from = current_date + 3 where id = waiting;
   if not public.life_restore_project(p) then raise exception 'FAIL: restore did nothing'; end if;
   select count(*) into n from public.life_tasks
   where project_id = p and deleted_at is null and (
     (id = sched and list = 'scheduled' and show_from = current_date + 30)
-    or (id = waiting and list = 'waiting')
+    or (id = waiting and list = 'waiting' and show_from = current_date + 3)
     or (id = done_task and list = 'inbox'));
   if n <> 3 then raise exception 'FAIL: restore did not put tasks back (% of 3)', n; end if;
   select count(*) into n from public.life_tasks

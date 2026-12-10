@@ -57,7 +57,11 @@ export function TaskItem({
   const sheet = useTaskSheet();
   const metaId = useId();
   const done = task.completedAt !== null;
-  const [gone, setGone] = useState(false);
+  // Hidden after a swipe action until the row's state changes (done, reopened) or Undo.
+  const [goneFrom, setGoneFrom] = useState<string | null | undefined>(
+    undefined,
+  );
+  const gone = goneFrom !== undefined && goneFrom === task.completedAt;
   const [failed, setFailed] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const line = task.repeat
@@ -77,18 +81,18 @@ export function TaskItem({
   ) {
     closeSwipeRows();
     setFailed(null);
-    setGone(true);
+    setGoneFrom(task.completedAt);
     startTransition(async () => {
       const result = await run();
       if (!result.ok) {
-        setGone(false);
+        setGoneFrom(undefined);
         setFailed(result.error);
         return;
       }
       if (result.changed === false) return;
       showUndoToast(message, async () => {
         const undone = await undo();
-        if (undone.ok) setGone(false);
+        if (undone.ok) setGoneFrom(undefined);
         return undone;
       });
     });

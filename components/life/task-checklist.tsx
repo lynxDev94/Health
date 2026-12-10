@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
-import { type ReactNode, useId, useState, useTransition } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import {
   addChecklistItem,
@@ -17,90 +17,117 @@ import { cn } from "@/lib/utils";
 
 type Saved = { ok: true } | { ok: false; error: string };
 
+/** An item on screen; `saving` until a new one has its id from the server. */
+type Item = ChecklistItem & { saving?: true };
+
+type Update = (items: Item[]) => Item[];
+
+let tempIds = 0;
+
 /**
- * The task sheet's checklist. Each change saves at once (not with the sheet's Done), so
- * "open, tick, close" keeps the tick. A failed save puts the list back as it was.
+ * The task sheet's checklist. Each change shows at once and saves at once (not with the
+ * sheet's Done), so "open, tick, close" keeps the tick. A failed save undoes only that
+ * change. `onSave` gets every save, so the page can refresh once they're all in.
  */
 export function TaskChecklist({
   taskId,
   items: initialItems,
+  onSave,
 }: {
   taskId: string;
   items: ChecklistItem[];
+  onSave: (save: Promise<unknown>) => void;
 }) {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState<Item[]>(initialItems);
   const [reordering, setReordering] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
   const ids = useId();
   const progress = checklistProgress(items);
   const full = items.length >= CHECKLIST_MAX;
+  const adding = items.some((item) => item.saving);
 
-  /** Shows `next` now and saves it; puts back `previous` if the save fails. */
-  function change(next: ChecklistItem[], save: () => Promise<Saved>) {
-    const previous = items;
+  /** Applies `apply` now and saves; runs `revert` on the latest list if the save fails. */
+  function change(apply: Update, revert: Update, save: () => Promise<Saved>) {
     setError(null);
-    setItems(next);
-    startTransition(async () => {
-      const result = await save();
-      if (!result.ok) {
-        setItems(previous);
-        setError(result.error);
-      }
+    setItems(apply);
+    const saving = save().then((result) => {
+      if (result.ok) return;
+      setItems(revert);
+      setError(result.error);
     });
+    onSave(saving);
   }
 
   function add() {
     const text = draft.trim();
-    if (!text || pending) return;
+    if (!text || full) return;
+    const tempId = `saving-${++tempIds}`;
     setError(null);
-    startTransition(async () => {
-      const result = await addChecklistItem(taskId, text);
-      if (!result.ok) {
-        setError(result.error);
+    setDraft("");
+    setItems((current) => [
+      ...current,
+      { id: tempId, text, done: false, saving: true },
+    ]);
+    const saving = addChecklistItem(taskId, text).then((result) => {
+      if (result.ok) {
+        setItems((current) =>
+          current.map((item) => (item.id === tempId ? result.item : item)),
+        );
         return;
       }
-      setItems((current) => [...current, result.item]);
-      setDraft("");
+      setItems((current) => current.filter((item) => item.id !== tempId));
+      setDraft((current) => current || text);
+      setError(result.error);
     });
+    onSave(saving);
   }
 
-  function toggle(item: ChecklistItem) {
+  function setField(id: string, values: Partial<ChecklistItem>): Update {
+    return (current) =>
+      current.map((each) => (each.id === id ? { ...each, ...values } : each));
+  }
+
+  function toggle(item: Item) {
     change(
-      items.map((each) =>
-        each.id === item.id ? { ...each, done: !each.done } : each,
-      ),
+      setField(item.id, { done: !item.done }),
+      setField(item.id, { done: item.done }),
       () => setChecklistItemDone(item.id, !item.done),
     );
   }
 
-  function rename(item: ChecklistItem, text: string) {
+  function rename(item: Item, text: string) {
     const trimmed = text.trim();
     if (!trimmed || trimmed === item.text) return;
     change(
-      items.map((each) =>
-        each.id === item.id ? { ...each, text: trimmed } : each,
-      ),
+      setField(item.id, { text: trimmed }),
+      setField(item.id, { text: item.text }),
       () => renameChecklistItem(item.id, trimmed),
     );
   }
 
-  function remove(item: ChecklistItem) {
+  function remove(item: Item) {
+    const index = items.findIndex((each) => each.id === item.id);
     change(
-      items.filter((each) => each.id !== item.id),
+      (current) => current.filter((each) => each.id !== item.id),
+      (current) =>
+        current.some((each) => each.id === item.id)
+          ? current
+          : current.toSpliced(index, 0, item),
       () => deleteChecklistItem(item.id),
     );
   }
 
   function move(index: number, by: -1 | 1) {
-    const next = moveItem(items, index, by);
-    change(next, () =>
-      reorderChecklist(
-        taskId,
-        next.map((item) => item.id),
-      ),
-    );
+    const order = items.map((item) => item.id);
+    const next = moveItem(order, index, by);
+    const sortBy =
+      (orderIds: string[]): Update =>
+      (current) =>
+        current.toSorted(
+          (a, b) => orderIds.indexOf(a.id) - orderIds.indexOf(b.id),
+        );
+    change(sortBy(next), sortBy(order), () => reorderChecklist(taskId, next));
   }
 
   return (
@@ -115,7 +142,7 @@ export function TaskChecklist({
             <span className="ml-1.5 text-primary-text">{progress}</span>
           ) : null}
         </h3>
-        {items.length > 1 ? (
+        {items.length > 1 && !adding ? (
           <button
             type="button"
             onClick={() => setReordering((on) => !on)}
@@ -136,6 +163,7 @@ export function TaskChecklist({
                   type="checkbox"
                   checked={item.done}
                   onChange={() => toggle(item)}
+                  disabled={item.saving}
                   aria-label={`Done: ${item.text}`}
                   className="size-5 accent-primary"
                 />
@@ -166,6 +194,7 @@ export function TaskChecklist({
               ) : (
                 <IconButton
                   label={`Delete item: ${item.text}`}
+                  disabled={item.saving}
                   onClick={() => remove(item)}
                 >
                   <X size={18} aria-hidden="true" />
@@ -204,7 +233,7 @@ export function TaskChecklist({
           <button
             type="button"
             onClick={add}
-            disabled={pending || !draft.trim()}
+            disabled={!draft.trim()}
             aria-label="Add item"
             className="flex size-11 shrink-0 items-center justify-center rounded-[12px] bg-muted text-primary-text disabled:opacity-50"
           >
@@ -231,7 +260,7 @@ function ItemText({
   item,
   onRename,
 }: {
-  item: ChecklistItem;
+  item: Item;
   onRename: (text: string) => void;
 }) {
   const [text, setText] = useState(item.text);
@@ -240,6 +269,7 @@ function ItemText({
       value={text}
       maxLength={CHECKLIST_TEXT_MAX}
       aria-label={`Checklist item: ${item.text}`}
+      readOnly={item.saving}
       autoComplete="off"
       enterKeyHint="done"
       onChange={(event) => setText(event.target.value)}
