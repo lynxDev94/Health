@@ -131,10 +131,4 @@ export function LifeColumn({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-4 md:max-w-2xl">{children}</div>;
 }
 
-export function EmptyState({ children }: { children: ReactNode }) {
-  return (
-    <p className="rounded-[20px] bg-surface p-4 text-sm text-muted-foreground">
-      {children}
-    </p>
-  );
-}
+export { EmptyState } from "./empty-state";

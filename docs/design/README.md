@@ -35,6 +35,7 @@ Second space next to Health, same tokens and components. Chosen options: **1B** 
 | 18 | Projects list + project detail | `18a-life-projects.dc.html`, `18b-life-project-detail.dc.html` | Done |
 | 19 | Capture sheet (the + button), inbox processing one by one, task detail sheet | `19a`–`19c-life-*.dc.html` | Done |
 | 20 | Weekly review (guided 7 steps) | `20-life-weekly-review.dc.html` | Done |
+| 21 | Project areas: area tiles (tap to filter, tap again for all) + "New area" tile + Edit link; New area sheet (name + colour); Edit areas (drag to reorder, rename, recolour, delete → projects go to "No area") | `21a-life-areas.dc.html`, `21b-life-area-new.dc.html`, `21c-life-areas-edit.dc.html` | Done |
 
 Life bottom bar: **Focus · Lists · (+) Capture · Projects · Review**. Health keeps its own bottom bar.
 Not drawn (build from the patterns above): note editor, search, tag management, Siri/Shortcut token in Settings, empty states, tablet/desktop (use the existing sidebar layout with a Life section).

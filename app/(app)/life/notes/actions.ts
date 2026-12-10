@@ -184,8 +184,9 @@ const convertSchema = z.object({
 
 /**
  * "Convert to note" (task sheet) and inbox processing's "Note · not a task": a note
- * from the task's title, notes and checklist, with its project and tags; then the task
- * is soft-deleted. Undo: undoConvertToNote with the returned note id.
+ * from the task's title, notes and checklist, with its project and tags; the task is
+ * soft-deleted in the same transaction (life_convert_task_to_note). Undo:
+ * undoConvertToNote with the returned note id.
  */
 export async function convertTaskToNote(
   taskId: string,
@@ -213,135 +214,45 @@ export async function convertTaskToNote(
     .order("position");
   if (checklistError) return { ok: false, error: SAVE_FAILED };
 
-  // A project deleted meanwhile (still in the sheet's picker) isn't linked.
-  let projectId = parsed.data.projectId;
-  if (projectId !== null) {
-    const { data: project } = await supabase
-      .from("life_projects")
-      .select("id")
-      .eq("id", projectId)
-      .eq("user_id", user.id)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (!project) projectId = null;
-  }
-
   const note = noteFromTask(parsed.data.title, parsed.data.body, checklist);
-  const { data, error } = await supabase
-    .from("life_notes")
-    .insert({ ...note, project_id: projectId })
-    .select("id, created_at")
-    .single();
+  const { data, error } = await supabase.rpc("life_convert_task_to_note", {
+    p_task_id: id.data,
+    p_title: note.title,
+    p_body: note.body,
+    // No project is null: the function takes it; generated RPC types never allow null.
+    p_project_id: parsed.data.projectId as string,
+    p_tag_ids: parsed.data.tagIds,
+  });
+  if (error?.code === NO_DATA_FOUND)
+    return { ok: false, error: "That task is already gone." };
   if (error || !data) return { ok: false, error: SAVE_FAILED };
-
-  // Then the task goes, stamped with the note's creation time: that pairs them for Undo.
-  // If it can't (or it's already gone), the note goes too: never both, never neither.
-  const { data: removed, error: deleteError } = await supabase
-    .from("life_tasks")
-    .update({ deleted_at: data.created_at })
-    .eq("id", id.data)
-    .eq("user_id", user.id)
-    .is("deleted_at", null)
-    .select("id");
-  if (deleteError || removed.length === 0) {
-    await supabase
-      .from("life_notes")
-      .delete()
-      .eq("id", data.id)
-      .eq("user_id", user.id);
-    return {
-      ok: false,
-      error: deleteError ? SAVE_FAILED : "That task is already gone.",
-    };
-  }
-
-  // The note exists; a failed tag link only loses tags, like captureTask.
-  await setTagLinks(
-    supabase,
-    { table: "life_note_tags", column: "note_id" },
-    user.id,
-    data.id,
-    parsed.data.tagIds,
-  );
   refresh();
-  return { ok: true, noteId: data.id };
+  return { ok: true, noteId: data };
 }
 
 /**
- * Undo for convertTaskToNote: the task comes back exactly as it was (same row: star,
- * top 3 pick, dates, position, checklist), then the note is deleted.
+ * Undo for convertTaskToNote (life_undo_convert_to_note, one transaction): the same task
+ * row comes back (star, top 3 pick, dates, position, checklist) and the note is
+ * soft-deleted. Only the note made from that task, within 15 minutes.
  */
 export async function undoConvertToNote(
   taskId: string,
   noteId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await requireAppUser();
+  await requireAppUser();
   const ids = z.tuple([z.uuid(), z.uuid()]).safeParse([taskId, noteId]);
   if (!ids.success) return { ok: false, error: "Invalid request." };
   const [task, note] = ids.data;
   const supabase = await createClient();
-
-  // Both must be the user's, and made by the same convert: the task was deleted at the
-  // note's creation time (a recent one), so no other deleted task or note can be paired.
-  const { data: found, error: findError } = await supabase
-    .from("life_notes")
-    .select("created_at")
-    .eq("id", note)
-    .eq("user_id", user.id)
-    .is("deleted_at", null)
-    .gte("created_at", new Date(Date.now() - UNDO_WINDOW_MS).toISOString())
-    .maybeSingle();
-  if (findError) return { ok: false, error: SAVE_FAILED };
-  if (!found) return { ok: false, error: "That note is already gone." };
-
-  const restore = (dropTop3: boolean) =>
-    restoreConvertedTask(supabase, user.id, task, found.created_at, dropTop3);
-  let restored = await restore(false);
-  // Its top 3 place was taken meanwhile (one task per place): back without it.
-  if (restored.error?.code === UNIQUE_VIOLATION) restored = await restore(true);
-  if (restored.error) return { ok: false, error: SAVE_FAILED };
-  if (restored.data.length === 0)
-    return { ok: false, error: "That task is already gone." };
-
-  // Soft-deleted like any note (purged after a day), so nothing is lost by mistake.
-  const { error } = await supabase
-    .from("life_notes")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", note)
-    .eq("user_id", user.id);
-  if (error) {
-    // Keep it all-or-nothing: the task goes again, the note stays.
-    await supabase
-      .from("life_tasks")
-      .update({ deleted_at: found.created_at })
-      .eq("id", task)
-      .eq("user_id", user.id);
-    return { ok: false, error: SAVE_FAILED };
-  }
+  const { error } = await supabase.rpc("life_undo_convert_to_note", {
+    p_task_id: task,
+    p_note_id: note,
+  });
+  if (error?.code === NO_DATA_FOUND)
+    return { ok: false, error: "That note or task is already gone." };
+  if (error) return { ok: false, error: SAVE_FAILED };
   refresh();
   return { ok: true };
 }
 
-const UNIQUE_VIOLATION = "23505";
-// Longer than any Undo toast stays up.
-const UNDO_WINDOW_MS = 15 * 60 * 1000;
-
-function restoreConvertedTask(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  taskId: string,
-  convertedAt: string,
-  dropTop3: boolean,
-) {
-  return supabase
-    .from("life_tasks")
-    .update(
-      dropTop3
-        ? { deleted_at: null, top3_rank: null, top3_date: null }
-        : { deleted_at: null },
-    )
-    .eq("id", taskId)
-    .eq("user_id", userId)
-    .eq("deleted_at", convertedAt)
-    .select("id");
-}
+const NO_DATA_FOUND = "P0002";

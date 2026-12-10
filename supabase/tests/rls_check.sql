@@ -2496,6 +2496,317 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 
+-- 26. Areas: own rows only, palette colours, unique names (ignoring case) among areas not
+--     deleted; delete keeps the projects (Undo puts the same ones back); reordering areas
+--     and projects; convert to note and its Undo only on the caller's own task and note.
+insert into public.life_areas (id, user_id, name, color)
+values ('00000000-0000-4000-8000-0000000026a1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner area', '#7CC4FF');
+insert into public.life_projects (id, user_id, name, area_id)
+values ('00000000-0000-4000-8000-0000000026b1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner project', '00000000-0000-4000-8000-0000000026a1');
+insert into public.life_tasks (id, user_id, title, list)
+values ('00000000-0000-4000-8000-0000000026c1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner task', 'next');
+insert into public.life_tags (id, user_id, name)
+values ('00000000-0000-4000-8000-0000000026d1', '00000000-0000-4000-8000-0000000000e5',
+        'partner-tag');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  biz uuid; home uuid; again uuid; p1 uuid; p2 uuid; p3 uuid; task uuid; other_task uuid;
+  tag uuid; note uuid; n int; ok boolean; v_created timestamptz;
+  partner_area constant uuid := '00000000-0000-4000-8000-0000000026a1';
+  partner_project constant uuid := '00000000-0000-4000-8000-0000000026b1';
+  partner_task constant uuid := '00000000-0000-4000-8000-0000000026c1';
+  partner_tag constant uuid := '00000000-0000-4000-8000-0000000026d1';
+begin
+  insert into public.life_areas (name, color) values ('Business', '#FF7A2E') returning id into biz;
+  insert into public.life_areas (name, color) values ('Home', '#C6F25B') returning id into home;
+
+  -- Names: trimmed, 1 to 30, unique ignoring case; colours from the palette only.
+  begin
+    insert into public.life_areas (name, color) values ('BUSINESS', '#FF7A2E');
+    raise exception 'FAIL: a duplicate area name (other case)';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.life_areas (name, color) values (' Padded', '#FF7A2E');
+    raise exception 'FAIL: an untrimmed area name';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.life_areas (name, color) values (repeat('x', 31), '#FF7A2E');
+    raise exception 'FAIL: a 31-character area name';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.life_areas (name, color) values ('Red', '#FF0000');
+    raise exception 'FAIL: a colour outside the palette';
+  exception when check_violation then null;
+  end;
+
+  -- The partner's area: not visible, not changeable, not usable for a project.
+  select count(*) into n from public.life_areas where id = partner_area;
+  if n <> 0 then raise exception 'FAIL: read the partner''s area'; end if;
+  update public.life_areas set name = 'Hacked' where id = partner_area;
+  delete from public.life_areas where id = partner_area;
+  begin
+    insert into public.life_projects (name, area_id) values ('x', partner_area);
+    raise exception 'FAIL: a project in the partner''s area';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    update public.life_areas set deleted_at = now() where id = biz;
+    raise exception 'FAIL: deleted_at is a client column';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.life_areas (name, color, user_id)
+    values ('Spoof', '#FF7A2E', '00000000-0000-4000-8000-0000000000e5');
+    raise exception 'FAIL: an area for another user';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.life_projects set area_id = partner_area where id = (
+      select id from public.life_projects limit 1);
+    raise exception 'FAIL: moved a project into the partner''s area';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    update public.life_areas set deleted_projects = '{}' where id = biz;
+    raise exception 'FAIL: deleted_projects is a client column';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.life_areas set user_id = '00000000-0000-4000-8000-0000000000e5' where id = biz;
+    raise exception 'FAIL: user_id is a client column';
+  exception when insufficient_privilege then null;
+  end;
+  if public.life_delete_area(partner_area) then
+    raise exception 'FAIL: deleted the partner''s area';
+  end if;
+  if public.life_restore_area(partner_area) then
+    raise exception 'FAIL: restored the partner''s area';
+  end if;
+
+  -- Delete keeps the projects (no area); Undo puts back the same ones, unless moved since.
+  insert into public.life_projects (name, area_id) values ('Area P1', biz) returning id into p1;
+  insert into public.life_projects (name, area_id) values ('Area P2', biz) returning id into p2;
+  insert into public.life_projects (name, area_id) values ('Area P3', home) returning id into p3;
+  if not public.life_delete_area(biz) then raise exception 'FAIL: delete own area'; end if;
+  select count(*) into n from public.life_projects where id in (p1, p2) and area_id is null;
+  if n <> 2 then raise exception 'FAIL: delete did not clear the projects'' area'; end if;
+  select count(*) into n from public.life_projects where id = p3 and area_id = home;
+  if n <> 1 then raise exception 'FAIL: delete touched another area''s project'; end if;
+  begin
+    update public.life_projects set area_id = biz where id = p1;
+    raise exception 'FAIL: a project into a deleted area';
+  exception when foreign_key_violation then null;
+  end;
+  update public.life_projects set area_id = home where id = p2;
+  if not public.life_restore_area(biz) then raise exception 'FAIL: restore own area'; end if;
+  select count(*) into n from public.life_projects where id = p1 and area_id = biz;
+  if n <> 1 then raise exception 'FAIL: Undo did not put the project back'; end if;
+  select count(*) into n from public.life_projects where id = p2 and area_id = home;
+  if n <> 1 then raise exception 'FAIL: Undo took back a project moved since'; end if;
+
+  -- A new area took the name meanwhile: Undo refuses.
+  perform public.life_delete_area(home);
+  insert into public.life_areas (name, color) values ('home', '#FFD23F') returning id into again;
+  begin
+    perform public.life_restore_area(home);
+    raise exception 'FAIL: restored a duplicate name';
+  exception when unique_violation then null;
+  end;
+
+  -- Reordering areas: own, not deleted, each once.
+  perform public.life_reorder_areas(array[again, biz]);
+  select count(*) into n from public.life_areas
+  where (id = again and sort_order = 10) or (id = biz and sort_order = 20);
+  if n <> 2 then raise exception 'FAIL: areas did not reorder'; end if;
+  begin
+    perform public.life_reorder_areas(array[biz, partner_area]);
+    raise exception 'FAIL: reordered the partner''s area';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.life_reorder_areas(array[biz, home]);
+    raise exception 'FAIL: reordered a deleted area';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.life_reorder_areas(array[biz]);
+    raise exception 'FAIL: reordered part of the areas';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.life_reorder_areas(array[biz, biz]);
+    raise exception 'FAIL: the same area twice';
+  exception when invalid_parameter_value then null;
+  end;
+
+  -- Reordering projects: the given ones swap their own positions, others keep theirs.
+  perform public.life_reorder_projects(array[p3, p1]);
+  select count(*) into n from (
+    select id, row_number() over (order by sort_order) as r
+    from public.life_projects where id in (p1, p3)
+  ) x where (id = p3 and r = 1) or (id = p1 and r = 2);
+  if n <> 2 then raise exception 'FAIL: projects did not reorder'; end if;
+  begin
+    perform public.life_reorder_projects(array[p1, partner_project]);
+    raise exception 'FAIL: reordered the partner''s project';
+  exception when no_data_found then null;
+  end;
+
+  -- Convert to note: own task only; the partner's project and tags are not attached.
+  insert into public.life_tags (name) values ('l26-tag') returning id into tag;
+  insert into public.life_tasks (title, list, project_id, starred, top3_rank, top3_date)
+  values ('Convert me', 'next', p1, true, 3, current_date + 40)
+  returning id into task;
+  insert into public.life_tasks (title, list) values ('Other', 'next') returning id into other_task;
+  begin
+    perform public.life_convert_task_to_note(partner_task, 'x', '', null, null);
+    raise exception 'FAIL: converted the partner''s task';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.life_convert_task_to_note(task, repeat('x', 121), '', null, null);
+    raise exception 'FAIL: a 121-character note title';
+  exception when invalid_parameter_value then null;
+  end;
+  note := public.life_convert_task_to_note(task, 'Convert me', 'Body', partner_project,
+                                           array[tag, partner_tag]);
+  select count(*) into n from public.life_notes where id = note and project_id is null;
+  if n <> 1 then raise exception 'FAIL: the note took the partner''s project'; end if;
+  select count(*) into n from public.life_note_tags where note_id = note;
+  if n <> 1 then raise exception 'FAIL: the note should have only the own tag'; end if;
+  select created_at into v_created from public.life_notes where id = note;
+  select count(*) into n from public.life_tasks where id = task and deleted_at = v_created;
+  if n <> 1 then raise exception 'FAIL: the task was not soft-deleted with the note'; end if;
+
+  -- Undo pairs the note with its own task only, and only the caller's.
+  begin
+    perform public.life_undo_convert_to_note(other_task, note);
+    raise exception 'FAIL: Undo restored a task the note was not made from';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.life_undo_convert_to_note(partner_task, note);
+    raise exception 'FAIL: Undo with the partner''s task';
+  exception when no_data_found then null;
+  end;
+  perform public.life_undo_convert_to_note(task, note);
+  select count(*) into n from public.life_tasks
+  where id = task and deleted_at is null and project_id = p1 and starred
+    and top3_rank = 3 and top3_date = current_date + 40;
+  if n <> 1 then raise exception 'FAIL: Undo did not bring the same task back'; end if;
+  select count(*) into n from public.life_notes where id = note and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: Undo did not delete the note'; end if;
+  begin
+    perform public.life_undo_convert_to_note(task, note);
+    raise exception 'FAIL: Undo ran twice';
+  exception when no_data_found then null;
+  end;
+
+  -- Its top 3 place taken meanwhile: the task still comes back, without the place.
+  note := public.life_convert_task_to_note(task, 'Convert me', '', null, null);
+  insert into public.life_tasks (title, top3_rank, top3_date)
+  values ('Took the place', 3, current_date + 40);
+  perform public.life_undo_convert_to_note(task, note);
+  select count(*) into n from public.life_tasks
+  where id = task and deleted_at is null and top3_rank is null and starred;
+  if n <> 1 then raise exception 'FAIL: Undo with a taken top 3 place'; end if;
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_areas
+  where id = '00000000-0000-4000-8000-0000000026a1' and name = 'Partner area'
+    and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s area changed'; end if;
+  select count(*) into n from public.life_projects
+  where id = '00000000-0000-4000-8000-0000000026b1'
+    and area_id = '00000000-0000-4000-8000-0000000026a1';
+  if n <> 1 then raise exception 'FAIL: the partner''s project lost its area'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000026c1' and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s task was deleted'; end if;
+end $$;
+
+-- Not on the allowlist: refused even for their own ids.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+begin
+  begin
+    perform public.life_delete_area('00000000-0000-4000-8000-0000000026a1');
+    raise exception 'FAIL: an outsider called life_delete_area';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_convert_task_to_note('00000000-0000-4000-8000-0000000026c1', 'x', '', null, null);
+    raise exception 'FAIL: an outsider converted a task';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_undo_convert_to_note('00000000-0000-4000-8000-0000000026c1', gen_random_uuid());
+    raise exception 'FAIL: an outsider called Undo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_restore_area('00000000-0000-4000-8000-0000000026a1');
+    raise exception 'FAIL: an outsider called life_restore_area';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform public.life_restore_area('00000000-0000-4000-8000-0000000026a1');
+    raise exception 'FAIL: anon can call life_restore_area';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_delete_area('00000000-0000-4000-8000-0000000026a1');
+    raise exception 'FAIL: anon can call life_delete_area';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_reorder_areas(array['00000000-0000-4000-8000-0000000026a1'::uuid]);
+    raise exception 'FAIL: anon can call life_reorder_areas';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_undo_convert_to_note('00000000-0000-4000-8000-0000000026c1', gen_random_uuid());
+    raise exception 'FAIL: anon can call life_undo_convert_to_note';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_reorder_projects(array['00000000-0000-4000-8000-0000000026b1'::uuid]);
+    raise exception 'FAIL: anon can call life_reorder_projects';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_convert_task_to_note('00000000-0000-4000-8000-0000000026c1', 'x', '', null, null);
+    raise exception 'FAIL: anon can call life_convert_task_to_note';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.life_areas;
+    raise exception 'FAIL: anon can read life_areas';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

@@ -64,6 +64,17 @@ export async function deleteLifeItems(prefix: string): Promise<void> {
   });
 }
 
+/** Deletes the e2e user's Life areas whose name starts with `prefix` (deleted ones too). */
+export async function deleteLifeAreas(prefix: string): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { error } = await supabase
+      .from("life_areas")
+      .delete()
+      .like("name", `${prefix}%`);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+  });
+}
+
 /** Empties the e2e user's inbox (deletes open inbox tasks), so processing starts clean. */
 export async function clearLifeInbox(): Promise<void> {
   await asE2eUser(async (supabase) => {

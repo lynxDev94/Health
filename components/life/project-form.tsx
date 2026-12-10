@@ -11,7 +11,7 @@ import {
   PROJECT_STATUS_LABELS,
   PROJECT_STATUSES,
 } from "@/lib/life/constants";
-import type { LifeProject } from "@/lib/life/queries";
+import type { LifeArea, LifeProject } from "@/lib/life/queries";
 import { cn } from "@/lib/utils";
 
 type ProjectFormProps = {
@@ -21,12 +21,22 @@ type ProjectFormProps = {
   ) => Promise<ProjectFormState>;
   /** present when editing (Project options): notes are edited on the project page */
   project?: LifeProject;
+  /** the Area picker's choices (with None) */
+  areas: LifeArea[];
+  /** a new project's area (New project in <Area>) */
+  defaultAreaId?: string | null;
   /** Delete, under Save when editing */
   children?: ReactNode;
 };
 
 /** New project (name, notes, status, aim date) and Project options (the same without notes). */
-export function ProjectForm({ action, project, children }: ProjectFormProps) {
+export function ProjectForm({
+  action,
+  project,
+  areas,
+  defaultAreaId = null,
+  children,
+}: ProjectFormProps) {
   const [state, formAction, pending] = useActionState(action, {});
   const id = useId();
   const errors = state.fieldErrors ?? {};
@@ -36,6 +46,7 @@ export function ProjectForm({ action, project, children }: ProjectFormProps) {
     notes: project?.notes ?? "",
     status: project?.status ?? "active",
     targetDate: project?.targetDate ?? "",
+    areaId: (project ? project.areaId : defaultAreaId) ?? "",
   };
 
   return (
@@ -88,6 +99,40 @@ export function ProjectForm({ action, project, children }: ProjectFormProps) {
           ))}
         </div>
       </fieldset>
+      {areas.length > 0 ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
+            AREA
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {areas.map((area) => (
+              <Chip
+                key={area.id}
+                type="radio"
+                name="areaId"
+                value={area.id}
+                defaultChecked={initial.areaId === area.id}
+              >
+                <span
+                  aria-hidden="true"
+                  // The area's colour is data (one of eight), not a theme colour.
+                  style={{ backgroundColor: area.color }}
+                  className="mr-1.5 size-2.5 shrink-0 rounded-full"
+                />
+                {area.name}
+              </Chip>
+            ))}
+            <Chip
+              type="radio"
+              name="areaId"
+              value=""
+              defaultChecked={initial.areaId === ""}
+            >
+              None
+            </Chip>
+          </div>
+        </fieldset>
+      ) : null}
       <Field
         label="AIM TO FINISH BY"
         htmlFor={`${id}-target`}
