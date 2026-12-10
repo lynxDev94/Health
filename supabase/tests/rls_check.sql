@@ -1540,7 +1540,7 @@ where id = '00000000-0000-4000-8000-0000000017a2';
 -- The route calls the function as anon (publishable key); so can anyone holding that key.
 set local role anon;
 do $$
-declare r text; n int; i int;
+declare r text; i int;
 begin
   r := public.life_capture_with_token(encode(sha256(convert_to('not-a-token-zzzzzzzzzzzzzzzzzzzzzzzzzzzz', 'UTF8')), 'hex'), 'x');
   if r <> 'unauthorized' then raise exception 'FAIL: unknown token gave %', r; end if;
@@ -1560,13 +1560,6 @@ begin
 
   r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), ' Call mechanic ', 'about the brakes');
   if r <> 'ok' then raise exception 'FAIL: a valid capture gave %', r; end if;
-  select count(*) into n from public.life_tasks
-  where user_id = '00000000-0000-4000-8000-0000000000a1' and title = 'Call mechanic'
-    and notes = 'about the brakes' and list = 'inbox' and source = 'shortcut';
-  if n <> 1 then raise exception 'FAIL: the capture did not land in a1''s inbox'; end if;
-  select count(*) into n from public.life_capture_tokens
-  where id = '00000000-0000-4000-8000-0000000017a1' and last_used_at is not null;
-  if n <> 1 then raise exception 'FAIL: last_used_at not set'; end if;
 
   for i in 2..10 loop
     r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'item ' || i);
@@ -1579,6 +1572,22 @@ begin
   if r <> 'unauthorized' then raise exception 'FAIL: revoked token gave %', r; end if;
 end $$;
 reset role;
+
+-- What the anon calls wrote, checked as the table owner (anon can't read these tables).
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_tasks
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and title = 'Call mechanic'
+    and notes = 'about the brakes' and list = 'inbox' and source = 'shortcut';
+  if n <> 1 then raise exception 'FAIL: the capture did not land in a1''s inbox'; end if;
+  select count(*) into n from public.life_tasks
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and source = 'shortcut';
+  if n <> 10 then raise exception 'FAIL: % shortcut captures saved, expected 10', n; end if;
+  select count(*) into n from public.life_capture_tokens
+  where id = '00000000-0000-4000-8000-0000000017a1' and last_used_at is not null;
+  if n <> 1 then raise exception 'FAIL: last_used_at not set'; end if;
+end $$;
 
 do $$ begin raise notice 'RLS check passed'; end $$;
 
