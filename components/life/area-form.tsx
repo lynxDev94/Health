@@ -98,7 +98,7 @@ export function AreaForm({
           {AREA_COLORS.map((swatch) => (
             <label
               key={swatch}
-              className="flex size-11 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60"
+              className="relative flex size-11 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60"
             >
               <input
                 type="radio"
@@ -107,7 +107,7 @@ export function AreaForm({
                 checked={color === swatch}
                 onChange={() => setColor(swatch)}
                 aria-label={AREA_COLOR_NAMES[swatch]}
-                className="sr-only"
+                className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
               />
               <span
                 aria-hidden="true"
@@ -119,7 +119,7 @@ export function AreaForm({
                       ? `0 0 0 3px var(--surface), 0 0 0 5px ${swatch}`
                       : undefined,
                 }}
-                className="block size-8 rounded-full"
+                className="pointer-events-none block size-8 rounded-full"
               />
             </label>
           ))}

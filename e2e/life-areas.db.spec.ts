@@ -58,7 +58,9 @@ async function dragAbove(page: Page, row: Locator, target: Locator) {
 
 async function putInArea(page: Page, projectId: string, area: string) {
   await page.goto(`/life/projects/${projectId}/edit`);
-  await page.getByRole("radio", { name: area }).check();
+  // The chip's label (its radio is visually hidden).
+  await visible(page.locator("label")).filter({ hasText: area }).click();
+  await expect(page.getByRole("radio", { name: area })).toBeChecked();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(new RegExp(`/life/projects/${projectId}$`));
 }
