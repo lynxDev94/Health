@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
@@ -17,25 +17,29 @@ const OUTCOMES = new Set<string>([
   "invalid",
 ]);
 
+let client: SupabaseClient<Database> | undefined;
+
+/** Session-less: the anon role, which may only call life_capture_with_token. */
+function anonClient(): SupabaseClient<Database> {
+  if (!client) {
+    const { url, publishableKey } = getSupabasePublicEnv();
+    client = createClient<Database>(url, publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return client;
+}
+
 /**
- * Saves an inbox item for the owner of a capture token, through the one database
- * function the secret key may call (life_capture_with_token; see the L3 migration). The
- * secret key never leaves this module: no client is exported, so nothing else can use
- * it to get past RLS.
+ * Saves an inbox item for the owner of a capture token, through life_capture_with_token
+ * (see the L3 migration), which checks the token, sizes and rate limit itself.
  */
 export async function captureWithToken(input: {
   token: string;
   title: string;
   notes: string | null;
 }): Promise<CaptureOutcome> {
-  const secretKey =
-    process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secretKey) return "error";
-  const { url } = getSupabasePublicEnv();
-  const supabase = createClient<Database>(url, secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await supabase.rpc("life_capture_with_token", {
+  const { data, error } = await anonClient().rpc("life_capture_with_token", {
     // Only the hash leaves this server: the raw token never reaches the database or its logs.
     p_token_hash: createHash("sha256")
       .update(input.token, "utf8")

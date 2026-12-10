@@ -94,18 +94,13 @@ jobs:
           api_url="$(jq -r '.API_URL' <<<"$status")"
           key="$(jq -r '.PUBLISHABLE_KEY // .ANON_KEY' <<<"$status")"
           db_url="$(jq -r '.DB_URL' <<<"$status")"
-          # The local stack's secret key: only the capture endpoint (/hooks/life/inbox) uses it.
-          secret_key="$(jq -r '.SECRET_KEY // .SERVICE_ROLE_KEY' <<<"$status")"
           case "$api_url" in http://127.0.0.1:*|http://localhost:*) ;; *) echo "Not a local stack"; exit 1;; esac
           case "$db_url" in postgresql://*@127.0.0.1:*|postgresql://*@localhost:*) ;; *) echo "Not a local database"; exit 1;; esac
           if [ -z "$key" ] || [ "$key" = null ]; then echo "No local API key"; exit 1; fi
-          if [ -z "$secret_key" ] || [ "$secret_key" = null ]; then echo "No local secret key"; exit 1; fi
-          echo "::add-mask::$secret_key"
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=$api_url"
             echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key"
             echo "LOCAL_DB_URL=$db_url"
-            echo "SUPABASE_SECRET_KEY=$secret_key"
           } >> "$GITHUB_ENV"
 
       - name: RLS check

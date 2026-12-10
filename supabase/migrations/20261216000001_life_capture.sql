@@ -113,11 +113,12 @@ create trigger life_capture_tokens_limit
 
 revoke execute on function public.life_capture_tokens_limit() from public, anon, authenticated;
 
--- Saves one inbox item for the owner of a capture token. The only way in for the
--- iPhone Shortcut (POST /hooks/life/inbox, which hashes the token and calls this with the
--- server-only secret key, so the raw token never reaches the database). Returns 'ok',
--- 'unauthorized' (unknown or revoked token, or the owner is no longer allowed:
--- deliberately one answer), 'rate_limited' or 'invalid'.
+-- Saves one inbox item for the owner of a capture token. The way in for the iPhone
+-- Shortcut: POST /hooks/life/inbox hashes the token and calls this with the publishable
+-- (anon) key, so the raw token never reaches the database. Anyone with that public key can
+-- call it directly too, so it checks everything itself: token, owner, sizes (characters
+-- and bytes) and rate limit. Returns 'ok', 'unauthorized' (unknown or revoked token, or
+-- the owner is no longer allowed: deliberately one answer), 'rate_limited' or 'invalid'.
 create or replace function public.life_capture_with_token(
   p_token_hash text,
   p_title text,
@@ -152,7 +153,9 @@ begin
   end if;
 
   if char_length(v_title) not between 1 and 200
-    or (v_notes is not null and char_length(v_notes) > 4000) then
+    or octet_length(v_title) > 1024
+    or char_length(coalesce(v_notes, '')) > 4000
+    or octet_length(coalesce(v_notes, '')) > 4096 then
     return 'invalid';
   end if;
 
@@ -181,10 +184,10 @@ begin
 end;
 $$;
 
+-- anon only: the route has no session. Signed-in users have no use for it.
 revoke execute on function public.life_capture_with_token(text, text, text)
-  from public, anon, authenticated;
-grant execute on function public.life_capture_with_token(text, text, text)
-  to service_role;
+  from public, anon, authenticated, service_role;
+grant execute on function public.life_capture_with_token(text, text, text) to anon;
 
 -- Migrations roll forward only. To undo while building:
 --   drop function public.life_capture_with_token(text, text, text);

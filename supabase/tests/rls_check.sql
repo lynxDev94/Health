@@ -1435,7 +1435,7 @@ end $$;
 reset role;
 
 -- 21. Life capture tokens (L3): own tokens only, the hash is never readable, revoking is
---     one-way; life_capture_with_token runs only as service_role and answers generically.
+--     one-way; life_capture_with_token runs only as anon, caps sizes and answers generically.
 insert into public.life_capture_tokens (id, user_id, name, token_hash)
 values
   ('00000000-0000-4000-8000-0000000017a1', '00000000-0000-4000-8000-0000000000a1', 'a1 phone',
@@ -1510,15 +1510,21 @@ begin
 end $$;
 reset role;
 
-set local role anon;
+set local role service_role;
 do $$
 declare r text;
 begin
   begin
     r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x');
-    raise exception 'FAIL: anon can call life_capture_with_token';
+    raise exception 'FAIL: service_role can call life_capture_with_token';
   exception when insufficient_privilege then null;
   end;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
   begin
     perform 1 from public.life_capture_tokens;
     raise exception 'FAIL: anon can query life_capture_tokens';
@@ -1531,7 +1537,8 @@ reset role;
 update public.life_capture_tokens set revoked_at = now()
 where id = '00000000-0000-4000-8000-0000000017a2';
 
-set local role service_role;
+-- The route calls the function as anon (publishable key); so can anyone holding that key.
+set local role anon;
 do $$
 declare r text; n int; i int;
 begin
@@ -1545,6 +1552,11 @@ begin
   if r <> 'invalid' then raise exception 'FAIL: empty title gave %', r; end if;
   r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), repeat('x', 201));
   if r <> 'invalid' then raise exception 'FAIL: long title gave %', r; end if;
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x', repeat('x', 4001));
+  if r <> 'invalid' then raise exception 'FAIL: notes over 4,000 characters gave %', r; end if;
+  -- 2,100 characters but 4,200 bytes: over the 4 KB notes cap.
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x', repeat(chr(233), 2100));
+  if r <> 'invalid' then raise exception 'FAIL: notes over 4 KB gave %', r; end if;
 
   r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), ' Call mechanic ', 'about the brakes');
   if r <> 'ok' then raise exception 'FAIL: a valid capture gave %', r; end if;
