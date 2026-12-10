@@ -79,6 +79,12 @@ test("the weekly review walks through its 7 steps, each from its own list", asyn
     const stepBar = page.getByRole("region", { name: "Weekly review" });
     await expect(stepBar).toContainText(`step ${index + 1} of 7`);
     await expect(stepBar).toContainText(step.title);
+    if (step.title === "Review every project") {
+      // Work below the list (a project's pages) keeps the bar.
+      await page.getByRole("link", { name: "New project" }).click();
+      await expect(page).toHaveURL(/\/life\/projects\/new$/);
+      await expect(stepBar).toContainText("step 5 of 7");
+    }
     await stepBar.getByRole("button", { name: "Mark step done" }).click();
     await expect(page).toHaveURL(/\/life\/review$/);
     await expectProgress(page, index + 1);
@@ -127,6 +133,24 @@ test("the step bar only shows on its own list", async ({ page }) => {
   await page.goto("/life/lists/waiting?review=nonsense");
   await expect(
     page.getByRole("heading", { name: /^Waiting/, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Weekly review" })).toHaveCount(
+    0,
+  );
+
+  // Leaving a step's pages forgets the step: Projects later has no bar.
+  await page.goto("/life/projects?review=projects");
+  await expect(
+    page.getByRole("region", { name: "Weekly review" }),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Lists" })
+    .click();
+  await expect(page).toHaveURL(/\/life\/lists$/);
+  await page.goto("/life/projects");
+  await expect(
+    page.getByRole("heading", { name: /^Projects/, level: 1 }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Weekly review" })).toHaveCount(
     0,

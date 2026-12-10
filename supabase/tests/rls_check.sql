@@ -2008,6 +2008,59 @@ begin
 end $$;
 reset role;
 
+-- service_role (EXECUTE revoked on purpose) and the unconfirmed spoofer can't use it.
+set local role service_role;
+do $$
+begin
+  perform public.life_review_set_step(current_date, 'inbox', true);
+  raise exception 'FAIL: service_role can call life_review_set_step';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  begin
+    perform public.life_review_set_step(
+      case when extract(isodow from current_date) = 1 then current_date - 7
+           else date_trunc('week', current_date)::date end,
+      'inbox', true);
+    raise exception 'FAIL: the spoofer called life_review_set_step';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.life_reviews;
+  if n <> 0 then raise exception 'FAIL: the spoofer sees % reviews', n; end if;
+end $$;
+reset role;
+
+-- The week window's edges: the first Monday on or after current_date - 8 is accepted,
+-- the Monday before it and the first Monday after today are refused.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  oldest date := (current_date - 8)
+    + ((8 - extract(isodow from current_date - 8)::int) % 7);
+  ahead date := current_date + (8 - extract(isodow from current_date)::int);
+begin
+  -- Marking only (oldest may be a1's review week, whose inbox is already marked).
+  perform public.life_review_set_step(oldest, 'inbox', true);
+  begin
+    perform public.life_review_set_step(oldest - 7, 'inbox', true);
+    raise exception 'FAIL: a Monday before the window';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(ahead, 'inbox', true);
+    raise exception 'FAIL: next week''s Monday';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+reset role;
+
 -- The partner's review is as it was; a1 has one complete review; the outsider none.
 do $$
 declare n int;

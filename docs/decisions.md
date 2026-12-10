@@ -464,13 +464,13 @@ Migration `20261217000001_life_focus_repeat.sql`.
 Migration `20261218000001_life_review.sql`.
 
 - **Review week:** the Monday-to-Sunday week that contains the user's today (`userToday`), except on Monday, when the review still counts for the week that just ended (`week_start` = the previous Monday). Sunday is the usual review day, and Monday is the catch-up day. `reviewWeekStart` and `showReviewCard` live in `lib/rules/gtd/review.ts`.
-- **Seven steps, marked by hand:** each step opens its list with `?review=<step>`. A bar on top of that list (`ReviewStepBar`, in the app layout so the list pages stay as they are) offers "Mark step done" and "Back to review". The app could guess "done" only for the inbox (empty), and steps like "unstar what you won't do" can't be measured, so every step is marked by hand. The bar only shows when the path matches the step's list. Brain dump opens the capture sheet on the review page, and "Finish review" marks it, which completes the review. Undo (the usual toast) unmarks it again.
+- **Seven steps, marked by hand:** each step opens its list with `?review=<step>`. A bar on top of that list (`ReviewStepBar`, in the app layout so the list pages stay as they are) offers "Mark step done" and "Back to review". The app could guess "done" only for the inbox (empty), and steps like "unstar what you won't do" can't be measured, so every step is marked by hand. The bar only shows on the step's own pages: its list, plus the pages under it for the inbox (processing) and projects (a project's pages). The step is remembered for the tab (sessionStorage), because links inside a list drop `?review`; leaving the step's pages forgets it. "Mark step done" redirects from the server action and "Finish" refreshes in the same response, so each is one round trip. A review caught up on Tuesday to Saturday counts for that (new) week; only Monday is a catch-up day for the week before. Brain dump opens the capture sheet on the review page, and "Finish review" marks it, which completes the review. Undo (the usual toast) unmarks it again.
 - **Data:** `life_reviews (user_id, week_start, steps text[], completed_at)`, one row per user and week.
   - Checks: the week starts on a Monday, steps are known names, and `completed_at` is set exactly when all 7 are marked.
   - Clients may only select (RLS, own rows, `is_allowed()`).
   - Writes go through `life_review_set_step(week_start, step, done)`: SECURITY DEFINER, `search_path = ''`, `is_allowed()` checked inside, EXECUTE for `authenticated` only. It creates the week's row, takes a row lock (two tabs can't lose a step), and keeps `completed_at` in step with the steps.
   - It accepts only a Monday from 8 days before the server's date up to the server's date: the review week starts 1–7 days before the user's today, and that today is within a day of the server's.
-- **Focus card:** Sunday and Monday, until the review is done. It reads "Weekly review", with "About 20 min · 7 steps" or "n of 7 steps · pick up where you left off".
+- **Focus card:** Sunday and Monday, until the review is done. Other days Focus skips the review query. It reads "Weekly review", with "About 20 min · 7 steps" or "n of 7 steps · pick up where you left off".
 - **Step summaries** come from the open tasks and projects the page already loads (`reviewCounts`), with no extra queries.
   - Items to sort.
   - Tasks on Focus.
@@ -481,5 +481,5 @@ Migration `20261218000001_life_review.sql`.
 - **Tests:**
   - `review.test.ts`: the week, including Monday and the turn of the year; the card; the next step; the counts.
   - `review-summary.test.ts`.
-  - `rls_check.sql` section 23: own rows only; a step marked twice is kept once; 7 steps complete the review and unmarking reopens it; bad steps, weeks and flags are refused; no direct writes; an outsider and anon are refused; the partner's review is untouched.
+  - `rls_check.sql` section 23: own rows only; a step marked twice is kept once; 7 steps complete the review and unmarking reopens it; bad steps, weeks and flags are refused, including both edges of the week window; no direct writes; an outsider, the unconfirmed spoofer, anon and service_role are refused; the partner's review is untouched.
   - `e2e/life-review.db.spec.ts`: all 7 steps through their lists, Back to review, the brain dump sheet, Finish, Undo, and the card on Sunday and Monday only. The step bar is also in the layout spec.

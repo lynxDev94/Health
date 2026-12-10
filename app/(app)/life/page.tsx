@@ -26,6 +26,8 @@ import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
 
 export const metadata: Metadata = { title: "Focus · Life" };
 
+const NO_REVIEW_CARD = { steps: [], done: true } as const;
+
 /** "Also starred" shows this many rows, then "Show n more". */
 const ALSO_SHOWN = 5;
 
@@ -40,7 +42,10 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
   const [openTasks, doneTop3, review, cookieStore, params] = await Promise.all([
     getOpenLifeTasks(user.id),
     countDoneTop3(user.id, today),
-    getLifeReview(user.id, reviewWeekStart(today)),
+    // The card only shows on Sunday and Monday; other days skip the query.
+    showReviewCard(today, false)
+      ? getLifeReview(user.id, reviewWeekStart(today))
+      : NO_REVIEW_CARD,
     cookies(),
     searchParams,
   ]);

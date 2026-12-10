@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { type ReactNode, useState, useTransition } from "react";
 
 import { setReviewStep } from "@/app/(app)/life/review/actions";
@@ -24,7 +23,6 @@ export function BrainDumpButton({
 
 /** The last step: marks the brain dump done, which completes the review; Undo reopens it. */
 export function FinishReviewButton() {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -37,12 +35,9 @@ export function FinishReviewButton() {
         setError(result.error);
         return;
       }
-      router.refresh();
-      showUndoToast("Weekly review done", async () => {
-        const undone = await setReviewStep("brain_dump", false);
-        router.refresh();
-        return undone;
-      });
+      showUndoToast("Weekly review done", () =>
+        setReviewStep("brain_dump", false),
+      );
     });
   }
 
