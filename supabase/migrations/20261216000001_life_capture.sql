@@ -84,9 +84,12 @@ create policy "life_capture_tokens: revoke own" on public.life_capture_tokens
   );
 
 -- At most 5 active tokens per user, whoever inserts (the app or a direct API call).
+-- SECURITY DEFINER: the app role can't read user_id, and the count must see every row
+-- of the user's (it only ever counts new.user_id's own tokens).
 create or replace function public.life_capture_tokens_limit()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
@@ -107,10 +110,13 @@ create trigger life_capture_tokens_limit
   before insert on public.life_capture_tokens
   for each row execute function public.life_capture_tokens_limit();
 
+revoke execute on function public.life_capture_tokens_limit() from public, anon, authenticated;
+
 -- Saves one inbox item for the owner of a capture token. The only way in for the
 -- iPhone Shortcut (POST /hooks/life/inbox, which hashes the token and calls this with the
--- server-only secret key, so the raw token never reaches the database). Returns 'ok', 'unauthorized' (unknown or revoked token, or the owner is no longer
--- allowed: deliberately one answer), 'rate_limited' or 'invalid'.
+-- server-only secret key, so the raw token never reaches the database). Returns 'ok',
+-- 'unauthorized' (unknown or revoked token, or the owner is no longer allowed:
+-- deliberately one answer), 'rate_limited' or 'invalid'.
 create or replace function public.life_capture_with_token(
   p_token_hash text,
   p_title text,
