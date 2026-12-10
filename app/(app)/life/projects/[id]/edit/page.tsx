@@ -7,9 +7,10 @@ import {
   LifeSubHeader,
   ListTitle,
 } from "@/components/life/life-screen";
+import { MoveProject } from "@/components/life/move-project";
 import { ProjectForm } from "@/components/life/project-form";
 import { requireAppUser } from "@/lib/auth/session";
-import { getLifeProjects } from "@/lib/life/queries";
+import { getLifeAreas, getLifeProjects } from "@/lib/life/queries";
 
 import { updateProject } from "../../actions";
 
@@ -20,7 +21,11 @@ export default async function EditProjectPage({
 }: PageProps<"/life/projects/[id]/edit">) {
   const { id } = await params;
   const user = await requireAppUser();
-  const project = (await getLifeProjects(user.id)).find((p) => p.id === id);
+  const [areas, projects] = await Promise.all([
+    getLifeAreas(user.id),
+    getLifeProjects(user.id),
+  ]);
+  const project = projects.find((p) => p.id === id);
   if (!project) notFound();
 
   return (
@@ -32,9 +37,20 @@ export default async function EditProjectPage({
       />
       <LifeColumn>
         <ListTitle title="Project options" />
+        <MoveProject
+          projectId={project.id}
+          projectName={project.name}
+          projects={projects.map((p) => ({
+            id: p.id,
+            status: p.status,
+            areaId: p.areaId,
+          }))}
+          areas={areas.map((a) => ({ id: a.id, name: a.name }))}
+        />
         <ProjectForm
           action={updateProject.bind(null, project.id)}
           project={project}
+          areas={areas}
         >
           <DeleteProjectButton
             projectId={project.id}

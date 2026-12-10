@@ -1,23 +1,20 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { SegmentLink } from "@/components/food/food-log-tabs";
 import { LifeHeader, LifeTitle } from "@/components/life/life-header";
 import { DeletedProjectToast } from "@/components/life/deleted-project-toast";
-import { EmptyState, LifeColumn } from "@/components/life/life-screen";
+import { LifeColumn } from "@/components/life/life-screen";
 import { ProjectLine } from "@/components/life/project-line";
+import { ProjectsBoard } from "@/components/life/projects-board";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
-import {
-  PROJECT_STATUS_LABELS,
-  PROJECT_STATUSES,
-  type ProjectStatus,
-} from "@/lib/life/constants";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/life/constants";
 import {
   countDoneInProject,
   getDeletedProjectName,
+  getLifeAreas,
   getLifeProjects,
   getOpenLifeTasks,
   type LifeProject,
@@ -26,7 +23,10 @@ import { type ProjectStats, projectStats } from "@/lib/rules/gtd/lists";
 
 export const metadata: Metadata = { title: "Projects · Life" };
 
-/** Projects (18a): Active, Someday and Done tabs; each with next actions and progress. */
+/**
+ * Projects (18a, 21a): area tiles that filter, Active / Someday / Done tabs, and each
+ * project with its next actions and progress, in the user's order.
+ */
 export default async function ProjectsPage({
   searchParams,
 }: PageProps<"/life/projects">) {
@@ -34,7 +34,8 @@ export default async function ProjectsPage({
   const today = userToday(user);
   const { status: param, deleted } = await searchParams;
   const status = parseStatus(param);
-  const [projects, open, deletedName] = await Promise.all([
+  const [areas, projects, open, deletedName] = await Promise.all([
+    getLifeAreas(user.id),
     getLifeProjects(user.id),
     getOpenLifeTasks(user.id),
     typeof deleted === "string"
@@ -59,55 +60,33 @@ export default async function ProjectsPage({
       ) : null}
       <LifeColumn>
         <LifeTitle title="Projects" />
-        <nav aria-label="Project status">
-          <ul className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
-            {PROJECT_STATUSES.map((option) => (
-              <li key={option}>
-                <SegmentLink
-                  href={
-                    option === "active"
-                      ? "/life/projects"
-                      : `/life/projects?status=${option}`
-                  }
-                  current={option === status}
-                >
-                  {PROJECT_STATUS_LABELS[option]}{" "}
-                  {projects.filter((p) => p.status === option).length}
-                </SegmentLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {shown.length === 0 ? (
-          <EmptyState>
-            {status === "active"
-              ? "No active projects. A project is any outcome that takes more than one step."
-              : `No ${PROJECT_STATUS_LABELS[status].toLowerCase()} projects.`}
-          </EmptyState>
-        ) : (
-          <ul className="flex flex-col gap-2.5">
-            {shown.map((project, index) => (
-              <ProjectCard
-                key={project.id}
-                project={project}
-                stats={projectStats(
-                  openByProject.get(project.id) ?? [],
-                  doneCounts[index] ?? 0,
-                  project.status,
-                  today,
-                )}
-                today={today}
-              />
-            ))}
-          </ul>
-        )}
-        <Link
-          href="/life/projects/new"
-          className="flex h-13 items-center justify-center gap-2 rounded-button border border-track text-[15px] font-semibold"
-        >
-          <Plus size={18} aria-hidden="true" />
-          New project
-        </Link>
+        <ProjectsBoard
+          areas={areas}
+          status={status}
+          projects={projects.map((project) => ({
+            id: project.id,
+            name: project.name,
+            status: project.status,
+            areaId: project.areaId,
+          }))}
+          cards={shown.map((project, index) => {
+            const stats = projectStats(
+              openByProject.get(project.id) ?? [],
+              doneCounts[index] ?? 0,
+              project.status,
+              today,
+            );
+            return {
+              id: project.id,
+              name: project.name,
+              areaId: project.areaId,
+              next: stats.next,
+              node: (
+                <ProjectCard project={project} stats={stats} today={today} />
+              ),
+            };
+          })}
+        />
       </LifeColumn>
     </>
   );
@@ -127,21 +106,19 @@ function ProjectCard({
   today: IsoDate;
 }) {
   return (
-    <li>
-      <Link
-        href={`/life/projects/${project.id}`}
-        className="flex min-h-16 items-center gap-3 rounded-[18px] bg-surface px-4 py-3"
-      >
-        <div className="min-w-0 flex-1">
-          <p className="text-[16px] font-bold break-words">{project.name}</p>
-          <ProjectLine project={project} stats={stats} today={today} />
-        </div>
-        <ChevronRight
-          size={20}
-          aria-hidden="true"
-          className="shrink-0 text-muted-foreground"
-        />
-      </Link>
-    </li>
+    <Link
+      href={`/life/projects/${project.id}`}
+      className="flex min-h-16 items-center gap-3 rounded-[18px] bg-surface px-4 py-3"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-[16px] font-bold break-words">{project.name}</p>
+        <ProjectLine project={project} stats={stats} today={today} />
+      </div>
+      <ChevronRight
+        size={20}
+        aria-hidden="true"
+        className="shrink-0 text-muted-foreground"
+      />
+    </Link>
   );
 }

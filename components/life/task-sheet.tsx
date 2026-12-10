@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 
 import type { ReorderGroup } from "./reorder-group";
 import { openDatePicker } from "./open-date-picker";
+import { MoveButton } from "./move-button";
 import { RepeatField } from "./repeat-field";
 import { TaskChecklist } from "./task-checklist";
 import { TagPicker } from "./tag-picker";
@@ -535,30 +536,6 @@ function MoveInGroup({
         </p>
       ) : null}
     </div>
-  );
-}
-
-function MoveButton({
-  onClick,
-  disabled,
-  icon,
-  children,
-}: {
-  onClick: () => void;
-  disabled: boolean;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex min-h-11 items-center gap-1 rounded-button bg-muted px-3 text-[13px] font-semibold disabled:opacity-40"
-    >
-      {icon}
-      {children}
-    </button>
   );
 }
 

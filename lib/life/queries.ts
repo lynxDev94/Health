@@ -11,6 +11,8 @@ import { isReviewStep, type ReviewStep } from "@/lib/rules/gtd/review-steps";
 import { createClient } from "@/lib/supabase/server";
 
 import { PROJECT_STATUSES, type ProjectStatus } from "./constants";
+import { areaColorSchema } from "./area-schemas";
+import type { AreaColor } from "./areas";
 import { likePattern } from "./search-pattern";
 
 export type LifeTag = { id: string; name: string };
@@ -184,6 +186,8 @@ export type LifeProject = {
   notes: string | null;
   status: ProjectStatus;
   targetDate: IsoDate | null;
+  areaId: string | null;
+  sortOrder: number;
 };
 
 const projectRowSchema = z.object({
@@ -192,6 +196,8 @@ const projectRowSchema = z.object({
   notes: z.string().nullable(),
   status: z.enum(PROJECT_STATUSES),
   target_date: z.string().nullable(),
+  area_id: z.string().nullable(),
+  sort_order: z.number(),
 });
 
 function toProject(row: z.infer<typeof projectRowSchema>): LifeProject {
@@ -201,19 +207,60 @@ function toProject(row: z.infer<typeof projectRowSchema>): LifeProject {
     notes: row.notes,
     status: row.status,
     targetDate: row.target_date,
+    areaId: row.area_id,
+    sortOrder: row.sort_order,
   };
 }
+
+export type LifeArea = {
+  id: string;
+  name: string;
+  color: AreaColor;
+  sortOrder: number;
+};
+
+const areaRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: areaColorSchema,
+  sort_order: z.number(),
+});
+
+/** The user's areas (projects' Business, Home…), in their order. */
+export const getLifeAreas = cache(
+  async (userId: string): Promise<LifeArea[]> => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("life_areas")
+      .select("id, name, color, sort_order")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .order("sort_order")
+      .order("created_at");
+    if (error) throw new Error("Could not load areas.");
+    return z
+      .array(areaRowSchema)
+      .parse(data)
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        color: row.color,
+        sortOrder: row.sort_order,
+      }));
+  },
+);
 
 export const getLifeProjects = cache(
   async (userId: string): Promise<LifeProject[]> => {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("life_projects")
-      .select("id, name, notes, status, target_date")
+      .select("id, name, notes, status, target_date, area_id, sort_order")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .order("sort_order")
-      .order("name");
+      .order("name")
+      .order("id");
     if (error) throw new Error("Could not load projects.");
     return z.array(projectRowSchema).parse(data).map(toProject);
   },
