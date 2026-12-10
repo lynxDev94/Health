@@ -272,6 +272,8 @@ function ScanResult({
   onDiscard: () => void;
 }) {
   const latest = useRef(result.items);
+  // Each hint result starts the editor over, even if it came back under the same scan id.
+  const [round, setRound] = useState(0);
   const { kind, date, userId } = props;
   const keepDraft = useCallback(
     (items: FormItem[], mealType: MealType) => {
@@ -323,13 +325,14 @@ function ScanResult({
         retakeHref={`/food/new/scan?kind=${kind}&date=${props.date}&meal=${props.mealType}`}
         run={reEstimate}
         // A resumed draft still has no photo after a hint: keep saying so.
-        onResult={(response) =>
-          onResult({ ...resultOf(response), resumed: result.resumed })
-        }
+        onResult={(response) => {
+          setRound((current) => current + 1);
+          onResult({ ...resultOf(response), resumed: result.resumed });
+        }}
       />
       <MealEditor
         // A new estimate (hint) starts the editor over with its items.
-        key={result.scanId}
+        key={`${result.scanId}-${round}`}
         date={props.date}
         mealType={props.mealType}
         source={kind}
