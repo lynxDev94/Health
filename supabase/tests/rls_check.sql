@@ -2086,7 +2086,7 @@ values ('00000000-0000-4000-8000-0000000019a1', '00000000-0000-4000-8000-0000000
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
-do $
+do $$
 declare
   t uuid; r uuid; copy uuid; a uuid; b uuid; c uuid; n int;
   partner_task constant uuid := '00000000-0000-4000-8000-0000000016a3';
@@ -2188,12 +2188,12 @@ begin
   perform public.life_reopen_task(r, true);
   select count(*) into n from public.life_task_checklist where task_id = copy;
   if n <> 0 then raise exception 'FAIL: Undo left the copy''s checklist'; end if;
-end $;
+end $$;
 reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
-do $
+do $$
 declare
   p uuid; inbox uuid; sched uuid; waiting uuid; done_task uuid; ranked uuid; other uuid;
   n int;
@@ -2296,10 +2296,10 @@ begin
     raise exception 'FAIL: delete without a choice';
   exception when invalid_parameter_value then null;
   end;
-end $;
+end $$;
 reset role;
 
-do $
+do $$
 declare n int;
 begin
   select count(*) into n from public.life_projects
@@ -2311,12 +2311,12 @@ begin
   select count(*) into n from public.life_tasks
   where id = '00000000-0000-4000-8000-0000000016a3' and project_id is not null;
   if n <> 1 then raise exception 'FAIL: the partner''s task lost its project'; end if;
-end $;
+end $$;
 
 -- An outsider and the unconfirmed spoofer: refused, and no items visible.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
-do $
+do $$
 declare n int;
 begin
   begin
@@ -2331,12 +2331,12 @@ begin
   end;
   select count(*) into n from public.life_task_checklist;
   if n <> 0 then raise exception 'FAIL: an outsider sees % checklist items', n; end if;
-end $;
+end $$;
 reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
-do $
+do $$
 declare n int;
 begin
   begin
@@ -2346,11 +2346,11 @@ begin
   end;
   select count(*) into n from public.life_task_checklist;
   if n <> 0 then raise exception 'FAIL: the spoofer sees % checklist items', n; end if;
-end $;
+end $$;
 reset role;
 
 set local role anon;
-do $
+do $$
 begin
   begin
     perform 1 from public.life_task_checklist;
@@ -2372,12 +2372,12 @@ begin
     raise exception 'FAIL: anon can call life_restore_project';
   exception when insufficient_privilege then null;
   end;
-end $;
+end $$;
 reset role;
 
 -- service_role (EXECUTE revoked on purpose) can't delete or restore projects.
 set local role service_role;
-do $
+do $$
 begin
   begin
     perform public.life_delete_project('00000000-0000-4000-8000-0000000016a1', false);
@@ -2389,9 +2389,9 @@ begin
     raise exception 'FAIL: service_role can call life_restore_project';
   exception when insufficient_privilege then null;
   end;
-end $;
+end $$;
 reset role;
 
-do $ begin raise notice 'RLS check passed'; end $;
+do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;
