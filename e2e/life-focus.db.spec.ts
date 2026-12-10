@@ -119,7 +119,7 @@ test("pick today's 3 in order, finish them, then pick more", async ({
       starred: true,
     })),
     // Left in Next for "Pick more?" (it only shows with something left to pick).
-    { title: unique("delta"), list: "next" },
+    { title: unique("delta"), list: "next", starred: false },
   ]);
 
   // The first Focus visit of the day without a top 3 opens the picker by itself.
