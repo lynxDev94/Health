@@ -1,4 +1,5 @@
 import { SpaceHeader } from "@/components/spaces/space-header";
+import { SearchLink } from "@/components/life/search-link";
 import type { AppUser } from "@/lib/auth/session";
 import { userInitial } from "@/lib/profile/user-initial";
 
@@ -6,7 +7,11 @@ import { userInitial } from "@/lib/profile/user-initial";
 export function LifeHeader({ user }: { user: AppUser }) {
   return (
     <header>
-      <SpaceHeader space="life" initial={userInitial(user.displayName)} />
+      <SpaceHeader
+        space="life"
+        initial={userInitial(user.displayName)}
+        actions={<SearchLink />}
+      />
     </header>
   );
 }

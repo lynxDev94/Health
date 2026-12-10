@@ -3,68 +3,330 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 
+import type { IsoDate } from "@/lib/dates/iso-date";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import type { FocusTask } from "@/lib/rules/gtd/focus";
 import { createClient } from "@/lib/supabase/server";
 
+import { PROJECT_STATUSES, type ProjectStatus } from "./constants";
+import { likePattern } from "./search-pattern";
+
+export type LifeTag = { id: string; name: string };
+
 export type LifeTask = FocusTask & {
   title: string;
+  notes: string | null;
+  projectId: string | null;
   projectName: string | null;
-  /** tag names, without the "@" */
+  /** tag names, without the "@", sorted */
   tags: string[];
+  tagIds: string[];
+  waitingFor: string | null;
+  followUpDate: IsoDate | null;
+  completedAt: string | null;
 };
 
 const taskRowSchema = z.object({
   id: z.string(),
   title: z.string(),
+  notes: z.string().nullable(),
   list: z.enum(LIFE_LISTS),
   starred: z.boolean(),
   top3_rank: z.number().int().nullable(),
   top3_date: z.string().nullable(),
   due_date: z.string().nullable(),
   show_from: z.string().nullable(),
+  waiting_for: z.string().nullable(),
+  follow_up_date: z.string().nullable(),
+  completed_at: z.string().nullable(),
   created_at: z.string(),
+  project_id: z.string().nullable(),
   project: z.object({ name: z.string() }).nullable(),
-  tags: z.array(z.object({ tag: z.object({ name: z.string() }).nullable() })),
+  tags: z.array(
+    z.object({
+      tag: z.object({ id: z.string(), name: z.string() }).nullable(),
+    }),
+  ),
 });
 
-const OPEN_TASK_COLUMNS =
-  "id, title, list, starred, top3_rank, top3_date, due_date, show_from, created_at, project:life_projects(name), tags:life_task_tags(tag:life_tags(name))";
+const TASK_COLUMNS =
+  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, created_at, project_id, project:life_projects(name), tags:life_task_tags(tag:life_tags(id, name))";
 
 function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
+  const tags = row.tags
+    .flatMap(({ tag }) => (tag ? [tag] : []))
+    .sort((a, b) => a.name.localeCompare(b.name));
   return {
     id: row.id,
     title: row.title,
+    notes: row.notes,
     list: row.list,
     starred: row.starred,
     top3Rank: row.top3_rank,
     top3Date: row.top3_date,
     dueDate: row.due_date,
     showFrom: row.show_from,
+    waitingFor: row.waiting_for,
+    followUpDate: row.follow_up_date,
+    completedAt: row.completed_at,
     createdAt: row.created_at,
+    projectId: row.project_id,
     projectName: row.project?.name ?? null,
-    tags: row.tags
-      .flatMap(({ tag }) => (tag ? [tag.name] : []))
-      .sort((a, b) => a.localeCompare(b)),
+    tags: tags.map((tag) => tag.name),
+    tagIds: tags.map((tag) => tag.id),
   };
+}
+
+function parseTasks(data: unknown): LifeTask[] {
+  return z.array(taskRowSchema).parse(data).map(toLifeTask);
 }
 
 /**
  * The user's open tasks (not done, not deleted), with project and tag names. One query
- * per request: Today's Focus card, the space menu and Focus share it.
+ * per request: Today's Focus card, Focus, the lists and projects share it.
  */
 export const getOpenLifeTasks = cache(
   async (userId: string): Promise<LifeTask[]> => {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("life_tasks")
-      .select(OPEN_TASK_COLUMNS)
+      .select(TASK_COLUMNS)
       .eq("user_id", userId)
       .is("completed_at", null)
       .is("deleted_at", null)
       .order("sort_order")
       .order("created_at");
     if (error) throw new Error("Could not load tasks.");
-    return z.array(taskRowSchema).parse(data).map(toLifeTask);
+    return parseTasks(data);
   },
 );
+
+/** Tasks completed since `since` (an ISO timestamp), newest first ("Show completed"). */
+export async function getCompletedLifeTasks(
+  userId: string,
+  since: string,
+): Promise<LifeTask[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_tasks")
+    .select(TASK_COLUMNS)
+    .eq("user_id", userId)
+    .gte("completed_at", since)
+    .is("deleted_at", null)
+    .order("completed_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error("Could not load completed tasks.");
+  return parseTasks(data);
+}
+
+export const getLifeTags = cache(async (userId: string): Promise<LifeTag[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_tags")
+    .select("id, name")
+    .eq("user_id", userId)
+    .order("name");
+  if (error) throw new Error("Could not load tags.");
+  return data;
+});
+
+export type LifeProject = {
+  id: string;
+  name: string;
+  notes: string | null;
+  status: ProjectStatus;
+  targetDate: IsoDate | null;
+};
+
+const projectRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  notes: z.string().nullable(),
+  status: z.enum(PROJECT_STATUSES),
+  target_date: z.string().nullable(),
+});
+
+function toProject(row: z.infer<typeof projectRowSchema>): LifeProject {
+  return {
+    id: row.id,
+    name: row.name,
+    notes: row.notes,
+    status: row.status,
+    targetDate: row.target_date,
+  };
+}
+
+export const getLifeProjects = cache(
+  async (userId: string): Promise<LifeProject[]> => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("life_projects")
+      .select("id, name, notes, status, target_date")
+      .eq("user_id", userId)
+      .order("sort_order")
+      .order("name");
+    if (error) throw new Error("Could not load projects.");
+    return z.array(projectRowSchema).parse(data).map(toProject);
+  },
+);
+
+export type LifeNote = {
+  id: string;
+  title: string;
+  body: string;
+  projectId: string | null;
+  projectName: string | null;
+  tags: string[];
+  tagIds: string[];
+  updatedAt: string;
+};
+
+const noteRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  body: z.string(),
+  project_id: z.string().nullable(),
+  updated_at: z.string(),
+  project: z.object({ name: z.string() }).nullable(),
+  tags: z.array(
+    z.object({
+      tag: z.object({ id: z.string(), name: z.string() }).nullable(),
+    }),
+  ),
+});
+
+const NOTE_COLUMNS =
+  "id, title, body, project_id, updated_at, project:life_projects(name), tags:life_note_tags(tag:life_tags(id, name))";
+
+function toNote(row: z.infer<typeof noteRowSchema>): LifeNote {
+  const tags = row.tags
+    .flatMap(({ tag }) => (tag ? [tag] : []))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    projectId: row.project_id,
+    projectName: row.project?.name ?? null,
+    tags: tags.map((tag) => tag.name),
+    tagIds: tags.map((tag) => tag.id),
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Open notes (for the Lists hub's tile). */
+export const countLifeNotes = cache(async (userId: string): Promise<number> => {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("life_notes")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("deleted_at", null);
+  if (error) throw new Error("Could not load notes.");
+  return count ?? 0;
+});
+
+/** Tag ids on the user's notes, one per link (for Tags' use counts). */
+export async function getNoteTagIds(userId: string): Promise<string[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_note_tags")
+    .select("tag_id, note:life_notes!inner(deleted_at)")
+    .eq("user_id", userId)
+    .is("note.deleted_at", null);
+  if (error) throw new Error("Could not load tags.");
+  return data.map((row) => row.tag_id);
+}
+
+/** Done tasks in one project (the project page). */
+export async function countDoneInProject(
+  userId: string,
+  projectId: string,
+): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("life_tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("project_id", projectId)
+    .not("completed_at", "is", null)
+    .is("deleted_at", null);
+  if (error) throw new Error("Could not load the project.");
+  return count ?? 0;
+}
+
+/** Notes, last edited first; `query` filters titles and bodies. */
+export const getLifeNotes = cache(
+  async (userId: string, query = "", limit = 300): Promise<LifeNote[]> => {
+    const supabase = await createClient();
+    let request = supabase
+      .from("life_notes")
+      .select(NOTE_COLUMNS)
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .order("updated_at", { ascending: false })
+      .limit(limit);
+    const pattern = likePattern(query);
+    if (pattern)
+      request = request.or(`title.ilike.${pattern},body.ilike.${pattern}`);
+    const { data, error } = await request;
+    if (error) throw new Error("Could not load notes.");
+    return z.array(noteRowSchema).parse(data).map(toNote);
+  },
+);
+
+export async function getLifeNote(
+  userId: string,
+  noteId: string,
+): Promise<LifeNote | null> {
+  if (!z.uuid().safeParse(noteId).success) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_notes")
+    .select(NOTE_COLUMNS)
+    .eq("user_id", userId)
+    .eq("id", noteId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error("Could not load the note.");
+  return data ? toNote(noteRowSchema.parse(data)) : null;
+}
+
+export type LifeSearchResults = {
+  tasks: LifeTask[];
+  projects: LifeProject[];
+  notes: LifeNote[];
+};
+
+/** Tasks (open and done), projects and notes whose title or text contains `query`. */
+export async function searchLife(
+  userId: string,
+  query: string,
+): Promise<LifeSearchResults> {
+  const pattern = likePattern(query);
+  if (!pattern) return { tasks: [], projects: [], notes: [] };
+  const supabase = await createClient();
+  const [tasks, projects, notes] = await Promise.all([
+    supabase
+      .from("life_tasks")
+      .select(TASK_COLUMNS)
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .or(`title.ilike.${pattern},notes.ilike.${pattern}`)
+      .order("completed_at", { ascending: false, nullsFirst: true })
+      .limit(50),
+    supabase
+      .from("life_projects")
+      .select("id, name, notes, status, target_date")
+      .eq("user_id", userId)
+      .or(`name.ilike.${pattern},notes.ilike.${pattern}`)
+      .limit(20),
+    getLifeNotes(userId, query, 30),
+  ]);
+  if (tasks.error || projects.error) throw new Error("Search failed.");
+  return {
+    tasks: parseTasks(tasks.data),
+    projects: z.array(projectRowSchema).parse(projects.data).map(toProject),
+    notes,
+  };
+}

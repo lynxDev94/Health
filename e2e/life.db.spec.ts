@@ -73,9 +73,11 @@ test("capture saves to the inbox and keeps the sheet open", async ({
   await expect(visible(sheet.getByText(second))).toBeVisible();
 
   await sheet.getByRole("button", { name: "Close" }).click();
-  const inbox = page.getByRole("region", { name: /^Inbox/ });
-  await expect(visible(inbox.getByText(first, { exact: true }))).toBeVisible();
-  await expect(visible(inbox.getByText(second, { exact: true }))).toBeVisible();
+  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await expect(page).toHaveURL(/\/life\/lists\/inbox$/);
+  const main = page.getByRole("main");
+  await expect(visible(main.getByText(first, { exact: true }))).toBeVisible();
+  await expect(visible(main.getByText(second, { exact: true }))).toBeVisible();
 });
 
 test("Today's Focus card completes a task, with Undo", async ({ page }) => {

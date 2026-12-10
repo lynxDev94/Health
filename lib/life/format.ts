@@ -1,6 +1,7 @@
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { toDayNumber } from "@/lib/dates/iso-date";
 import { daysBetween } from "@/lib/dates/iso-date-math";
+import { tagLabel } from "./tag-label";
 import type { FocusReason } from "@/lib/rules/gtd/focus";
 
 // Dates are calendar days: format them in UTC so the server's zone can't move them.
@@ -33,10 +34,7 @@ export function dueLabel(due: IsoDate, today: IsoDate): string {
   return `due ${nearDay(due, today)}`;
 }
 
-/** "@computer" */
-export function tagLabel(name: string): string {
-  return `@${name}`;
-}
+export { tagLabel } from "./tag-label";
 
 type MetaTask = {
   projectName: string | null;
@@ -73,4 +71,54 @@ export function focusDetail(
       ? "scheduled for today"
       : dueLabel(task.dueDate, today);
   return [task.projectName, why].filter(Boolean).join(" · ");
+}
+
+const MONTH = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  month: "long",
+});
+const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  month: "long",
+  year: "numeric",
+});
+
+/** Waiting: "follow up today", "follow up since Tue", "follow up Mon 14". */
+export function followUpLabel(date: IsoDate, today: IsoDate): string {
+  const days = daysBetween(today, date);
+  if (days < 0) return `follow up since ${nearDay(date, today)}`;
+  if (days === 0) return "follow up today";
+  if (days === 1) return "follow up tomorrow";
+  const { day, weekday } = dayBlock(date);
+  return `follow up ${weekday} ${day}`;
+}
+
+/** Scheduled's date block: { day: "11", weekday: "Fri" }. */
+export function dayBlock(date: IsoDate): { day: string; weekday: string } {
+  return {
+    day: String(Number(date.slice(8))),
+    weekday: WEEKDAY.format(asInstant(date)),
+  };
+}
+
+/** "January" for a month of this year, "January 2028" for another (month = "2028-01"). */
+export function monthLabel(month: string, today: IsoDate): string {
+  const format = month.slice(0, 4) === today.slice(0, 4) ? MONTH : MONTH_YEAR;
+  return format.format(asInstant(`${month}-01`));
+}
+
+/** A project's aim date: "by 31 Dec", with the year when it isn't this year's. */
+export function aimLabel(date: IsoDate, today: IsoDate): string {
+  const dayMonth = DAY_MONTH.format(asInstant(date));
+  return date.slice(0, 4) === today.slice(0, 4)
+    ? `by ${dayMonth}`
+    : `by ${dayMonth} ${date.slice(0, 4)}`;
+}
+
+/** When a note was last edited: "today", "yesterday", "Tue", "3 Dec". */
+export function dayLabel(date: IsoDate, today: IsoDate): string {
+  const days = daysBetween(date, today);
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  return nearDay(date, today);
 }

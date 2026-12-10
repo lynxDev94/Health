@@ -23,6 +23,12 @@ describe("isActivePath", () => {
     expect(isActivePath(TRAIN, "/trainer")).toBe(false);
   });
 
+  it("counts the sections an item opens as its own", () => {
+    expect(isActivePath(LIFE_LISTS, "/life/notes/abc")).toBe(true);
+    expect(isActivePath(LIFE_LISTS, "/life/search")).toBe(true);
+    expect(isActivePath(LIFE_LISTS, "/life/notesx")).toBe(false);
+  });
+
   it("marks nothing while the path streams in", () => {
     expect(isActivePath(TODAY, null)).toBe(false);
   });
