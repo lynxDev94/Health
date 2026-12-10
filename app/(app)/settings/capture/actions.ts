@@ -52,6 +52,12 @@ export async function createCaptureToken(
   const { error } = await supabase
     .from("life_capture_tokens")
     .insert({ name: parsed.data, token_hash: tokenHash });
+  // The database caps active tokens too (check_violation), e.g. two tabs at once.
+  if (error?.code === "23514")
+    return {
+      ok: false,
+      error: `You have ${MAX_ACTIVE_TOKENS} active tokens. Revoke one first.`,
+    };
   if (error) return { ok: false, error: SAVE_FAILED };
   refresh();
   return { ok: true, token };

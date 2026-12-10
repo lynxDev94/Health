@@ -3,7 +3,6 @@
 import { CalendarDays, Tag } from "lucide-react";
 import {
   type FormEvent,
-  useEffect,
   useId,
   useRef,
   useState,
@@ -20,6 +19,8 @@ import { cn } from "@/lib/utils";
 
 // One sheet for the app, opened from the bottom nav or the sidebar.
 let open = false;
+/** the last tag list loaded, shown while a fresh one loads */
+let cachedTags: { id: string; name: string }[] = [];
 const listeners = new Set<() => void>();
 
 function setOpen(next: boolean) {
@@ -45,7 +46,7 @@ export function CaptureSheetHost() {
   );
   return (
     <Sheet open={isOpen} onClose={() => setOpen(false)} title="Capture">
-      <CaptureForm isOpen={isOpen} />
+      <CaptureForm />
     </Sheet>
   );
 }
@@ -56,28 +57,30 @@ type Captured = { key: number; title: string; saving: boolean };
  * Enter saves and keeps the sheet open for the next item. Optimistic: the input clears
  * and the item shows under "Just captured" at once; a failed save puts the text back.
  */
-function CaptureForm({ isOpen }: { isOpen: boolean }) {
+function CaptureForm() {
   const ids = useId();
   const [title, setTitle] = useState("");
   const [starred, setStarred] = useState(false);
   const [tagId, setTagId] = useState("");
   const [dueDate, setDueDate] = useState("");
-  const [tags, setTags] = useState<{ id: string; name: string }[]>([]);
+  const [tags, setTags] = useState(cachedTags);
+  const tagsLoaded = useRef(false);
 
-  // Tags load when the sheet opens, not with every page (the sheet lives in the layout).
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
+  // Tags load when the Tag picker is first touched, not with every page (the sheet lives
+  // in the layout) or every open (it would queue ahead of the first capture).
+  function loadTags() {
+    if (tagsLoaded.current) return;
+    tagsLoaded.current = true;
     void listTags().then(
       (list) => {
-        if (active) setTags(list);
+        cachedTags = list;
+        setTags(list);
       },
-      () => undefined,
+      () => {
+        tagsLoaded.current = false;
+      },
     );
-    return () => {
-      active = false;
-    };
-  }, [isOpen]);
+  }
   const [error, setError] = useState<string | null>(null);
   const [captured, setCaptured] = useState<Captured[]>([]);
   const nextKey = useRef(1);
@@ -166,7 +169,10 @@ function CaptureForm({ isOpen }: { isOpen: boolean }) {
               id={`${ids}-tag`}
               value={tagId}
               onChange={(event) => setTagId(event.target.value)}
-              className="bg-transparent outline-none"
+              onFocus={loadTags}
+              onPointerDown={loadTags}
+              // 16px: iOS zooms into smaller form fields.
+              className="bg-transparent text-base outline-none"
             >
               <option value="">Tag</option>
               {tags.map((tag) => (
@@ -185,7 +191,7 @@ function CaptureForm({ isOpen }: { isOpen: boolean }) {
               type="date"
               value={dueDate}
               onChange={(event) => setDueDate(event.target.value)}
-              className="w-32 bg-transparent outline-none"
+              className="w-36 bg-transparent text-base outline-none"
             />
           </label>
         </div>

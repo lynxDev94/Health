@@ -166,10 +166,17 @@ test("a capture token lets the Shortcut add to the inbox until it's revoked", as
 
   // Revoked, the same token stops working, with the same answer as a wrong one.
   await page.goto("/settings/capture");
-  await page.getByRole("button", { name: "Revoke E2E phone" }).first().click();
-  await clickAndSave(page, () =>
-    page.getByRole("button", { name: "Revoke E2E phone" }).first().click(),
-  );
-  await expect(visible(page.getByText(/^Revoked /)).first()).toBeVisible();
+  // Earlier runs' tokens are revoked by the cleanup, so this run's is the only active one.
+  await page
+    .getByRole("button", { name: "Revoke E2E phone", exact: true })
+    .click();
+  const confirm = page.getByRole("button", {
+    name: "Confirm revoke E2E phone",
+  });
+  await expect(confirm).toBeFocused();
+  await clickAndSave(page, () => confirm.click());
+  await expect(
+    page.getByRole("button", { name: "Revoke E2E phone", exact: true }),
+  ).toHaveCount(0);
   expect((await post(`Bearer ${token}`, { title })).status()).toBe(401);
 });

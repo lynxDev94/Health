@@ -1471,14 +1471,26 @@ begin
   exception when insufficient_privilege then null;
   end;
   update public.life_capture_tokens set revoked_at = now() where id = t;
+  -- A revoked token is out of reach of the update policy: no change, no error.
+  update public.life_capture_tokens set revoked_at = null where id = t;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 un-revoked a token'; end if;
+  update public.life_capture_tokens set revoked_at = now() - interval '1 day' where id = t;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed a revoked token'; end if;
+
+  -- At most 5 active tokens (a1 has 1 active now).
+  insert into public.life_capture_tokens (name, token_hash)
+  select 'extra ' || g, repeat(to_hex(g), 64 / char_length(to_hex(g)))
+  from generate_series(11, 14) g;
   begin
-    update public.life_capture_tokens set revoked_at = null where id = t;
-    raise exception 'FAIL: a1 un-revoked a token';
-  exception when insufficient_privilege or check_violation then null;
+    insert into public.life_capture_tokens (name, token_hash) values ('sixth', repeat('f', 64));
+    raise exception 'FAIL: a1 made a sixth active token';
+  exception when check_violation then null;
   end;
 
   begin
-    r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'x');
+    r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x');
     raise exception 'FAIL: authenticated can call life_capture_with_token';
   exception when insufficient_privilege then null;
   end;
@@ -1503,7 +1515,7 @@ do $$
 declare r text;
 begin
   begin
-    r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'x');
+    r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x');
     raise exception 'FAIL: anon can call life_capture_with_token';
   exception when insufficient_privilege then null;
   end;
@@ -1515,26 +1527,26 @@ begin
 end $$;
 reset role;
 
--- The partner's token, revoked (as the table owner: service_role has no table grants).
+-- The partner's token, revoked (as the table owner, outside the role checks).
 update public.life_capture_tokens set revoked_at = now()
 where id = '00000000-0000-4000-8000-0000000017a2';
 
 set local role service_role;
-do $
+do $$
 declare r text; n int; i int;
 begin
-  r := public.life_capture_with_token('not-a-token-zzzzzzzzzzzzzzzzzzzzzzzzzzzz', 'x');
+  r := public.life_capture_with_token(encode(sha256(convert_to('not-a-token-zzzzzzzzzzzzzzzzzzzzzzzzzzzz', 'UTF8')), 'hex'), 'x');
   if r <> 'unauthorized' then raise exception 'FAIL: unknown token gave %', r; end if;
-  r := public.life_capture_with_token('short', 'x');
-  if r <> 'unauthorized' then raise exception 'FAIL: short token gave %', r; end if;
-  r := public.life_capture_with_token('b2-token-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'x');
+  r := public.life_capture_with_token('not-a-hash', 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: a malformed hash gave %', r; end if;
+  r := public.life_capture_with_token(encode(sha256(convert_to('b2-token-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'UTF8')), 'hex'), 'x');
   if r <> 'unauthorized' then raise exception 'FAIL: outsider''s token gave %', r; end if;
-  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '   ');
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), '   ');
   if r <> 'invalid' then raise exception 'FAIL: empty title gave %', r; end if;
-  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', repeat('x', 201));
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), repeat('x', 201));
   if r <> 'invalid' then raise exception 'FAIL: long title gave %', r; end if;
 
-  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ' Call mechanic ', 'about the brakes');
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), ' Call mechanic ', 'about the brakes');
   if r <> 'ok' then raise exception 'FAIL: a valid capture gave %', r; end if;
   select count(*) into n from public.life_tasks
   where user_id = '00000000-0000-4000-8000-0000000000a1' and title = 'Call mechanic'
@@ -1545,13 +1557,13 @@ begin
   if n <> 1 then raise exception 'FAIL: last_used_at not set'; end if;
 
   for i in 2..10 loop
-    r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'item ' || i);
+    r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'item ' || i);
     if r <> 'ok' then raise exception 'FAIL: capture % gave %', i, r; end if;
   end loop;
-  r := public.life_capture_with_token('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'one too many');
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'one too many');
   if r <> 'rate_limited' then raise exception 'FAIL: the 11th capture in a minute gave %', r; end if;
 
-  r := public.life_capture_with_token('e5-token-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'x');
+  r := public.life_capture_with_token(encode(sha256(convert_to('e5-token-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'UTF8')), 'hex'), 'x');
   if r <> 'unauthorized' then raise exception 'FAIL: revoked token gave %', r; end if;
 end $$;
 reset role;

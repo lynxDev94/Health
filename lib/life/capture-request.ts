@@ -11,18 +11,23 @@ const NOTES_MAX_BYTES = 4 * 1024;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
 const captureBodySchema = z.object({
+  // One line, like every other title (Siri dictation can carry line breaks).
   title: z
     .string()
-    .trim()
-    .min(1)
-    .max(TASK_TITLE_MAX)
-    .refine((title) => bytes(title) <= TITLE_MAX_BYTES),
+    .transform((title) => title.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1)
+        .max(TASK_TITLE_MAX)
+        .refine((title) => bytes(title) <= TITLE_MAX_BYTES),
+    ),
   notes: z
     .string()
     .trim()
     .max(TASK_NOTES_MAX)
     .refine((notes) => bytes(notes) <= NOTES_MAX_BYTES)
-    .optional()
+    .nullish()
     .transform((notes) => (notes ? notes : null)),
 });
 

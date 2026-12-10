@@ -200,6 +200,8 @@ export type TaskEditResult =
 export async function updateTask(
   taskId: string,
   edit: unknown,
+  /** Inbox processing's "Do it now": edit and complete in one update. */
+  options: { complete?: boolean } = {},
 ): Promise<TaskEditResult> {
   const id = taskIdSchema.safeParse(taskId);
   const parsed = taskEditSchema.safeParse(edit);
@@ -227,6 +229,9 @@ export async function updateTask(
       show_from: task.showFrom,
       waiting_for: task.waitingFor,
       follow_up_date: task.followUpDate,
+      ...(options.complete === true
+        ? { completed_at: new Date().toISOString() }
+        : {}),
     })
     .eq("id", id.data)
     .eq("user_id", user.id)

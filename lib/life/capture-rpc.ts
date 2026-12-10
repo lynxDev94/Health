@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
@@ -34,7 +36,10 @@ export async function captureWithToken(input: {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await supabase.rpc("life_capture_with_token", {
-    p_token: input.token,
+    // Only the hash leaves this server: the raw token never reaches the database or its logs.
+    p_token_hash: createHash("sha256")
+      .update(input.token, "utf8")
+      .digest("hex"),
     p_title: input.title,
     p_notes: input.notes ?? undefined,
   });

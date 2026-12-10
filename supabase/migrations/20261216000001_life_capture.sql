@@ -5,9 +5,12 @@
 -- into Waiting and whenever the list changes to Waiting; cleared when it leaves.
 alter table public.life_tasks add column waiting_since timestamptz;
 
+-- Backfill without touching updated_at (its trigger would stamp the migration time).
+alter table public.life_tasks disable trigger life_tasks_updated_at;
 update public.life_tasks
   set waiting_since = updated_at
   where list = 'waiting' and waiting_since is null;
+alter table public.life_tasks enable trigger life_tasks_updated_at;
 
 create or replace function public.life_tasks_waiting_since()
 returns trigger
@@ -66,21 +69,50 @@ create policy "life_capture_tokens: read own" on public.life_capture_tokens
 create policy "life_capture_tokens: insert own" on public.life_capture_tokens
   for insert to authenticated
   with check (user_id = (select auth.uid()) and (select public.is_allowed()));
+-- Only an active token can be revoked, and only once.
 create policy "life_capture_tokens: revoke own" on public.life_capture_tokens
   for update to authenticated
-  using (user_id = (select auth.uid()) and (select public.is_allowed()))
+  using (
+    user_id = (select auth.uid())
+    and (select public.is_allowed())
+    and revoked_at is null
+  )
   with check (
     user_id = (select auth.uid())
     and (select public.is_allowed())
     and revoked_at is not null
   );
 
+-- At most 5 active tokens per user, whoever inserts (the app or a direct API call).
+create or replace function public.life_capture_tokens_limit()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('life_capture_tokens:' || new.user_id::text, 0)
+  );
+  if (
+    select count(*) from public.life_capture_tokens
+    where user_id = new.user_id and revoked_at is null
+  ) >= 5 then
+    raise exception 'too many active capture tokens' using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger life_capture_tokens_limit
+  before insert on public.life_capture_tokens
+  for each row execute function public.life_capture_tokens_limit();
+
 -- Saves one inbox item for the owner of a capture token. The only way in for the
--- iPhone Shortcut (POST /hooks/life/inbox, which calls this with the server-only secret
--- key). Returns 'ok', 'unauthorized' (unknown or revoked token, or the owner is no longer
+-- iPhone Shortcut (POST /hooks/life/inbox, which hashes the token and calls this with the
+-- server-only secret key, so the raw token never reaches the database). Returns 'ok', 'unauthorized' (unknown or revoked token, or the owner is no longer
 -- allowed: deliberately one answer), 'rate_limited' or 'invalid'.
 create or replace function public.life_capture_with_token(
-  p_token text,
+  p_token_hash text,
   p_title text,
   p_notes text default null
 )
@@ -95,7 +127,7 @@ declare
   v_title text := btrim(coalesce(p_title, ''));
   v_notes text := nullif(btrim(coalesce(p_notes, '')), '');
 begin
-  if p_token is null or char_length(p_token) not between 32 and 128 then
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
     return 'unauthorized';
   end if;
 
@@ -103,7 +135,7 @@ begin
   from public.life_capture_tokens t
   join auth.users u on u.id = t.user_id
   join public.allowed_emails a on a.email = lower(u.email)
-  where t.token_hash = encode(pg_catalog.sha256(convert_to(p_token, 'UTF8')), 'hex')
+  where t.token_hash = p_token_hash
     and t.revoked_at is null
     -- The same owner check as public.is_allowed(), which needs a session.
     and u.email_confirmed_at is not null
@@ -118,6 +150,10 @@ begin
   end if;
 
   -- 10 a minute and 100 a day per user: plenty for dictation, little for a leaked token.
+  -- The lock makes parallel requests count one after another.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('life_capture:' || v_user_id::text, 0)
+  );
   if (
     select count(*) from public.life_tasks
     where user_id = v_user_id and source = 'shortcut'
@@ -142,3 +178,12 @@ revoke execute on function public.life_capture_with_token(text, text, text)
   from public, anon, authenticated;
 grant execute on function public.life_capture_with_token(text, text, text)
   to service_role;
+
+-- Migrations roll forward only. To undo while building:
+--   drop function public.life_capture_with_token(text, text, text);
+--   drop table public.life_capture_tokens;
+--   drop function public.life_capture_tokens_limit();
+--   drop index public.life_tasks_shortcut_recent_idx;
+--   drop trigger life_tasks_waiting_since on public.life_tasks;
+--   drop function public.life_tasks_waiting_since();
+--   alter table public.life_tasks drop column waiting_since;

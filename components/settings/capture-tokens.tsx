@@ -166,6 +166,9 @@ export function RevokeCaptureToken({
             type="button"
             onClick={revoke}
             disabled={pending}
+            // The first button is gone: keep focus here, under a name that says what's next.
+            autoFocus
+            aria-label={`Confirm revoke ${name}`}
             className="h-11 px-2 text-sm font-semibold text-destructive disabled:opacity-60"
           >
             Revoke {name}

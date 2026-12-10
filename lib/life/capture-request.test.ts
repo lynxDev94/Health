@@ -20,6 +20,19 @@ describe("parseCaptureRequest", () => {
     });
   });
 
+  it("makes the title one line and accepts null notes", () => {
+    expect(
+      parseCaptureRequest({
+        authorization: auth,
+        contentType: json,
+        body: JSON.stringify({ title: "Call\n mechanic\r\n", notes: null }),
+      }),
+    ).toEqual({
+      ok: true,
+      request: { token: TOKEN, title: "Call mechanic", notes: null },
+    });
+  });
+
   it("takes a plain-text body as the title", () => {
     const result = parseCaptureRequest({
       authorization: auth,

@@ -11,14 +11,9 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  completeTask,
-  deleteTask,
-  restoreTask,
-  updateTask,
-} from "@/app/(app)/life/actions";
+import { deleteTask, restoreTask, updateTask } from "@/app/(app)/life/actions";
 import { convertTaskToNote } from "@/app/(app)/life/notes/actions";
 import { StarIcon } from "@/components/icons";
 import { inputClass } from "@/components/ui/field";
@@ -64,9 +59,12 @@ type ProcessorProps = {
   captured: Record<string, string>;
 };
 
+type SaveResult = { ok: boolean; error?: string };
+
 /**
  * Inbox processing (19b): one item at a time. Rename it as an action, pick what it is,
- * optionally a project, tags and Focus, and the next item comes up.
+ * optionally a project, tags and Focus, and the next item comes up at once while the
+ * save runs. A failed save brings its item back with the error.
  */
 export function InboxProcessor({
   tasks,
@@ -75,8 +73,25 @@ export function InboxProcessor({
   captured,
 }: ProcessorProps) {
   const [done, setDone] = useState<string[]>([]);
+  const [failure, setFailure] = useState<{ id: string; error: string } | null>(
+    null,
+  );
   const [total] = useState(tasks.length);
   const current = tasks.find((task) => !done.includes(task.id));
+  const putBack = (id: string) =>
+    setDone((list) => list.filter((doneId) => doneId !== id));
+
+  function process(id: string, save: () => Promise<SaveResult>) {
+    setFailure(null);
+    setDone((list) => [...list, id]);
+    void save()
+      .catch(() => ({ ok: false, error: undefined }))
+      .then((result) => {
+        if (result.ok) return;
+        putBack(id);
+        setFailure({ id, error: result.error ?? "Couldn't save." });
+      });
+  }
 
   if (!current)
     return (
@@ -107,7 +122,9 @@ export function InboxProcessor({
       projects={projects}
       tags={tags}
       captured={captured[current.id] ?? ""}
-      onDone={() => setDone((list) => [...list, current.id])}
+      error={failure?.id === current.id ? failure.error : null}
+      process={(save) => process(current.id, save)}
+      onRestored={() => putBack(current.id)}
     />
   );
 }
@@ -119,7 +136,9 @@ function ItemForm({
   projects,
   tags: initialTags,
   captured,
-  onDone,
+  error: saveError,
+  process,
+  onRestored,
 }: {
   task: LifeTask;
   position: number;
@@ -127,7 +146,11 @@ function ItemForm({
   projects: Pick<LifeProject, "id" | "name">[];
   tags: LifeTag[];
   captured: string;
-  onDone: () => void;
+  /** why the last save of this item failed */
+  error: string | null;
+  process: (save: () => Promise<SaveResult>) => void;
+  /** Undo of Delete: the item is back in the inbox */
+  onRestored: () => void;
 }) {
   const ids = useId();
   const [title, setTitle] = useState(task.title);
@@ -139,8 +162,13 @@ function ItemForm({
   const [tagIds, setTagIds] = useState(task.tagIds);
   const [tags, setTags] = useState(initialTags);
   const [starred, setStarred] = useState(task.starred);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(saveError);
+  const heading = useRef<HTMLParagraphElement>(null);
+
+  // Each item is a fresh form: keep keyboard and screen reader users in place.
+  useEffect(() => {
+    if (position > 1) heading.current?.focus();
+  }, [position]);
 
   function edit(list: TaskEdit["list"]): TaskEdit {
     return {
@@ -157,16 +185,6 @@ function ItemForm({
     };
   }
 
-  function run(save: () => Promise<{ ok: boolean; error?: string }>) {
-    if (pending) return;
-    setError(null);
-    startTransition(async () => {
-      const result = await save();
-      if (result.ok) onDone();
-      else setError(result.error ?? "Couldn't save.");
-    });
-  }
-
   function save() {
     if (!kind) {
       setError("Pick what it is first.");
@@ -176,7 +194,7 @@ function ItemForm({
       setError("Pick the day it should show up.");
       return;
     }
-    run(async () => {
+    process(() => {
       switch (kind) {
         case "note":
           return convertTaskToNote(task.id, {
@@ -185,11 +203,8 @@ function ItemForm({
             projectId: projectId || null,
             tagIds,
           });
-        case "now": {
-          const saved = await updateTask(task.id, edit("next"));
-          if (!saved.ok) return saved;
-          return completeTask(task.id);
-        }
+        case "now":
+          return updateTask(task.id, edit("next"), { complete: true });
         case "schedule":
           return updateTask(task.id, edit("scheduled"));
         default:
@@ -199,10 +214,14 @@ function ItemForm({
   }
 
   function remove() {
-    run(async () => {
+    process(async () => {
       const result = await deleteTask(task.id);
       if (result.ok)
-        showUndoToast(`Deleted: ${task.title}`, () => restoreTask(task.id));
+        showUndoToast(`Deleted: ${task.title}`, async () => {
+          const restored = await restoreTask(task.id);
+          if (restored.ok) onRestored();
+          return restored;
+        });
       return result;
     });
   }
@@ -217,7 +236,11 @@ function ItemForm({
       }}
     >
       <div className="flex flex-col gap-1">
-        <p className="font-display text-2xl font-extrabold uppercase">
+        <p
+          ref={heading}
+          tabIndex={-1}
+          className="font-display text-2xl font-extrabold uppercase outline-none"
+        >
           Process {position}/{total}
         </p>
         {captured ? (
@@ -391,16 +414,14 @@ function ItemForm({
       </p>
       <button
         type="submit"
-        disabled={pending}
-        className="h-14 rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground uppercase disabled:opacity-60"
+        className="h-14 rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground uppercase"
       >
         {kind === "now" ? "Done, next item" : "Save, next item"}
       </button>
       <button
         type="button"
         onClick={remove}
-        disabled={pending}
-        className="flex h-12 items-center justify-center gap-2 rounded-button text-[15px] font-semibold text-destructive disabled:opacity-60"
+        className="flex h-12 items-center justify-center gap-2 rounded-button text-[15px] font-semibold text-destructive"
       >
         <Trash2 size={18} aria-hidden="true" />
         Delete
