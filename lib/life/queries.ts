@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import type { FocusTask } from "@/lib/rules/gtd/focus";
+import { type RepeatRule, repeatRuleOf } from "@/lib/rules/gtd/recurrence";
 import { createClient } from "@/lib/supabase/server";
 
 import { PROJECT_STATUSES, type ProjectStatus } from "./constants";
@@ -28,6 +29,8 @@ export type LifeTask = FocusTask & {
   waitingSince: string | null;
   /** "shortcut" for items captured with Siri */
   source: "app" | "shortcut";
+  /** null when it doesn't repeat */
+  repeat: RepeatRule | null;
 };
 
 const taskRowSchema = z.object({
@@ -45,6 +48,12 @@ const taskRowSchema = z.object({
   completed_at: z.string().nullable(),
   waiting_since: z.string().nullable(),
   source: z.enum(["app", "shortcut"]).catch("app"),
+  repeat_kind: z
+    .enum(["daily", "weekly", "monthly", "after_completion"])
+    .nullable(),
+  repeat_weekdays: z.array(z.number().int()).nullable(),
+  repeat_month_day: z.number().int().nullable(),
+  repeat_every_days: z.number().int().nullable(),
   created_at: z.string(),
   project_id: z.string().nullable(),
   project: z.object({ name: z.string() }).nullable(),
@@ -56,7 +65,7 @@ const taskRowSchema = z.object({
 });
 
 const TASK_COLUMNS =
-  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, created_at, project_id, project:life_projects(name), tags:life_task_tags(tag:life_tags(id, name))";
+  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days, created_at, project_id, project:life_projects(name), tags:life_task_tags(tag:life_tags(id, name))";
 
 function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
   const tags = row.tags
@@ -77,6 +86,12 @@ function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
     completedAt: row.completed_at,
     waitingSince: row.waiting_since,
     source: row.source,
+    repeat: repeatRuleOf({
+      repeatKind: row.repeat_kind,
+      repeatWeekdays: row.repeat_weekdays,
+      repeatMonthDay: row.repeat_month_day,
+      repeatEveryDays: row.repeat_every_days,
+    }),
     createdAt: row.created_at,
     projectId: row.project_id,
     projectName: row.project?.name ?? null,
@@ -337,4 +352,22 @@ export async function searchLife(
     projects: z.array(projectRowSchema).parse(projects.data).map(toProject),
     notes,
   };
+}
+
+/** How many of `day`'s top 3 picks are done (they keep their rank): "Top 3 done". */
+export async function countDoneTop3(
+  userId: string,
+  day: IsoDate,
+): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("life_tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("top3_date", day)
+    .not("top3_rank", "is", null)
+    .not("completed_at", "is", null)
+    .is("deleted_at", null);
+  if (error) throw new Error("Could not load today's top 3.");
+  return count ?? 0;
 }

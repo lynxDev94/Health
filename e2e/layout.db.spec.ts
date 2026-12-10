@@ -1,7 +1,13 @@
 import { type Page, type TestInfo, expect, test } from "@playwright/test";
 
 import { discardActiveSession, pickEmptyGymSession } from "./active-session";
+import { skipTop3Prompt } from "./life-top3";
 import { visible } from "./visible";
+
+// Focus opens "Pick today's 3" by itself once a day; not what these specs test.
+test.beforeEach(async ({ context, baseURL }) => {
+  await skipTop3Prompt(context, baseURL);
+});
 
 /**
  * Every main screen at four sizes: the narrowest phone (iPhone SE / mini), iPad

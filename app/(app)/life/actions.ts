@@ -10,8 +10,13 @@ import { addDays } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
 import { NUDGE_DAYS, TASK_TITLE_MAX } from "@/lib/life/constants";
 import { setTagLinks } from "@/lib/life/tag-links";
-import { normalizeTaskEdit, taskEditSchema } from "@/lib/life/task-edit";
+import {
+  normalizeTaskEdit,
+  repeatColumns,
+  taskEditSchema,
+} from "@/lib/life/task-edit";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
+import { nextRepeatDates, repeatRuleOf } from "@/lib/rules/gtd/recurrence";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -38,55 +43,93 @@ export type CompleteResult =
     }
   | { ok: false; error: string };
 
-/** Marks an open task done. Safe to retry: a done task stays as it is. */
+/**
+ * Marks an open task done; a repeating one gets its next copy (life_complete_task), with
+ * dates from the recurrence rules. Safe to retry: a done task stays as it is.
+ */
 export async function completeTask(taskId: string): Promise<CompleteResult> {
   const id = taskIdSchema.safeParse(taskId);
   if (!id.success) return { ok: false, error: "Invalid request." };
   const { user, supabase } = await context();
 
-  const { data, error } = await supabase
+  const { data: task, error: readError } = await supabase
     .from("life_tasks")
-    .update({ completed_at: new Date().toISOString() })
+    .select(
+      "due_date, show_from, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days",
+    )
     .eq("id", id.data)
     .eq("user_id", user.id)
     .is("deleted_at", null)
     .is("completed_at", null)
-    .select("id");
+    .maybeSingle();
+  if (readError) return { ok: false, error: SAVE_FAILED };
+  if (!task) return { ok: true, changed: false };
+
+  const rule = repeatRuleOf({
+    repeatKind: task.repeat_kind,
+    repeatWeekdays: task.repeat_weekdays,
+    repeatMonthDay: task.repeat_month_day,
+    repeatEveryDays: task.repeat_every_days,
+  });
+  const next = rule
+    ? nextRepeatDates(
+        { dueDate: task.due_date, showFrom: task.show_from },
+        rule,
+        userToday(user),
+      )
+    : null;
+  const { data, error } = await supabase.rpc("life_complete_task", {
+    p_task_id: id.data,
+    p_next_due: next?.dueDate ?? undefined,
+    p_next_show_from: next?.showFrom ?? undefined,
+  });
   if (error) return { ok: false, error: SAVE_FAILED };
 
   refresh();
-  return { ok: true, changed: data.length > 0 };
+  return { ok: true, changed: data[0]?.changed === true };
 }
 
 /**
- * Undo for completeTask. If another open task took its top 3 rank meanwhile, it comes
- * back without the rank instead of failing.
+ * Reopens a done task with its top 3 rank (life_reopen_task). As Undo right after
+ * completing (`undo`), it also removes a repeating task's next copy while that's still
+ * open. If another open task took the rank meanwhile, the task comes back without it.
  */
-export async function reopenTask(taskId: string): Promise<ActionResult> {
+export async function reopenTask(
+  taskId: string,
+  options: { undo?: boolean } = {},
+): Promise<ActionResult> {
   const id = taskIdSchema.safeParse(taskId);
   if (!id.success) return { ok: false, error: "Invalid request." };
-  const { user, supabase } = await context();
-
-  const reopen = (fields: { top3_rank?: null; top3_date?: null }) =>
-    supabase
-      .from("life_tasks")
-      .update({ completed_at: null, ...fields })
-      .eq("id", id.data)
-      .eq("user_id", user.id)
-      .is("deleted_at", null)
-      .not("completed_at", "is", null);
-
-  let { error } = await reopen({});
-  if (error?.code === UNIQUE_VIOLATION) {
-    ({ error } = await reopen({ top3_rank: null, top3_date: null }));
-  }
+  const { supabase } = await context();
+  const { error } = await supabase.rpc("life_reopen_task", {
+    p_task_id: id.data,
+    p_remove_next: options.undo === true,
+  });
   if (error) return { ok: false, error: SAVE_FAILED };
 
   refresh();
   return { ok: true };
 }
 
-const UNIQUE_VIOLATION = "23505";
+/** "Pick today's 3": the tasks in tap order (up to 3) become today's top 3. */
+export async function setTop3(taskIds: string[]): Promise<ActionResult> {
+  const ids = z.array(taskIdSchema).max(3).safeParse(taskIds);
+  if (!ids.success || new Set(ids.data).size !== ids.data.length)
+    return { ok: false, error: "Pick up to 3 tasks." };
+  const { user, supabase } = await context();
+  const { error } = await supabase.rpc("life_set_top3", {
+    p_date: userToday(user),
+    p_task_ids: ids.data,
+  });
+  if (error?.code === NO_DATA_FOUND)
+    return { ok: false, error: "One of those tasks is gone. Pick again." };
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  refresh();
+  return { ok: true };
+}
+
+const NO_DATA_FOUND = "P0002";
 
 /** Quick capture: a new item in the inbox. */
 const captureOptionsSchema = z.object({
@@ -229,6 +272,7 @@ export async function updateTask(
       show_from: task.showFrom,
       waiting_for: task.waitingFor,
       follow_up_date: task.followUpDate,
+      ...repeatColumns(task.repeat),
       ...(options.complete === true
         ? { completed_at: new Date().toISOString() }
         : {}),

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { effectiveList } from "./effective-list";
-import { type FocusTask, focusPreview, focusReason, focusView } from "./focus";
+import {
+  type FocusTask,
+  focusPreview,
+  focusReason,
+  focusView,
+  top3Candidates,
+} from "./focus";
 
 const TODAY = "2026-12-10";
 
@@ -180,5 +186,34 @@ describe("focusPreview", () => {
     const preview = focusPreview(view);
     expect(preview.tasks.map((t) => t.id)).toEqual(["a", "bb", "ccc"]);
     expect(preview.total).toBe(4);
+  });
+});
+
+describe("top3Candidates", () => {
+  it("offers today's picks, then Focus by urgency, then the rest of Next", () => {
+    const tasks = [
+      task("starred", { starred: true }),
+      task("plain"),
+      task("due", { dueDate: TODAY }),
+      task("late", { dueDate: "2026-12-08" }),
+      task("pick", { top3Rank: 1, top3Date: TODAY }),
+      task("someday", { list: "someday", starred: true }),
+      task("later", { list: "scheduled", showFrom: "2026-12-20" }),
+      task("inbox", { list: "inbox" }),
+    ];
+    const { suggested, more } = top3Candidates(tasks, TODAY);
+    expect(suggested.map((t) => t.id)).toEqual([
+      "pick",
+      "late",
+      "due",
+      "starred",
+    ]);
+    expect(more.map((t) => t.id)).toEqual(["plain"]);
+  });
+
+  it("counts a task scheduled for today as Next", () => {
+    const today = task("today", { list: "scheduled", showFrom: TODAY });
+    const { suggested } = top3Candidates([today], TODAY);
+    expect(suggested.map((t) => t.id)).toEqual(["today"]);
   });
 });

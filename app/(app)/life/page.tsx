@@ -1,43 +1,102 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import Link from "next/link";
 
 import { CompleteTaskButton } from "@/components/life/complete-task-button";
 import { LifeHeader, LifeTitle } from "@/components/life/life-header";
 import { preloadTaskSheet, WithTaskSheet } from "@/components/life/life-screen";
+import {
+  PickTop3Button,
+  PickTop3Sheet,
+  TOP3_ASKED_COOKIE,
+  type Top3Candidate,
+} from "@/components/life/pick-top3";
 import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
 import { focusDetail, taskMeta } from "@/lib/life/format";
-import { getOpenLifeTasks, type LifeTask } from "@/lib/life/queries";
-import { focusView } from "@/lib/rules/gtd/focus";
+import {
+  countDoneTop3,
+  getOpenLifeTasks,
+  type LifeTask,
+} from "@/lib/life/queries";
+import { focusReason, focusView, top3Candidates } from "@/lib/rules/gtd/focus";
 
 export const metadata: Metadata = { title: "Focus · Life" };
 
-/** Life's start screen: today's top 3, then everything else on Focus. */
-export default async function FocusPage() {
+/** "Also starred" shows this many rows, then "Show n more". */
+const ALSO_SHOWN = 5;
+
+/**
+ * Life's start screen (16a): today's top 3, then everything else on Focus. "Pick
+ * today's 3" (16b) opens by itself on the first visit of the day without a top 3.
+ */
+export default async function FocusPage({ searchParams }: PageProps<"/life">) {
   const user = await requireAppUser();
   const today = userToday(user);
   preloadTaskSheet(user.id);
-  const view = focusView(await getOpenLifeTasks(user.id), today);
+  const [openTasks, doneTop3, cookieStore, params] = await Promise.all([
+    getOpenLifeTasks(user.id),
+    countDoneTop3(user.id, today),
+    cookies(),
+    searchParams,
+  ]);
+  const view = focusView(openTasks, today);
+  const candidates = top3Candidates(openTasks, today);
+  const showAll = params.all === "1";
+  const also = showAll ? view.also : view.also.slice(0, ALSO_SHOWN);
+  const hidden = view.also.length - also.length;
+
+  const toCandidate = (task: LifeTask): Top3Candidate => {
+    const reason = focusReason(task, today);
+    return {
+      id: task.id,
+      title: task.title,
+      meta: reason ? focusDetail(task, reason, today) : taskMeta(task, today),
+    };
+  };
+  const anyToPick =
+    candidates.suggested.length > 0 || candidates.more.length > 0;
+  const autoOpen =
+    view.top3.length === 0 &&
+    doneTop3 === 0 &&
+    anyToPick &&
+    cookieStore.get(TOP3_ASKED_COOKIE)?.value !== today;
 
   return (
     <>
       <LifeHeader user={user} />
       <div className="flex flex-col gap-3.5 md:max-w-2xl">
-        <LifeTitle
-          title="Top 3"
-          subtitle="Do these first. Everything else can wait."
-        />
+        <div className="flex items-start justify-between gap-3">
+          <LifeTitle
+            title="Top 3"
+            subtitle="Do these first. Everything else can wait."
+          />
+          {anyToPick ? (
+            <PickTop3Button label="Pick today's 3" variant="star" />
+          ) : null}
+        </div>
         {view.top3.length > 0 ? (
           <ol className="flex flex-col gap-2.5">
             {view.top3.map((task) => (
               <Top3Card key={task.id} task={task} today={today} />
             ))}
           </ol>
+        ) : doneTop3 > 0 ? (
+          <div className="flex items-center justify-between gap-3 rounded-[20px] bg-surface p-4">
+            <p className="font-display text-2xl font-extrabold uppercase">
+              Top 3 done
+            </p>
+            {anyToPick ? (
+              <PickTop3Button label="Pick more?" variant="text" />
+            ) : null}
+          </div>
         ) : (
           <p className="rounded-[20px] bg-surface p-4 text-sm text-muted-foreground">
-            No top 3 for today yet. Star the tasks that matter, or capture
-            something new with +.
+            {anyToPick
+              ? "No top 3 for today yet. Tap the star to pick them."
+              : "Nothing to pick yet. Capture something with +, or move tasks to Next."}
           </p>
         )}
       </div>
@@ -46,15 +105,18 @@ export default async function FocusPage() {
           aria-labelledby="also-on-focus"
           className="flex flex-col gap-1 md:max-w-2xl"
         >
-          <h2
-            id="also-on-focus"
-            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase"
-          >
-            Also on Focus · {view.also.length}
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2
+              id="also-on-focus"
+              className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase"
+            >
+              Also starred · {view.also.length}
+            </h2>
+            <PickTop3Button label="Pick top 3" variant="text" />
+          </div>
           <WithTaskSheet userId={user.id}>
             <ul className="flex flex-col">
-              {view.also.map(({ task, reason }) => (
+              {also.map(({ task, reason }) => (
                 <TaskItem
                   key={task.id}
                   task={task}
@@ -64,8 +126,24 @@ export default async function FocusPage() {
               ))}
             </ul>
           </WithTaskSheet>
+          {hidden > 0 ? (
+            <Link
+              href="/life?all=1"
+              scroll={false}
+              className="flex h-11 items-center justify-center text-sm font-semibold text-primary-text"
+            >
+              Show {hidden} more
+            </Link>
+          ) : null}
         </section>
       ) : null}
+      <PickTop3Sheet
+        suggested={candidates.suggested.map(toCandidate)}
+        more={candidates.more.map(toCandidate)}
+        current={view.top3.map((task) => task.id)}
+        autoOpen={autoOpen}
+        today={today}
+      />
     </>
   );
 }

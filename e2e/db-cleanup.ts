@@ -85,6 +85,17 @@ export async function revokeCaptureTokens(): Promise<void> {
   });
 }
 
+/** Clears every top 3 pick of the e2e user, so Focus starts with none (test setup). */
+export async function clearLifeTop3(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { error } = await supabase
+      .from("life_tasks")
+      .update({ top3_rank: null, top3_date: null })
+      .not("top3_rank", "is", null);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+  });
+}
+
 /** Adds Life tasks for the e2e user straight through the local API (test setup). */
 export async function insertLifeTasks(
   tasks: {

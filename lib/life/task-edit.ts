@@ -14,6 +14,31 @@ const optionalText = (max: number) =>
     .transform((value) => (value === "" ? null : value))
     .nullable();
 
+/** A repeat rule as the task sheet sends it; the same limits as the database checks. */
+export const repeatRuleSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("daily") }),
+  z.object({
+    kind: z.literal("weekly"),
+    weekdays: z
+      .array(z.number().int().min(1).max(7))
+      .min(1, "Pick at least one day.")
+      .max(7)
+      .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
+  }),
+  z.object({
+    kind: z.literal("monthly"),
+    monthDay: z.number().int().min(1).max(31),
+  }),
+  z.object({
+    kind: z.literal("after_completion"),
+    everyDays: z
+      .number()
+      .int()
+      .min(1, "At least every day.")
+      .max(365, "Up to every 365 days."),
+  }),
+]);
+
 /** What the task sheet sends. Dates are local calendar days or null. */
 export const taskEditSchema = z.object({
   // One line: Enter in the title box must not break the list rows.
@@ -35,9 +60,21 @@ export const taskEditSchema = z.object({
   showFrom: isoDateSchema.nullable(),
   waitingFor: optionalText(WAITING_FOR_MAX),
   followUpDate: isoDateSchema.nullable(),
+  repeat: repeatRuleSchema.nullable(),
 });
 
 export type TaskEdit = z.infer<typeof taskEditSchema>;
+
+/** The repeat columns for a rule (all null when it doesn't repeat). */
+export function repeatColumns(rule: TaskEdit["repeat"]) {
+  return {
+    repeat_kind: rule?.kind ?? null,
+    repeat_weekdays: rule?.kind === "weekly" ? rule.weekdays : null,
+    repeat_month_day: rule?.kind === "monthly" ? rule.monthDay : null,
+    repeat_every_days:
+      rule?.kind === "after_completion" ? rule.everyDays : null,
+  };
+}
 
 /** Lists a later show-from day moves into Scheduled. Waiting and Someday keep their list. */
 const SCHEDULABLE: readonly LifeList[] = ["inbox", "next", "scheduled"];

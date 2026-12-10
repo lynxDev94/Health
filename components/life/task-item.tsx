@@ -12,6 +12,7 @@ import {
 import { reopenTask, setStarred } from "@/app/(app)/life/actions";
 import { StarIcon } from "@/components/icons";
 import type { LifeTask } from "@/lib/life/queries";
+import { repeatLabel } from "@/lib/life/repeat-label";
 import { cn } from "@/lib/utils";
 
 import { CompleteTaskButton } from "./complete-task-button";
@@ -43,6 +44,9 @@ export function TaskItem({
   const sheet = useTaskSheet();
   const metaId = useId();
   const done = task.completedAt !== null;
+  const line = task.repeat
+    ? [meta, repeatLabel(task.repeat)].filter(Boolean).join(" · ")
+    : meta;
   return (
     <li className="flex min-h-14 items-center gap-1 border-b border-border last:border-b-0">
       {leading}
@@ -61,15 +65,15 @@ export function TaskItem({
             type="button"
             onClick={() => sheet.open(task)}
             aria-label={`Open: ${task.title}`}
-            aria-describedby={meta ? metaId : undefined}
+            aria-describedby={line ? metaId : undefined}
             className="block min-h-11 w-full text-left"
           >
-            <TitleAndMeta title={task.title} meta={meta} metaId={metaId} />
+            <TitleAndMeta title={task.title} meta={line} metaId={metaId} />
           </button>
         ) : (
           <TitleAndMeta
             title={task.title}
-            meta={meta}
+            meta={line}
             metaId={metaId}
             done={done}
           />

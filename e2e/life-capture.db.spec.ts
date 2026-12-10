@@ -6,7 +6,13 @@ import {
   insertLifeTasks,
   revokeCaptureTokens,
 } from "./db-cleanup";
+import { skipTop3Prompt } from "./life-top3";
 import { visible } from "./visible";
+
+// Focus opens "Pick today's 3" by itself once a day; not what these specs test.
+test.beforeEach(async ({ context, baseURL }) => {
+  await skipTop3Prompt(context, baseURL);
+});
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 const PREFIX = "E2E capture";
@@ -60,8 +66,9 @@ test("capture can add to Focus with a due date", async ({ page }) => {
   );
   await sheet.getByRole("button", { name: "Close" }).click();
 
-  await page.reload();
-  const also = page.getByRole("region", { name: /^also on focus/i });
+  // All rows: other specs' tasks on Focus may fill the first five.
+  await page.goto("/life?all=1");
+  const also = page.getByRole("region", { name: /^also starred/i });
   await expect(
     also.getByRole("button", { name: `Open: ${title}` }),
   ).toBeVisible();

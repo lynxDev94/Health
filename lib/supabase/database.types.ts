@@ -1452,6 +1452,25 @@ export type Database = {
         Args: { p_notes?: string; p_title: string; p_token_hash: string };
         Returns: string;
       };
+      life_complete_task: {
+        Args: {
+          p_next_due?: string;
+          p_next_show_from?: string;
+          p_task_id: string;
+        };
+        Returns: {
+          changed: boolean;
+          next_id: string;
+        }[];
+      };
+      life_reopen_task: {
+        Args: { p_remove_next?: boolean; p_task_id: string };
+        Returns: boolean;
+      };
+      life_set_top3: {
+        Args: { p_date: string; p_task_ids: string[] };
+        Returns: undefined;
+      };
       log_meal: {
         Args: {
           p_date: string;
