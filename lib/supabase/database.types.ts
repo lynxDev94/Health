@@ -1537,16 +1537,16 @@ export type Database = {
         Args: { p_delete_tasks: boolean; p_project_id: string };
         Returns: boolean;
       };
+      life_reopen_task: {
+        Args: { p_remove_next?: boolean; p_task_id: string };
+        Returns: boolean;
+      };
       life_reorder_checklist: {
         Args: { p_item_ids: string[]; p_task_id: string };
         Returns: undefined;
       };
       life_restore_project: {
         Args: { p_project_id: string };
-        Returns: boolean;
-      };
-      life_reopen_task: {
-        Args: { p_remove_next?: boolean; p_task_id: string };
         Returns: boolean;
       };
       life_review_set_step: {
