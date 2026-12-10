@@ -12,6 +12,7 @@ import { NUDGE_DAYS, TASK_TITLE_MAX } from "@/lib/life/constants";
 import type { Top3Candidate } from "@/lib/life/top3";
 import { taskMeta } from "@/lib/life/format";
 import { getOpenLifeTasks } from "@/lib/life/queries";
+import { isScheduleDate, SCHEDULE_DATE_ERROR } from "@/lib/life/schedule-date";
 import { setTagLinks } from "@/lib/life/tag-links";
 import {
   normalizeTaskEdit,
@@ -293,7 +294,26 @@ export async function updateTask(
     };
   }
   const { user, supabase } = await context();
-  const task = normalizeTaskEdit(parsed.data, userToday(user));
+  const today = userToday(user);
+  // Changed to Scheduled (or its day changed) without a later day: refuse, rather than
+  // landing in Next without a word. A page kept open past midnight can send one.
+  if (
+    parsed.data.list === "scheduled" &&
+    !isScheduleDate(parsed.data.showFrom, today)
+  ) {
+    const { data: stored } = await supabase
+      .from("life_tasks")
+      .select("list, show_from")
+      .eq("id", id.data)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (
+      stored?.list !== "scheduled" ||
+      stored.show_from !== parsed.data.showFrom
+    )
+      return { ok: false, error: SCHEDULE_DATE_ERROR, field: "showFrom" };
+  }
+  const task = normalizeTaskEdit(parsed.data, today);
 
   const { data, error } = await supabase
     .from("life_tasks")

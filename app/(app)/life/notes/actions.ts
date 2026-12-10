@@ -176,12 +176,17 @@ const convertSchema = z.object({
   // A task title may be longer than a note title (200 vs 120): the full text goes
   // into the body instead, see noteFromTask.
   title: z.string().trim().min(1).max(TASK_TITLE_MAX),
-  body: z.string().max(NOTE_BODY_MAX - TASK_TITLE_MAX - 2),
+  // Over-long bodies are cut by noteFromTask, never refused.
+  body: z.string().max(NOTE_BODY_MAX),
   projectId: z.uuid().nullable(),
   tagIds: z.array(z.uuid()).max(20),
 });
 
-/** Inbox processing's "Note · not a task": the item becomes a note and the task goes. */
+/**
+ * "Convert to note" (task sheet) and inbox processing's "Note · not a task": a note
+ * from the task's title, notes and checklist, with its project and tags; then the task
+ * is soft-deleted. Undo: undoConvertToNote with the returned note id.
+ */
 export async function convertTaskToNote(
   taskId: string,
   input: {
@@ -190,7 +195,7 @@ export async function convertTaskToNote(
     projectId: string | null;
     tagIds: string[];
   },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; noteId: string } | { ok: false; error: string }> {
   const user = await requireAppUser();
   const id = z.uuid().safeParse(taskId);
   const parsed = convertSchema.safeParse(input);
@@ -198,33 +203,58 @@ export async function convertTaskToNote(
     return { ok: false, error: "Check the item and try again." };
   const supabase = await createClient();
 
-  // Soft-delete the task first: a retry after a failure can't make a second note, and a
-  // task that is already gone makes none. Purged with the other deletes after a day.
+  // The checklist as saved (the sheet saves each tick at once). RLS keeps it to the
+  // user's own task; an empty result is no checklist.
+  const { data: checklist, error: checklistError } = await supabase
+    .from("life_task_checklist")
+    .select("text, done")
+    .eq("task_id", id.data)
+    .eq("user_id", user.id)
+    .order("position");
+  if (checklistError) return { ok: false, error: SAVE_FAILED };
+
+  // A project deleted meanwhile (still in the sheet's picker) isn't linked.
+  let projectId = parsed.data.projectId;
+  if (projectId !== null) {
+    const { data: project } = await supabase
+      .from("life_projects")
+      .select("id")
+      .eq("id", projectId)
+      .eq("user_id", user.id)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!project) projectId = null;
+  }
+
+  const note = noteFromTask(parsed.data.title, parsed.data.body, checklist);
+  const { data, error } = await supabase
+    .from("life_notes")
+    .insert({ ...note, project_id: projectId })
+    .select("id, created_at")
+    .single();
+  if (error || !data) return { ok: false, error: SAVE_FAILED };
+
+  // Then the task goes, stamped with the note's creation time: that pairs them for Undo.
+  // If it can't (or it's already gone), the note goes too: never both, never neither.
   const { data: removed, error: deleteError } = await supabase
     .from("life_tasks")
-    .update({ deleted_at: new Date().toISOString() })
+    .update({ deleted_at: data.created_at })
     .eq("id", id.data)
     .eq("user_id", user.id)
     .is("deleted_at", null)
     .select("id");
-  if (deleteError) return { ok: false, error: SAVE_FAILED };
-  if (removed.length === 0)
-    return { ok: false, error: "That item is already gone." };
-
-  const note = noteFromTask(parsed.data.title, parsed.data.body);
-  const { data, error } = await supabase
-    .from("life_notes")
-    .insert({ ...note, project_id: parsed.data.projectId })
-    .select("id")
-    .single();
-  if (error) {
+  if (deleteError || removed.length === 0) {
     await supabase
-      .from("life_tasks")
-      .update({ deleted_at: null })
-      .eq("id", id.data)
+      .from("life_notes")
+      .delete()
+      .eq("id", data.id)
       .eq("user_id", user.id);
-    return { ok: false, error: SAVE_FAILED };
+    return {
+      ok: false,
+      error: deleteError ? SAVE_FAILED : "That task is already gone.",
+    };
   }
+
   // The note exists; a failed tag link only loses tags, like captureTask.
   await setTagLinks(
     supabase,
@@ -234,5 +264,84 @@ export async function convertTaskToNote(
     parsed.data.tagIds,
   );
   refresh();
+  return { ok: true, noteId: data.id };
+}
+
+/**
+ * Undo for convertTaskToNote: the task comes back exactly as it was (same row: star,
+ * top 3 pick, dates, position, checklist), then the note is deleted.
+ */
+export async function undoConvertToNote(
+  taskId: string,
+  noteId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAppUser();
+  const ids = z.tuple([z.uuid(), z.uuid()]).safeParse([taskId, noteId]);
+  if (!ids.success) return { ok: false, error: "Invalid request." };
+  const [task, note] = ids.data;
+  const supabase = await createClient();
+
+  // Both must be the user's, and made by the same convert: the task was deleted at the
+  // note's creation time (a recent one), so no other deleted task or note can be paired.
+  const { data: found, error: findError } = await supabase
+    .from("life_notes")
+    .select("created_at")
+    .eq("id", note)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .gte("created_at", new Date(Date.now() - UNDO_WINDOW_MS).toISOString())
+    .maybeSingle();
+  if (findError) return { ok: false, error: SAVE_FAILED };
+  if (!found) return { ok: false, error: "That note is already gone." };
+
+  const restore = (dropTop3: boolean) =>
+    restoreConvertedTask(supabase, user.id, task, found.created_at, dropTop3);
+  let restored = await restore(false);
+  // Its top 3 place was taken meanwhile (one task per place): back without it.
+  if (restored.error?.code === UNIQUE_VIOLATION) restored = await restore(true);
+  if (restored.error) return { ok: false, error: SAVE_FAILED };
+  if (restored.data.length === 0)
+    return { ok: false, error: "That task is already gone." };
+
+  // Soft-deleted like any note (purged after a day), so nothing is lost by mistake.
+  const { error } = await supabase
+    .from("life_notes")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", note)
+    .eq("user_id", user.id);
+  if (error) {
+    // Keep it all-or-nothing: the task goes again, the note stays.
+    await supabase
+      .from("life_tasks")
+      .update({ deleted_at: found.created_at })
+      .eq("id", task)
+      .eq("user_id", user.id);
+    return { ok: false, error: SAVE_FAILED };
+  }
+  refresh();
   return { ok: true };
+}
+
+const UNIQUE_VIOLATION = "23505";
+// Longer than any Undo toast stays up.
+const UNDO_WINDOW_MS = 15 * 60 * 1000;
+
+function restoreConvertedTask(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  taskId: string,
+  convertedAt: string,
+  dropTop3: boolean,
+) {
+  return supabase
+    .from("life_tasks")
+    .update(
+      dropTop3
+        ? { deleted_at: null, top3_rank: null, top3_date: null }
+        : { deleted_at: null },
+    )
+    .eq("id", taskId)
+    .eq("user_id", userId)
+    .eq("deleted_at", convertedAt)
+    .select("id");
 }

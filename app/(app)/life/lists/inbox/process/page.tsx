@@ -57,6 +57,7 @@ export default async function ProcessInboxPage() {
             .map(({ id, name }) => ({ id, name }))}
           tags={tags}
           captured={captured}
+          today={today}
         />
       </LifeColumn>
     </>

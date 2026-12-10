@@ -545,3 +545,21 @@ Migration `20261220000001_life_reorder_tasks.sql`.
   - The group's tasks swap the `sort_order` slots they already hold, so tasks outside the group don't move. If the group shares a slot (tasks start at the same `sort_order`), all the user's open tasks are first renumbered by their current order (`sort_order, created_at, id`, the order lists use). They are numbered below 0 (…, -20, -10), so a task added later at the default 0 still comes last.
   - The new order shows at once and saves immediately; Undo ("Moved: …") sends the previous order. A failed save puts the old order back. While a save is in flight, a refresh from an earlier one doesn't reset the shown order, so quick moves on a slow connection don't jump back.
 - **Tests:** `rls_check.sql` section 25, `e2e/life-reorder.db.spec.ts`. Check the gesture in the iOS Home Screen app.
+
+### Life: Scheduled needs a later day, Convert to note (2026-12-10)
+
+No migration.
+
+- **Scheduled without a later day** used to land in Next without a word (`normalizeTaskEdit` turns Scheduled with no later show-from day into Next).
+  - Choosing Scheduled (task sheet List picker, inbox processing's Schedule) now fills in tomorrow, or the task's own later day, and opens the native date picker in the same tap (`showPicker()`; where it throws or isn't supported, the date input gets focus).
+  - A missing day, today or an earlier day puts back the list and day the task had before, with "Pick a future date to schedule". Inbox processing saves nothing until Save, so a cancelled picker leaves the item in the Inbox.
+  - The check applies only when the list or day was changed: a Scheduled task whose day has come still saves as it is and moves to Next.
+  - Both screens get the user's today from the server (`isScheduleDate`, `scheduleDefault`). `updateTask` refuses the same case with the same message (a page left open past midnight has yesterday's today); `normalizeTaskEdit` keeps its fallback as a safety net.
+  - The picker opens by itself only after a tap: arrow keys pass Scheduled on the way to another list, so keyboard users just get the date field with tomorrow filled in. The forms use `noValidate`, so the date input's `min` never shows a native bubble instead of our message.
+  - The Scheduled list says "Hidden until their date, then they show up in Next."
+- **Convert to note** (task sheet, next to Delete; the same action as inbox processing's "Note"):
+  - The note gets the task's title (cut at a word over 120 characters, full text kept in the body), its notes, then its checklist as a Markdown list (`- Passport (done)`: Notes render without task-list syntax), with the task's project and tags. A body over the note limit is cut with "…" rather than failing.
+  - The checklist is read on the server, after the sheet's pending checklist saves settle. The sheet sends its current title, notes, project and tags, even if not yet saved.
+  - Order: the note is created first, then the task soft-deleted (`deleted_at`). If that fails or the task is already gone, the new note is deleted: never both, never neither.
+  - Undo (`undoConvertToNote`, also in inbox processing now) clears `deleted_at` on the same task row, so its id, star, top 3 pick, dates, position and checklist come back unchanged; then deletes the note. Both ids must be the user's. They must also come from the same convert: the task is deleted with the note's `created_at` as its `deleted_at`, and Undo only restores a task with exactly that stamp, for a note under 15 minutes old. The note is soft-deleted (purged after a day like other note deletes), so a mistaken Undo loses nothing. A project deleted meanwhile isn't linked to the note. If the task's top 3 place was taken meanwhile, it comes back without it. If deleting the note fails, the task is deleted again. Accepted: these are separate requests, not one transaction; a failure between them (rare) can leave both a note and a task, or drop a top 3 pick.
+- **Tests:** `schedule-date.test.ts`, `note-from-task.test.ts`, `e2e/life-schedule-convert.db.spec.ts`.

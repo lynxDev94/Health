@@ -11,18 +11,29 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { type Ref, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { deleteTask, restoreTask, updateTask } from "@/app/(app)/life/actions";
-import { convertTaskToNote } from "@/app/(app)/life/notes/actions";
+import {
+  convertTaskToNote,
+  undoConvertToNote,
+} from "@/app/(app)/life/notes/actions";
 import { StarIcon } from "@/components/icons";
 import { inputClass } from "@/components/ui/field";
 import { showUndoToast } from "@/components/ui/undo-toast";
 import { TASK_TITLE_MAX, WAITING_FOR_MAX } from "@/lib/life/constants";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import type { LifeProject, LifeTag, LifeTask } from "@/lib/life/queries";
+import {
+  isScheduleDate,
+  SCHEDULE_DATE_ERROR,
+  scheduleDefault,
+} from "@/lib/life/schedule-date";
 import type { TaskEdit } from "@/lib/life/task-edit";
 import { cn } from "@/lib/utils";
 
+import { openDatePicker } from "./open-date-picker";
 import { TagPicker } from "./tag-picker";
 
 type Kind = "next" | "now" | "schedule" | "waiting" | "someday" | "note";
@@ -57,6 +68,8 @@ type ProcessorProps = {
   tags: LifeTag[];
   /** "Captured Tue 22:14 · via Siri", by task id (formatted on the server) */
   captured: Record<string, string>;
+  /** the user's today: Schedule needs a later day */
+  today: IsoDate;
 };
 
 type SaveResult = { ok: boolean; error?: string };
@@ -71,6 +84,7 @@ export function InboxProcessor({
   projects,
   tags,
   captured,
+  today,
 }: ProcessorProps) {
   const [done, setDone] = useState<string[]>([]);
   const [failure, setFailure] = useState<{ id: string; error: string } | null>(
@@ -133,6 +147,7 @@ export function InboxProcessor({
       projects={projects}
       tags={tags}
       captured={captured[current.id] ?? ""}
+      today={today}
       error={failure?.id === current.id ? failure.error : null}
       process={(save) => process(current.id, save)}
       onRestored={() => putBack(current.id)}
@@ -147,6 +162,7 @@ function ItemForm({
   projects,
   tags: initialTags,
   captured,
+  today,
   error: saveError,
   process,
   onRestored,
@@ -157,6 +173,7 @@ function ItemForm({
   projects: Pick<LifeProject, "id" | "name">[];
   tags: LifeTag[];
   captured: string;
+  today: IsoDate;
   /** why the last save of this item failed */
   error: string | null;
   process: (save: () => Promise<SaveResult>) => void;
@@ -175,6 +192,30 @@ function ItemForm({
   const [starred, setStarred] = useState(task.starred);
   const [error, setError] = useState<string | null>(saveError);
   const heading = useRef<HTMLParagraphElement>(null);
+  const showFromInput = useRef<HTMLInputElement>(null);
+  // The picker opens by itself only for a tap: arrow keys pass Schedule on their way.
+  const viaPointer = useRef(false);
+
+  // Schedule opens the date picker at once (tomorrow unless a later day is set): in the
+  // same tap, which browsers require. Cancelling it saves nothing: only Save does.
+  function choose(option: Kind) {
+    setError(null);
+    if (option !== "schedule") {
+      setKind(option);
+      return;
+    }
+    flushSync(() => {
+      setKind("schedule");
+      setShowFrom((current) => scheduleDefault(current || null, today));
+    });
+    if (viaPointer.current) openDatePicker(showFromInput.current);
+    viaPointer.current = false;
+  }
+
+  function pickShowFrom(value: string) {
+    setShowFrom(value);
+    setError(isScheduleDate(value, today) ? null : SCHEDULE_DATE_ERROR);
+  }
 
   // Each item is a fresh form: keep keyboard and screen reader users in place.
   useEffect(() => {
@@ -202,19 +243,14 @@ function ItemForm({
       setError("Pick what it is first.");
       return;
     }
-    if (kind === "schedule" && !showFrom) {
-      setError("Pick the day it should show up.");
+    if (kind === "schedule" && !isScheduleDate(showFrom, today)) {
+      setError(SCHEDULE_DATE_ERROR);
       return;
     }
     process(() => {
       switch (kind) {
         case "note":
-          return convertTaskToNote(task.id, {
-            title,
-            body: task.notes ?? "",
-            projectId: projectId || null,
-            tagIds,
-          });
+          return convertToNote();
         case "now":
           return updateTask(task.id, edit("next"), { complete: true });
         case "schedule":
@@ -223,6 +259,25 @@ function ItemForm({
           return updateTask(task.id, edit(kind));
       }
     });
+  }
+
+  async function convertToNote(): Promise<SaveResult> {
+    const result = await convertTaskToNote(task.id, {
+      title,
+      body: task.notes ?? "",
+      projectId: projectId || null,
+      tagIds,
+    });
+    if (result.ok)
+      showUndoToast(
+        `Converted to note: ${title.replace(/\s+/g, " ").trim()}`,
+        async () => {
+          const undone = await undoConvertToNote(task.id, result.noteId);
+          if (undone.ok) onRestored();
+          return undone;
+        },
+      );
+    return result;
   }
 
   function remove() {
@@ -241,6 +296,8 @@ function ItemForm({
   const field = (name: string) => `${ids}-${name}`;
   return (
     <form
+      // Schedule's day is checked here, with our message: no native bubbles.
+      noValidate
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
@@ -293,6 +350,7 @@ function ItemForm({
           {KINDS.map(({ kind: option, label, hint, Icon }) => (
             <label
               key={option}
+              onPointerDown={() => (viaPointer.current = true)}
               className={cn(
                 "flex min-h-16 cursor-pointer items-center gap-2.5 rounded-2xl px-3 py-2.5 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
                 kind === option
@@ -305,7 +363,8 @@ function ItemForm({
                 name={field("kind")}
                 value={option}
                 checked={kind === option}
-                onChange={() => setKind(option)}
+                onChange={() => choose(option)}
+                onKeyDown={() => (viaPointer.current = false)}
                 className="sr-only"
               />
               <Icon size={20} aria-hidden="true" className="shrink-0" />
@@ -332,7 +391,9 @@ function ItemForm({
           id={field("show-from")}
           label="SHOW FROM"
           value={showFrom}
-          onChange={setShowFrom}
+          min={scheduleDefault(null, today)}
+          inputRef={showFromInput}
+          onChange={pickShowFrom}
         />
       ) : null}
       {kind === "waiting" ? (
@@ -446,11 +507,15 @@ function DateField({
   id,
   label,
   value,
+  min,
+  inputRef,
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
+  min?: string;
+  inputRef?: Ref<HTMLInputElement>;
   onChange: (value: string) => void;
 }) {
   return (
@@ -463,8 +528,10 @@ function DateField({
       </label>
       <input
         id={id}
+        ref={inputRef}
         type="date"
         value={value}
+        min={min}
         onChange={(event) => onChange(event.target.value)}
         className={inputClass}
       />
