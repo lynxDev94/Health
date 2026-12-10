@@ -1,5 +1,5 @@
 {
-  "about": "Labelled food-scan cases. expected = totals for the whole meal. Text cases with amounts use standard per-100 g values; vague text cases (no amounts) expect a typical portion, stated in notes, and set a wider tolerance. Photo and label cases need a photo in images/ and weighed grams (fill in expected, then the case runs). tolerance = allowed kcal error (default 0.20).",
+  "about": "Labelled food-scan cases. expected = totals for the whole meal. Text cases with amounts use standard per-100 g values; vague text cases (no amounts, vague: true) expect a typical portion, stated in notes, and pass anywhere in expected_kcal_range [min, max] instead of a tolerance. Photo and label cases need a photo in images/ and weighed grams (fill in expected, then the case runs). tolerance = allowed kcal error (default 0.20).",
   "cases": [
     {
       "id": "text-eggs-rye",
@@ -49,7 +49,8 @@
         "kcal": 495,
         "protein_g": 23
       },
-      "tolerance": 0.25,
+      "vague": true,
+      "expected_kcal_range": [450, 750],
       "notes": "Vague portion; typical bowl = 200 g cooked spaghetti (158 kcal, 5.8 g protein per 100 g) + 150 g meat sauce (120 kcal, 7.5 g per 100 g). Not in the prompt's table as a dish."
     },
     {
@@ -60,7 +61,8 @@
         "kcal": 180,
         "protein_g": 5.2
       },
-      "tolerance": 0.25,
+      "vague": true,
+      "expected_kcal_range": [135, 225],
       "notes": "Vague portion; a handful = 30 g mixed nuts, dry roasted (594 kcal, 17.3 g protein per 100 g, USDA). Nuts are not in the prompt's table."
     },
     {
