@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { userToday } from "@/lib/dates/user-today";
 import { isEstimatedMeal } from "@/lib/food/constants";
 import { isLoggableDate } from "@/lib/food/dates";

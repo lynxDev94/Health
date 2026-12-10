@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { addDays, isoWeekday } from "@/lib/dates/iso-date-math";
 
 const inputSchema = z.object({

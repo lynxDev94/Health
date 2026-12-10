@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { isoDateSchema, mondayDayNumber } from "@/lib/dates/iso-date";
+import { mondayDayNumber } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 
 const inputSchema = z.object({
   completedDates: z.array(isoDateSchema),

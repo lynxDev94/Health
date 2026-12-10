@@ -1,5 +1,5 @@
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 
 import { assertInt, assertNumber, assertOneOf } from "../guards";
 import { SEXES, type Sex } from "./types";

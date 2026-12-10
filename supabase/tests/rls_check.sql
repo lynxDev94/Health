@@ -2807,6 +2807,352 @@ begin
 end $$;
 reset role;
 
+-- 27. Money: the partner (e5) has settings, a period, categories and an expense; a1 must
+--     not see, change or use them. Owner-only rows, palette colours, unique names, one
+--     Other that can't be deleted, expenses always in a live category of the owner,
+--     delete moves expenses (own target only), reorder and limits only on own rows.
+insert into public.money_settings (user_id, usual_salary_cents, usual_savings_cents, payday_day)
+values ('00000000-0000-4000-8000-0000000000e5', 300000, 50000, 25);
+insert into public.money_periods (id, user_id, start_date, salary_cents, savings_cents)
+values ('00000000-0000-4000-8000-0000000027a1', '00000000-0000-4000-8000-0000000000e5',
+        current_date - 5, 300000, 50000);
+insert into public.money_categories (id, user_id, name, color, is_other, sort_order)
+values
+  ('00000000-0000-4000-8000-0000000027b1', '00000000-0000-4000-8000-0000000000e5',
+   'Partner food', '#C6F25B', false, 10),
+  ('00000000-0000-4000-8000-0000000027b2', '00000000-0000-4000-8000-0000000000e5',
+   'Other', '#A3A6AB', true, 20);
+insert into public.money_transactions (id, user_id, kind, amount_cents, category_id, occurred_on)
+values ('00000000-0000-4000-8000-0000000027c1', '00000000-0000-4000-8000-0000000000e5',
+        'expense', 1234, '00000000-0000-4000-8000-0000000027b1', current_date);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  n int; food uuid; fun uuid; other uuid; spent uuid; ids uuid[];
+  partner_period constant uuid := '00000000-0000-4000-8000-0000000027a1';
+  partner_food constant uuid := '00000000-0000-4000-8000-0000000027b1';
+  partner_other constant uuid := '00000000-0000-4000-8000-0000000027b2';
+  partner_tx constant uuid := '00000000-0000-4000-8000-0000000027c1';
+begin
+  -- Setup: settings, the categories in order and one Other; only once.
+  perform public.money_setup(260000, 40000, 25, array['Groceries', 'Fun'],
+                             array['#C6F25B', '#4FD1C5']);
+  select count(*) into n from public.money_settings;
+  if n <> 1 then raise exception 'FAIL: a1 sees % money settings (expected own 1)', n; end if;
+  select count(*) into n from public.money_categories where is_other;
+  if n <> 1 then raise exception 'FAIL: a1 has % Other categories', n; end if;
+  -- A second setup changes nothing.
+  perform public.money_setup(1, 0, 1, '{}', '{}');
+  select count(*) into n from public.money_settings where usual_salary_cents = 260000;
+  if n <> 1 then raise exception 'FAIL: a second setup changed the settings'; end if;
+  begin
+    insert into public.money_settings (usual_salary_cents, usual_savings_cents, payday_day)
+    values (1, 0, 1);
+    raise exception 'FAIL: settings inserted without money_setup';
+  exception when insufficient_privilege then null;
+  end;
+  select id into food from public.money_categories where name = 'Groceries';
+  select id into fun from public.money_categories where name = 'Fun';
+  select id into other from public.money_categories where is_other;
+
+  -- The partner's rows: invisible, unchangeable, unusable.
+  select count(*) into n from public.money_periods;
+  if n <> 0 then raise exception 'FAIL: a1 sees % periods of another user', n; end if;
+  select count(*) into n from public.money_categories where id in (partner_food, partner_other);
+  if n <> 0 then raise exception 'FAIL: a1 sees the partner''s categories'; end if;
+  select count(*) into n from public.money_transactions;
+  if n <> 0 then raise exception 'FAIL: a1 sees % transactions of another user', n; end if;
+  update public.money_settings set payday_day = 1 where user_id = '00000000-0000-4000-8000-0000000000e5';
+  update public.money_periods set salary_cents = 1 where id = partner_period;
+  update public.money_categories set name = 'Hacked' where id = partner_food;
+  update public.money_transactions set amount_cents = 1 where id = partner_tx;
+  delete from public.money_transactions where id = partner_tx;
+  delete from public.money_periods where id = partner_period;
+  delete from public.money_settings where user_id = '00000000-0000-4000-8000-0000000000e5';
+  begin
+    insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
+    values ('expense', 100, partner_food, current_date);
+    raise exception 'FAIL: an expense in the partner''s category';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.money_periods (start_date, salary_cents, savings_cents, user_id)
+    values (current_date, 100, 0, '00000000-0000-4000-8000-0000000000e5');
+    raise exception 'FAIL: a period for another user';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.money_categories (name, color, is_other) values ('Other 2', '#A3A6AB', true);
+    raise exception 'FAIL: is_other is a client column';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.money_categories set is_other = true where id = fun;
+    raise exception 'FAIL: is_other is updatable';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.money_transactions set user_id = '00000000-0000-4000-8000-0000000000e5';
+    raise exception 'FAIL: user_id is a client column on transactions';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.money_categories set deleted_at = now() where id = fun;
+    raise exception 'FAIL: deleted_at is a client column on categories';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.money_categories where id = fun;
+    raise exception 'FAIL: categories can be hard-deleted';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Rows must make sense.
+  begin
+    insert into public.money_categories (name, color) values ('GROCERIES', '#FF7A2E');
+    raise exception 'FAIL: a duplicate category name (other case)';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.money_categories (name, color) values ('Red', '#FF0000');
+    raise exception 'FAIL: a colour outside the palette';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.money_transactions (kind, amount_cents, occurred_on)
+    values ('expense', 100, current_date);
+    raise exception 'FAIL: an expense without a category';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
+    values ('income', 100, food, current_date);
+    raise exception 'FAIL: income with a category';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
+    values ('expense', 0, food, current_date);
+    raise exception 'FAIL: a zero amount';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.money_transactions (kind, amount_cents, category_id, note, occurred_on)
+    values ('expense', 100, food, repeat('x', 81), current_date);
+    raise exception 'FAIL: an 81-character note';
+  exception when check_violation then null;
+  end;
+  insert into public.money_periods (start_date, salary_cents, savings_cents)
+  values (current_date - 10, 260000, 40000);
+  begin
+    insert into public.money_periods (start_date, salary_cents, savings_cents)
+    values (current_date - 10, 260000, 0);
+    raise exception 'FAIL: two periods on one day';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.money_periods (start_date, salary_cents, savings_cents)
+    values (current_date, 1000, 2000);
+    raise exception 'FAIL: savings above the salary';
+  exception when check_violation then null;
+  end;
+
+  -- Delete moves the expenses (deleted ones too) to an own live category; Other stays.
+  insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
+  values ('expense', 500, fun, current_date) returning id into spent;
+  update public.money_transactions set deleted_at = now() where id = spent;
+  insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
+  values ('expense', 700, fun, current_date);
+  begin
+    perform public.money_delete_category(other, food);
+    raise exception 'FAIL: deleted Other';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.money_delete_category(partner_food, food);
+    raise exception 'FAIL: deleted the partner''s category';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_delete_category(fun, partner_other);
+    raise exception 'FAIL: moved expenses into the partner''s category';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_delete_category(other, other);
+    raise exception 'FAIL: deleted Other onto itself';
+  exception when check_violation then null;
+  end;
+  perform public.money_delete_category(fun, other);
+  begin
+    insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
+    values ('expense', 100, food, current_date);
+    perform public.money_delete_category(food, fun);
+    raise exception 'FAIL: moved expenses into a deleted category';
+  exception when no_data_found then null;
+  end;
+  select count(*) into n from public.money_transactions where category_id = other;
+  if n <> 2 then raise exception 'FAIL: delete moved % of 2 expenses', n; end if;
+  select count(*) into n from public.money_categories where id = fun and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: the category was not soft-deleted'; end if;
+  begin
+    update public.money_transactions set category_id = fun where id = spent;
+    raise exception 'FAIL: an expense moved into a deleted category';
+  exception when foreign_key_violation then null;
+  end;
+  -- Undo of a deleted expense still works (its category was moved, not lost).
+  update public.money_transactions set deleted_at = null where id = spent;
+  -- The name is free again.
+  insert into public.money_categories (name, color) values ('fun', '#4FD1C5') returning id into fun;
+
+  -- Reorder: the whole own list only.
+  select array_agg(id order by sort_order desc) into ids from public.money_categories
+  where deleted_at is null;
+  perform public.money_reorder_categories(ids);
+  select count(*) into n from public.money_categories where id = ids[1] and sort_order = 10;
+  if n <> 1 then raise exception 'FAIL: categories did not reorder'; end if;
+  begin
+    perform public.money_reorder_categories(ids || partner_food);
+    raise exception 'FAIL: reordered the partner''s category';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_reorder_categories(ids[1:1]);
+    raise exception 'FAIL: reordered part of the categories';
+  exception when no_data_found then null;
+  end;
+
+  -- Limits: own categories only; 0 clears.
+  perform public.money_set_limits(array[food, fun], array[30000, 0]);
+  select count(*) into n from public.money_categories
+  where (id = food and limit_cents = 30000) or (id = fun and limit_cents is null);
+  if n <> 2 then raise exception 'FAIL: limits not saved'; end if;
+  begin
+    perform public.money_set_limits(array[food, partner_food], array[100, 100]);
+    raise exception 'FAIL: set a limit on the partner''s category';
+  exception when no_data_found then null;
+  end;
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.money_settings
+  where user_id = '00000000-0000-4000-8000-0000000000e5' and payday_day = 25;
+  if n <> 1 then raise exception 'FAIL: the partner''s money settings changed'; end if;
+  select count(*) into n from public.money_periods
+  where id = '00000000-0000-4000-8000-0000000027a1' and salary_cents = 300000;
+  if n <> 1 then raise exception 'FAIL: the partner''s period changed'; end if;
+  select count(*) into n from public.money_categories
+  where id = '00000000-0000-4000-8000-0000000027b1' and name = 'Partner food'
+    and deleted_at is null and limit_cents is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s category changed'; end if;
+  select count(*) into n from public.money_transactions
+  where id = '00000000-0000-4000-8000-0000000027c1' and amount_cents = 1234
+    and category_id = '00000000-0000-4000-8000-0000000027b1';
+  if n <> 1 then raise exception 'FAIL: the partner''s expense changed'; end if;
+end $$;
+
+-- Not on the allowlist: no rows, no writes, no functions.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select (select count(*) from public.money_settings) + (select count(*) from public.money_periods)
+       + (select count(*) from public.money_categories) + (select count(*) from public.money_transactions)
+  into n;
+  if n <> 0 then raise exception 'FAIL: outsider sees % money rows', n; end if;
+  begin
+    insert into public.money_periods (start_date, salary_cents, savings_cents)
+    values (current_date, 1, 0);
+    raise exception 'FAIL: outsider started a period';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.money_categories (name, color) values ('x', '#C6F25B');
+    raise exception 'FAIL: outsider created a category';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.money_transactions (kind, amount_cents, occurred_on)
+    values ('income', 1, current_date);
+    raise exception 'FAIL: outsider logged income';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_setup(1, 0, 1, '{}', '{}');
+    raise exception 'FAIL: an outsider ran money_setup';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_reorder_categories(array['00000000-0000-4000-8000-0000000027b1'::uuid]);
+    raise exception 'FAIL: an outsider reordered categories';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_set_limits(array['00000000-0000-4000-8000-0000000027b1'::uuid], array[1]);
+    raise exception 'FAIL: an outsider set a limit';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_delete_category('00000000-0000-4000-8000-0000000027b1',
+                                         '00000000-0000-4000-8000-0000000027b2');
+    raise exception 'FAIL: an outsider called money_delete_category';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.money_settings;
+    raise exception 'FAIL: anon can read money_settings';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.money_periods;
+    raise exception 'FAIL: anon can read money_periods';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.money_categories;
+    raise exception 'FAIL: anon can read money_categories';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.money_transactions;
+    raise exception 'FAIL: anon can read money_transactions';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_setup(1, 0, 1, '{}', '{}');
+    raise exception 'FAIL: anon can call money_setup';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_delete_category(gen_random_uuid(), gen_random_uuid());
+    raise exception 'FAIL: anon can call money_delete_category';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_reorder_categories(array[gen_random_uuid()]);
+    raise exception 'FAIL: anon can call money_reorder_categories';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_set_limits(array[gen_random_uuid()], array[1]);
+    raise exception 'FAIL: anon can call money_set_limits';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

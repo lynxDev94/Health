@@ -785,6 +785,139 @@ export type Database = {
           },
         ];
       };
+      money_categories: {
+        Row: {
+          color: string;
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          is_other: boolean;
+          limit_cents: number | null;
+          name: string;
+          sort_order: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          color: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          is_other?: boolean;
+          limit_cents?: number | null;
+          name: string;
+          sort_order?: number;
+          user_id?: string;
+        };
+        Update: {
+          color?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          is_other?: boolean;
+          limit_cents?: number | null;
+          name?: string;
+          sort_order?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      money_periods: {
+        Row: {
+          created_at: string;
+          id: string;
+          salary_cents: number;
+          savings_cents: number;
+          start_date: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          salary_cents: number;
+          savings_cents: number;
+          start_date: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          salary_cents?: number;
+          savings_cents?: number;
+          start_date?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      money_settings: {
+        Row: {
+          created_at: string;
+          limits_prompt_hidden_until: string | null;
+          payday_day: number;
+          updated_at: string;
+          usual_salary_cents: number;
+          usual_savings_cents: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          limits_prompt_hidden_until?: string | null;
+          payday_day: number;
+          updated_at?: string;
+          usual_salary_cents: number;
+          usual_savings_cents: number;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          limits_prompt_hidden_until?: string | null;
+          payday_day?: number;
+          updated_at?: string;
+          usual_salary_cents?: number;
+          usual_savings_cents?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      money_transactions: {
+        Row: {
+          amount_cents: number;
+          category_id: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          kind: string;
+          note: string | null;
+          occurred_on: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          category_id?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          kind: string;
+          note?: string | null;
+          occurred_on: string;
+          user_id?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          category_id?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          kind?: string;
+          note?: string | null;
+          occurred_on?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       planned_sessions: {
         Row: {
           created_at: string;
@@ -1645,6 +1778,28 @@ export type Database = {
       log_saved_meal: {
         Args: { p_date: string; p_meal_type: string; p_saved_meal_id: string };
         Returns: string;
+      };
+      money_delete_category: {
+        Args: { p_category_id: string; p_move_to: string };
+        Returns: undefined;
+      };
+      money_reorder_categories: {
+        Args: { p_category_ids: string[] };
+        Returns: undefined;
+      };
+      money_set_limits: {
+        Args: { p_category_ids: string[]; p_limits: number[] };
+        Returns: undefined;
+      };
+      money_setup: {
+        Args: {
+          p_colors: string[];
+          p_names: string[];
+          p_payday_day: number;
+          p_usual_salary_cents: number;
+          p_usual_savings_cents: number;
+        };
+        Returns: undefined;
       };
       move_missed_to_today: {
         Args: {

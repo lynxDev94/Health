@@ -11,7 +11,8 @@ import {
   type FollowAlongLogInput,
   followAlongLogSchema,
 } from "@/lib/follow-along/schema";
-import { type IsoDate, isoDateSchema } from "@/lib/dates/iso-date";
+import { type IsoDate } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { isInEditWindow } from "@/lib/rules/dates/edit-window";
 import { type DayPlan, planToLink } from "@/lib/rules/planning/plan-to-link";
 import { resolveExerciseMedia } from "@/lib/exercises/media";

@@ -1,8 +1,8 @@
 /**
- * The app's spaces. Health and Life today; a new one (e.g. Budget) is one entry here,
+ * The app's spaces: Health, Life and Money. A new one is one entry here,
  * its routes under its root, and its nav items (components/nav/nav-items.ts).
  */
-export const SPACE_IDS = ["health", "life"] as const;
+export const SPACE_IDS = ["health", "life", "money"] as const;
 export type SpaceId = (typeof SPACE_IDS)[number];
 
 export type Space = {
@@ -15,6 +15,7 @@ export type Space = {
 export const SPACES: readonly Space[] = [
   { id: "health", label: "Health", root: "/" },
   { id: "life", label: "Life", root: "/life" },
+  { id: "money", label: "Money", root: "/money" },
 ];
 
 /** Per-device cookie holding the last space used, so the app reopens there. */

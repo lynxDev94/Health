@@ -8,6 +8,8 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { getDayTotals } from "@/lib/food/queries";
 import { formatNumber } from "@/lib/format";
 import { getOpenLifeTasks } from "@/lib/life/queries";
+import { formatEurosRounded, formatLeft } from "@/lib/money/amount";
+import { getMoneyOverview } from "@/lib/money/overview";
 import { getUserTargets } from "@/lib/profile/targets";
 import { effectiveList } from "@/lib/rules/gtd/effective-list";
 import { focusView } from "@/lib/rules/gtd/focus";
@@ -26,13 +28,15 @@ export async function loadSpaceSummaries(): Promise<
 > {
   const user = await requireAppUser();
   const today = userToday(user);
-  const [health, life] = await Promise.allSettled([
+  const [health, life, money] = await Promise.allSettled([
     healthSummary(user.id, today),
     lifeSummary(user.id, today),
+    moneySummary(user.id, today),
   ]);
   return {
     health: health.status === "fulfilled" ? health.value : null,
     life: life.status === "fulfilled" ? life.value : null,
+    money: money.status === "fulfilled" ? money.value : null,
   };
 }
 
@@ -80,4 +84,18 @@ async function lifeSummary(userId: string, today: IsoDate): Promise<string> {
     (task) => effectiveList(task, today) === "inbox",
   ).length;
   return `${inFocus} in focus · ${inbox} in inbox`;
+}
+
+/** "€1,240 left · ~€52 a day" */
+async function moneySummary(userId: string, today: IsoDate): Promise<string> {
+  const overview = await getMoneyOverview(userId, today);
+  if (!overview) return "Set up your budget";
+  const current = overview.current;
+  if (!current) return "Log your salary to start";
+  if (current.left < 0) return `${formatLeft(current.left)} over`;
+  const perDay =
+    current.safePerDay === null
+      ? ""
+      : ` · ~${formatEurosRounded(current.safePerDay)} a day`;
+  return `${formatLeft(current.left)} left${perDay}`;
 }

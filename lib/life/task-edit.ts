@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { IsoDate } from "@/lib/dates/iso-date";
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { LIFE_LISTS, type LifeList } from "@/lib/rules/gtd/effective-list";
 
 import { TASK_NOTES_MAX, TASK_TITLE_MAX, WAITING_FOR_MAX } from "./constants";

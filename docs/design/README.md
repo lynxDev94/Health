@@ -36,8 +36,12 @@ Second space next to Health, same tokens and components. Chosen options: **1B** 
 | 19 | Capture sheet (the + button), inbox processing one by one, task detail sheet | `19a`–`19c-life-*.dc.html` | Done |
 | 20 | Weekly review (guided 7 steps) | `20-life-weekly-review.dc.html` | Done |
 | 21 | Project areas: area tiles (tap to filter, tap again for all) + "New area" tile + Edit link; New area sheet (name + colour); Edit areas (drag to reorder, rename, recolour, delete → projects go to "No area") | `21a-life-areas.dc.html`, `21b-life-area-new.dc.html`, `21c-life-areas-edit.dc.html` | Done |
+| 22 | Money Home: "€ LEFT" hero + spent bar + safe per day; category tiles (rings only when a limit exists; "≈ usual" before limits) with "Set limits" suggestion after 3 paydays; Bills, Goals, Net worth cards (later batches). Where it went: compact donut + facts, bars vs limit and ▲/▼ vs 3-period average, tapped category's trend, "Worth knowing" (computed in code, no AI) | `22a-money-home.dc.html` (full-length), `22b-money-home-before-limits.dc.html`, `22c-money-where-it-went.dc.html` (full-length) | Batch 1 done: hero, safe per day, tiles, Set limits card (22a top, 22b). To build: Bills, Goals, Net worth cards, Where it went (22c) |
+| 23 | Money flows: add expense (note remembers category, category optional → Other); Salary arrived (starts period, savings split across goals, planned = salary − savings); set limits from history; Categories (reorder, rename, recolour, limit, delete); delete category → move its expenses | `23a`–`23e-money-*.dc.html` | Done (batch 1); Salary arrived has one Savings stepper until Goals ship |
+| 24 | Money: History (search, category chips, grouped by day); New bill (creates the repeating Life task; amount asked on tick); Goals tab; New goal (target, optional date, monthly need, share of payday savings) | `24a`–`24d-money-*.dc.html` | History (24a) done in batch 1, without the Bills chip; 24b–24d to build |
 
-Life bottom bar: **Focus · Lists · (+) Capture · Projects · Review**. Health keeps its own bottom bar.
+Life bottom bar: **Focus · Lists · (+) Capture · Projects · Review**. Money bottom bar: **Home · History · (+) Add · Charts · Goals**. Health keeps its own bottom bar.
+Money first-time setup (usual salary, savings, payday, starter categories) is not drawn: a full screen in the style of 23b.
 Not drawn (build from the patterns above): note editor, search, tag management, Siri/Shortcut token in Settings, empty states, tablet/desktop (use the existing sidebar layout with a Life section).
 Task data shown in the designs is placeholder content.
 

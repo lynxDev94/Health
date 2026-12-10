@@ -1,16 +1,23 @@
-import { z } from "zod";
-
 /** A calendar date as "YYYY-MM-DD", with no time or time zone attached. */
 export type IsoDate = string;
 
 const MS_PER_DAY = 86_400_000;
 
-export const isoDateSchema = z.iso.date();
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar date as "YYYY-MM-DD" (no zod: this file runs in client bundles too). */
+export function isIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+  );
+}
 
 /** Days since 1970-01-01 for a calendar date (UTC, so no DST surprises). */
 export function toDayNumber(date: IsoDate): number {
-  const parsed = isoDateSchema.parse(date);
-  return Math.floor(Date.parse(`${parsed}T00:00:00Z`) / MS_PER_DAY);
+  if (!isIsoDate(date)) throw new Error(`Not a calendar date: ${date}`);
+  return Math.floor(Date.parse(`${date}T00:00:00Z`) / MS_PER_DAY);
 }
 
 export function fromDayNumber(day: number): IsoDate {

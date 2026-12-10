@@ -161,6 +161,91 @@ export async function clearLifeReview(weekStart: string): Promise<void> {
   });
 }
 
+/**
+ * Clears the e2e user's Money space, so setup starts fresh: transactions, periods and
+ * settings are deleted; categories (never hard-deleted by their owner) are deleted
+ * through money_delete_category, all but Other.
+ */
+export async function resetMoney(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    for (const table of [
+      "money_transactions",
+      "money_periods",
+      "money_settings",
+    ] as const) {
+      const { error } = await supabase
+        .from(table)
+        .delete()
+        .not("user_id", "is", null);
+      if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    }
+    const { data, error } = await supabase
+      .from("money_categories")
+      .select("id, is_other")
+      .is("deleted_at", null);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    const other = data.find((row) => row.is_other)?.id;
+    for (const row of data) {
+      if (row.is_other || !other) continue;
+      const { error: deleteError } = await supabase.rpc(
+        "money_delete_category",
+        { p_category_id: row.id, p_move_to: other },
+      );
+      if (deleteError)
+        throw new Error(`E2E cleanup failed: ${deleteError.message}`);
+    }
+  });
+}
+
+/**
+ * Adds finished pay periods for the e2e user (test setup), each with expenses per
+ * category name, the day after it starts.
+ */
+export async function seedMoneyPeriods(
+  periods: {
+    startDate: string;
+    salaryCents: number;
+    savingsCents: number;
+    expenses: Record<string, number>;
+  }[],
+): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { data: categories, error } = await supabase
+      .from("money_categories")
+      .select("id, name")
+      .is("deleted_at", null);
+    if (error) throw new Error(`E2E setup failed: ${error.message}`);
+    for (const period of periods) {
+      const { error: periodError } = await supabase
+        .from("money_periods")
+        .insert({
+          start_date: period.startDate,
+          salary_cents: period.salaryCents,
+          savings_cents: period.savingsCents,
+        });
+      if (periodError)
+        throw new Error(`E2E setup failed: ${periodError.message}`);
+      const day = new Date(`${period.startDate}T00:00:00Z`);
+      day.setUTCDate(day.getUTCDate() + 1);
+      const rows = Object.entries(period.expenses).map(([name, cents]) => {
+        const category = categories.find((c) => c.name === name);
+        if (!category) throw new Error(`No category ${name}`);
+        return {
+          kind: "expense",
+          amount_cents: cents,
+          category_id: category.id,
+          occurred_on: day.toISOString().slice(0, 10),
+        };
+      });
+      const { error: expenseError } = await supabase
+        .from("money_transactions")
+        .insert(rows);
+      if (expenseError)
+        throw new Error(`E2E setup failed: ${expenseError.message}`);
+    }
+  });
+}
+
 async function asE2eUser(
   run: (supabase: SupabaseClient) => Promise<void>,
 ): Promise<void> {

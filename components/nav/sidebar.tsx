@@ -12,12 +12,14 @@ import {
   HEALTH_SIDEBAR,
   isActivePath,
   LIFE_SIDEBAR,
+  MONEY_SIDEBAR,
   type NavItem,
 } from "./nav-items";
 
 const SECTIONS: { label: string; items: NavItem[] }[] = [
   { label: "Health", items: HEALTH_SIDEBAR },
   { label: "Life", items: LIFE_SIDEBAR },
+  { label: "Money", items: MONEY_SIDEBAR },
 ];
 
 const PRIMARY_CLASS =
@@ -45,7 +47,7 @@ export function SidebarView({
   const settingsActive =
     isActivePath({ href: "/settings" }, pathname) ||
     isActivePath({ href: "/body" }, pathname);
-  const life = pathname !== null && spaceOfPath(pathname) === "life";
+  const space = pathname === null ? null : spaceOfPath(pathname);
 
   return (
     <nav
@@ -54,7 +56,7 @@ export function SidebarView({
     >
       <div className="flex justify-center px-3 lg:px-4">
         {/* The primary action follows the space on screen. */}
-        {life ? (
+        {space === "life" ? (
           <button
             type="button"
             onClick={openCaptureSheet}
@@ -64,6 +66,11 @@ export function SidebarView({
             <PlusIcon size={22} strokeWidth={2.2} />
             <span className="sr-only lg:not-sr-only">Capture</span>
           </button>
+        ) : space === "money" ? (
+          <Link href="/money/add" title="Add expense" className={PRIMARY_CLASS}>
+            <PlusIcon size={22} strokeWidth={2.2} />
+            <span className="sr-only lg:not-sr-only">Add expense</span>
+          </Link>
         ) : (
           <Link href="/food/new" title="Add food" className={PRIMARY_CLASS}>
             <CameraIcon size={22} strokeWidth={2.2} />

@@ -17,6 +17,10 @@ import {
   LIFE_LISTS,
   LIFE_PROJECTS,
   LIFE_REVIEW,
+  MONEY_CHARTS,
+  MONEY_GOALS,
+  MONEY_HISTORY,
+  MONEY_HOME,
   type NavItem,
   TODAY,
   TRAIN,
@@ -28,16 +32,22 @@ export function BottomNav() {
 
 /** Phones only: from md up the sidebar takes over (components/nav/sidebar.tsx). */
 export function BottomNavView({ pathname }: { pathname: string | null }) {
-  const life = pathname !== null && spaceOfPath(pathname) === "life";
-  const [left, right]: [NavItem[], NavItem[]] = life
-    ? [
-        [LIFE_FOCUS, LIFE_LISTS],
-        [LIFE_PROJECTS, LIFE_REVIEW],
-      ]
-    : [
-        [TODAY, TRAIN],
-        [COACH, CALENDAR],
-      ];
+  const space = pathname === null ? "health" : spaceOfPath(pathname);
+  const [left, right]: [NavItem[], NavItem[]] =
+    space === "life"
+      ? [
+          [LIFE_FOCUS, LIFE_LISTS],
+          [LIFE_PROJECTS, LIFE_REVIEW],
+        ]
+      : space === "money"
+        ? [
+            [MONEY_HOME, MONEY_HISTORY],
+            [MONEY_CHARTS, MONEY_GOALS],
+          ]
+        : [
+            [TODAY, TRAIN],
+            [COACH, CALENDAR],
+          ];
 
   return (
     <nav
@@ -53,7 +63,7 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
           />
         ))}
         <li className="-mt-6.5 flex flex-col items-center gap-0.5">
-          {life ? (
+          {space === "life" ? (
             <button
               type="button"
               onClick={openCaptureSheet}
@@ -64,6 +74,13 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
               </CenterIcon>
               Capture
             </button>
+          ) : space === "money" ? (
+            <Link href="/money/add" className={CENTER_CLASS}>
+              <CenterIcon>
+                <PlusIcon size={26} strokeWidth={2.2} />
+              </CenterIcon>
+              Add
+            </Link>
           ) : (
             <Link href="/food/new" className={CENTER_CLASS}>
               <CenterIcon>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isoDateSchema } from "@/lib/dates/iso-date";
+import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 
 import {
   ITEM_NAME_MAX,
