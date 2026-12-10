@@ -84,9 +84,9 @@ export function RepeatField({
       </div>
 
       {value?.kind === "weekly" ? (
-        <fieldset className="flex flex-col gap-2 px-3.5 py-3">
+        <fieldset className="flex flex-col gap-2 px-2 py-3">
           <legend className="sr-only">Repeat on</legend>
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 gap-0.5">
             {WEEKDAY_SHORT.map((label, index) => {
               const day = index + 1;
               const on = value.weekdays.includes(day);

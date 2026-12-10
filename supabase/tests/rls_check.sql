@@ -1595,6 +1595,16 @@ end $$;
 insert into public.life_tasks (id, user_id, title, list, repeat_kind)
 values ('00000000-0000-4000-8000-0000000018a1', '00000000-0000-4000-8000-0000000000e5',
         'Partner repeat', 'next', 'daily');
+insert into public.life_tasks (id, user_id, title, list, repeat_kind, completed_at)
+values ('00000000-0000-4000-8000-0000000018a2', '00000000-0000-4000-8000-0000000000e5',
+        'Partner done repeat', 'next', 'daily', now());
+insert into public.life_tasks (id, user_id, title, list, repeat_kind, show_from, repeated_from)
+values ('00000000-0000-4000-8000-0000000018a3', '00000000-0000-4000-8000-0000000000e5',
+        'Partner copy', 'scheduled', 'daily', current_date + 1,
+        '00000000-0000-4000-8000-0000000018a2');
+insert into public.life_tasks (id, user_id, title, list, repeat_kind)
+values ('00000000-0000-4000-8000-0000000018b1', '00000000-0000-4000-8000-0000000000b2',
+        'Outsider repeat', 'next', 'daily');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
@@ -1730,6 +1740,80 @@ begin
   where top3_date = current_date and top3_rank is not null and completed_at is null;
   if n <> 0 then raise exception 'FAIL: clearing the top 3'; end if;
 end $$;
+
+-- 22b. Dates and copies: "every N days after done" may come before the old date, missing
+--      or endless dates are refused, and there's one open copy at most.
+do $$
+declare t uuid; copy uuid; n int;
+begin
+  -- Every 7 days, due in 20 days, done today: next due in 7 days (before the old one).
+  insert into public.life_tasks (title, due_date, repeat_kind, repeat_every_days)
+  values ('Every 7', current_date + 20, 'after_completion', 7) returning id into t;
+  begin
+    perform public.life_complete_task(t, null, current_date + 7);
+    raise exception 'FAIL: an after-completion task lost its due date';
+  exception when invalid_parameter_value then null;
+  end;
+  select c.next_id into copy from public.life_complete_task(t, current_date + 7, null) c;
+  if copy is null then raise exception 'FAIL: done early, every 7 days was refused'; end if;
+  -- Its copy (show-from style, no due) ticked at once: the same day again is fine.
+  insert into public.life_tasks (title, list, show_from, repeat_kind, repeat_every_days)
+  values ('Every 7 scheduled', 'scheduled', current_date + 7, 'after_completion', 7)
+  returning id into t;
+  select c.next_id into copy from public.life_complete_task(t, null, current_date + 7) c;
+  if copy is null then raise exception 'FAIL: ticking a scheduled every-7 task early'; end if;
+
+  -- A repeating task needs its next date: show-from only, and no dates at all.
+  insert into public.life_tasks (title, list, show_from, repeat_kind)
+  values ('Show-from daily', 'scheduled', current_date + 1, 'daily') returning id into t;
+  begin
+    perform public.life_complete_task(t);
+    raise exception 'FAIL: a show-from repeat completed without its next date';
+  exception when invalid_parameter_value then null;
+  end;
+  insert into public.life_tasks (title, repeat_kind) values ('Undated daily', 'daily')
+  returning id into t;
+  begin
+    perform public.life_complete_task(t);
+    raise exception 'FAIL: an undated repeat completed without its next date';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_complete_task(t, null, 'infinity'::date);
+    raise exception 'FAIL: an endless next date';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_complete_task(t, null, current_date + 500);
+    raise exception 'FAIL: a next date years away';
+  exception when invalid_parameter_value then null;
+  end;
+  select count(*) into n from public.life_tasks where id = t and completed_at is null;
+  if n <> 1 then raise exception 'FAIL: a refused completion still completed the task'; end if;
+
+  -- Complete, reopen from Show completed, complete again: still one open copy.
+  perform public.life_complete_task(t, null, current_date + 1);
+  perform public.life_reopen_task(t);
+  perform public.life_complete_task(t, null, current_date + 1);
+  select count(*) into n from public.life_tasks where repeated_from = t;
+  if n <> 1 then raise exception 'FAIL: % copies after complete, reopen, complete', n; end if;
+
+  -- The partner's done task and its open copy: Undo can't touch either.
+  if public.life_reopen_task('00000000-0000-4000-8000-0000000018a2', true) then
+    raise exception 'FAIL: a1 reopened the partner''s done task';
+  end if;
+end $$;
+reset role;
+
+-- An outsider (signed in, not on the allowlist) can't use the definer function.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.life_complete_task('00000000-0000-4000-8000-0000000018b1', null, current_date + 1);
+  raise exception 'FAIL: an outsider called life_complete_task';
+exception when insufficient_privilege then null;
+end $$;
 reset role;
 
 set local role anon;
@@ -1763,6 +1847,15 @@ begin
   select count(*) into n from public.life_tasks
   where repeated_from = '00000000-0000-4000-8000-0000000018a1';
   if n <> 0 then raise exception 'FAIL: a copy of the partner''s task exists'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018a2' and completed_at is not null;
+  if n <> 1 then raise exception 'FAIL: the partner''s done task was reopened'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018a3' and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s copy was removed'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018b1' and completed_at is null;
+  if n <> 1 then raise exception 'FAIL: the outsider''s task was completed'; end if;
 end $$;
 
 do $$ begin raise notice 'RLS check passed'; end $$;

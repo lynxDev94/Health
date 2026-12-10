@@ -79,6 +79,10 @@ test("a captured item, processed and set to repeat daily, comes back tomorrow wh
   await clickAndSave(page, () =>
     toast.getByRole("button", { name: "Undo" }).click(),
   );
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: `Open: ${title}` }),
+  ).toBeVisible();
   await page.goto("/life/lists/scheduled");
   await expect(
     page.getByRole("button", { name: `Open: ${title}` }),
@@ -120,6 +124,17 @@ test("pick today's 3 in order, finish them, then pick more", async ({
   await page.goto("/life");
   const picker = page.getByRole("dialog", { name: "Pick today's 3" });
   await expect(picker).toBeVisible();
+
+  // Dismissed, it stays closed for the rest of the day.
+  await picker.getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await expect(
+    visible(page.getByText("No top 3 for today yet.")),
+  ).toBeVisible();
+  await expect(picker).toBeHidden();
+  await page.getByRole("button", { name: "Pick today's 3" }).click();
+  await expect(picker).toBeVisible();
+
   for (const title of [second, first, third]) {
     await picker.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   }

@@ -9,15 +9,11 @@ import {
   useTransition,
 } from "react";
 
-import { setTop3 } from "@/app/(app)/life/actions";
+import { listMoreTop3Candidates, setTop3 } from "@/app/(app)/life/actions";
 import { StarIcon } from "@/components/icons";
 import { Sheet } from "@/components/workouts/sheet";
+import { TOP3_ASKED_COOKIE, type Top3Candidate } from "@/lib/life/top3";
 import { cn } from "@/lib/utils";
-
-export type Top3Candidate = { id: string; title: string; meta: string };
-
-/** The per-device cookie that remembers the day the sheet last opened by itself. */
-export const TOP3_ASKED_COOKIE = "life_top3_asked";
 
 // One sheet per Focus screen, opened by the star, "Pick top 3" or "Pick more".
 let open = false;
@@ -69,13 +65,14 @@ export function PickTop3Button({
  */
 export function PickTop3Sheet({
   suggested,
-  more,
+  hasMore,
   current,
   autoOpen,
   today,
 }: {
   suggested: Top3Candidate[];
-  more: Top3Candidate[];
+  /** whether "Pick from all of Next" has anything to load */
+  hasMore: boolean;
   /** today's picks still open, in rank order */
   current: string[];
   autoOpen: boolean;
@@ -88,7 +85,9 @@ export function PickTop3Sheet({
   );
 
   useEffect(() => {
-    if (!autoOpen) return;
+    // Checked here too: Back can show a cached render whose autoOpen is stale.
+    if (!autoOpen || document.cookie.includes(`${TOP3_ASKED_COOKIE}=${today}`))
+      return;
     document.cookie = `${TOP3_ASKED_COOKIE}=${today}; path=/life; max-age=172800; samesite=lax`;
     setOpen(true);
   }, [autoOpen, today]);
@@ -98,22 +97,34 @@ export function PickTop3Sheet({
 
   return (
     <Sheet open={isOpen} onClose={() => setOpen(false)} title="Pick today's 3">
-      <PickForm suggested={suggested} more={more} current={current} />
+      <PickForm suggested={suggested} hasMore={hasMore} current={current} />
     </Sheet>
   );
 }
 
 function PickForm({
   suggested,
-  more,
+  hasMore,
   current,
 }: {
   suggested: Top3Candidate[];
-  more: Top3Candidate[];
+  hasMore: boolean;
   current: string[];
 }) {
   const [picked, setPicked] = useState<string[]>(current);
-  const [showMore, setShowMore] = useState(false);
+  // All of Next loads on request: most days the suggestions are enough.
+  const [more, setMore] = useState<Top3Candidate[] | null>(null);
+  const [loadingMore, startLoadingMore] = useTransition();
+
+  function loadMore() {
+    if (loadingMore) return;
+    setError(null);
+    startLoadingMore(async () => {
+      const result = await listMoreTop3Candidates();
+      if (result.ok) setMore(result.candidates);
+      else setError(result.error);
+    });
+  }
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const hintId = useId();
@@ -164,24 +175,29 @@ function PickForm({
         </p>
       )}
 
-      {more.length > 0 ? (
-        showMore ? (
-          <section aria-label="All of Next" className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase">
-              All of Next
-            </h3>
+      {more !== null ? (
+        <section aria-label="All of Next" className="flex flex-col gap-2">
+          <h3 className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase">
+            All of Next
+          </h3>
+          {more.length > 0 ? (
             <ul className="flex flex-col gap-2">{more.map(row)}</ul>
-          </section>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setShowMore(true)}
-            className="flex h-11 items-center justify-center gap-1.5 text-sm font-semibold text-primary-text"
-          >
-            Pick from all of Next
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-        )
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Nothing else in Next.
+            </p>
+          )}
+        </section>
+      ) : hasMore ? (
+        <button
+          type="button"
+          onClick={loadMore}
+          aria-disabled={loadingMore || undefined}
+          className="flex h-11 items-center justify-center gap-1.5 text-sm font-semibold text-primary-text"
+        >
+          {loadingMore ? "Loading…" : "Pick from all of Next"}
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
       ) : null}
 
       <p
@@ -196,9 +212,11 @@ function PickForm({
         aria-disabled={pending || undefined}
         className="h-14 rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground uppercase"
       >
-        {picked.length === 0
-          ? "Clear top 3"
-          : `Set top 3 · ${picked.length} of 3`}
+        {pending
+          ? "Saving…"
+          : picked.length === 0
+            ? "Clear top 3"
+            : `Set top 3 · ${picked.length} of 3`}
       </button>
     </div>
   );

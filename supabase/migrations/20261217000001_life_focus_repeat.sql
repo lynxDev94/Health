@@ -42,19 +42,29 @@ begin
       raise exception 'next dates for a task that does not repeat'
         using errcode = 'invalid_parameter_value';
     end if;
-  elsif not (
-    -- The date that repeats must move forward.
-    case
+  elsif (
+    -- The date that repeats is a real day within about a year...
+    coalesce(p_next_due, p_next_show_from) is not null
+    and (p_next_due is null or (isfinite(p_next_due) and p_next_due <= current_date + 400))
+    and (p_next_show_from is null
+      or (isfinite(p_next_show_from) and p_next_show_from <= current_date + 400))
+    -- ...and moves forward. A day or so either side of the server's date covers every
+    -- time zone and day start.
+    and case
+      -- "Every N days after done" counts from the day it's done, so it may come before
+      -- the old date (done early); it keeps a due date only if it had one.
+      when v_task.repeat_kind = 'after_completion' then
+        (p_next_due is null) = (v_task.due_date is null)
+        and coalesce(p_next_due, p_next_show_from) > current_date - 2
       when v_task.due_date is not null then
-        p_next_due is not null and p_next_due > v_task.due_date
+        p_next_due > v_task.due_date
       when v_task.show_from is not null then
         p_next_due is null and p_next_show_from > v_task.show_from
       else
-        -- No dates: the copy shows up on its next day (a day or so either side of the
-        -- server's date covers every time zone and day start).
+        -- No dates: the copy shows up on its next day.
         p_next_due is null and p_next_show_from > current_date - 2
     end
-  ) then
+  ) is not true then
     raise exception 'the next date must be later' using errcode = 'invalid_parameter_value';
   end if;
 
@@ -65,7 +75,19 @@ begin
     return;
   end if;
 
-  -- Waiting and Someday stay where they are; the rest is Next, or Scheduled until its day.
+  -- One open copy at a time: complete, reopen from Show completed and complete again
+  -- finds the copy that's already there instead of making another.
+  select id into v_next_id from public.life_tasks
+  where repeated_from = v_task.id and user_id = v_user_id
+    and completed_at is null and deleted_at is null
+  limit 1;
+  if found then
+    return query select true, v_next_id;
+    return;
+  end if;
+
+  -- Waiting and Someday stay where they are; the rest (an Inbox item too: it has been
+-- decided on) is Next, or Scheduled until its day.
   v_list := case
     when v_task.list in ('waiting', 'someday') then v_task.list
     when p_next_show_from is not null then 'scheduled'
@@ -167,7 +189,7 @@ begin
   end if;
 
   update public.life_tasks set top3_rank = null, top3_date = null
-  where user_id = (select auth.uid()) and top3_date = p_date
+  where user_id = (select auth.uid()) and top3_date = p_date and top3_rank is not null
     and completed_at is null and deleted_at is null;
 
   for v_rank in 1..v_count loop
@@ -184,7 +206,13 @@ $$;
 revoke execute on function public.life_set_top3(date, uuid[]) from public, anon;
 grant execute on function public.life_set_top3(date, uuid[]) to authenticated;
 
+-- A day's picks, open or done: "Top 3 done" counts done ones, and the top 3 index only
+-- covers open tasks.
+create index life_tasks_top3_day_idx on public.life_tasks (user_id, top3_date)
+  where top3_rank is not null and deleted_at is null;
+
 -- Migrations roll forward only. To undo while building:
+--   drop index public.life_tasks_top3_day_idx;
 --   drop function public.life_set_top3(date, uuid[]);
 --   drop function public.life_reopen_task(uuid, boolean);
 --   drop function public.life_complete_task(uuid, date, date);

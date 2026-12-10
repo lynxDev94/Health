@@ -27,12 +27,16 @@ export const repeatRuleSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("monthly"),
-    monthDay: z.number().int().min(1).max(31),
+    monthDay: z
+      .number({ error: "Enter a day from 1 to 31." })
+      .int()
+      .min(1, "Enter a day from 1 to 31.")
+      .max(31, "Enter a day from 1 to 31."),
   }),
   z.object({
     kind: z.literal("after_completion"),
     everyDays: z
-      .number()
+      .number({ error: "Enter a number of days." })
       .int()
       .min(1, "At least every day.")
       .max(365, "Up to every 365 days."),

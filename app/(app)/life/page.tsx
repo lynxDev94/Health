@@ -5,16 +5,12 @@ import Link from "next/link";
 import { CompleteTaskButton } from "@/components/life/complete-task-button";
 import { LifeHeader, LifeTitle } from "@/components/life/life-header";
 import { preloadTaskSheet, WithTaskSheet } from "@/components/life/life-screen";
-import {
-  PickTop3Button,
-  PickTop3Sheet,
-  TOP3_ASKED_COOKIE,
-  type Top3Candidate,
-} from "@/components/life/pick-top3";
+import { PickTop3Button, PickTop3Sheet } from "@/components/life/pick-top3";
 import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
+import { TOP3_ASKED_COOKIE, type Top3Candidate } from "@/lib/life/top3";
 import { focusDetail, taskMeta } from "@/lib/life/format";
 import {
   countDoneTop3,
@@ -58,9 +54,15 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
   };
   const anyToPick =
     candidates.suggested.length > 0 || candidates.more.length > 0;
+  // Picks still open in any list (one moved to Someday leaves Focus but isn't done).
+  const openPicks = openTasks.some(
+    (task) => task.top3Date === today && task.top3Rank !== null,
+  );
+  const top3Done = view.top3.length === 0 && doneTop3 > 0 && !openPicks;
   const autoOpen =
     view.top3.length === 0 &&
     doneTop3 === 0 &&
+    !openPicks &&
     anyToPick &&
     cookieStore.get(TOP3_ASKED_COOKIE)?.value !== today;
 
@@ -83,7 +85,7 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
               <Top3Card key={task.id} task={task} today={today} />
             ))}
           </ol>
-        ) : doneTop3 > 0 ? (
+        ) : top3Done ? (
           <div className="flex items-center justify-between gap-3 rounded-[20px] bg-surface p-4">
             <p className="font-display text-2xl font-extrabold uppercase">
               Top 3 done
@@ -139,7 +141,7 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
       ) : null}
       <PickTop3Sheet
         suggested={candidates.suggested.map(toCandidate)}
-        more={candidates.more.map(toCandidate)}
+        hasMore={candidates.more.length > 0}
         current={view.top3.map((task) => task.id)}
         autoOpen={autoOpen}
         today={today}

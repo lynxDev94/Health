@@ -9,6 +9,9 @@ import { isoDateSchema } from "@/lib/dates/iso-date";
 import { addDays } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
 import { NUDGE_DAYS, TASK_TITLE_MAX } from "@/lib/life/constants";
+import type { Top3Candidate } from "@/lib/life/top3";
+import { taskMeta } from "@/lib/life/format";
+import { getOpenLifeTasks } from "@/lib/life/queries";
 import { setTagLinks } from "@/lib/life/tag-links";
 import {
   normalizeTaskEdit,
@@ -16,6 +19,7 @@ import {
   taskEditSchema,
 } from "@/lib/life/task-edit";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
+import { top3Candidates } from "@/lib/rules/gtd/focus";
 import { nextRepeatDates, repeatRuleOf } from "@/lib/rules/gtd/recurrence";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,13 +55,25 @@ export async function completeTask(taskId: string): Promise<CompleteResult> {
   const id = taskIdSchema.safeParse(taskId);
   if (!id.success) return { ok: false, error: "Invalid request." };
   const { user, supabase } = await context();
+  const result = await completeOpenTask(supabase, user, id.data);
+  if (result.ok) refresh();
+  return result;
+}
 
+type Context = Awaited<ReturnType<typeof context>>;
+
+/** Completes one of the user's open tasks through life_complete_task (no refresh). */
+async function completeOpenTask(
+  supabase: Context["supabase"],
+  user: Context["user"],
+  taskId: string,
+): Promise<CompleteResult> {
   const { data: task, error: readError } = await supabase
     .from("life_tasks")
     .select(
       "due_date, show_from, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days",
     )
-    .eq("id", id.data)
+    .eq("id", taskId)
     .eq("user_id", user.id)
     .is("deleted_at", null)
     .is("completed_at", null)
@@ -79,13 +95,11 @@ export async function completeTask(taskId: string): Promise<CompleteResult> {
       )
     : null;
   const { data, error } = await supabase.rpc("life_complete_task", {
-    p_task_id: id.data,
+    p_task_id: taskId,
     p_next_due: next?.dueDate ?? undefined,
     p_next_show_from: next?.showFrom ?? undefined,
   });
   if (error) return { ok: false, error: SAVE_FAILED };
-
-  refresh();
   return { ok: true, changed: data[0]?.changed === true };
 }
 
@@ -130,6 +144,27 @@ export async function setTop3(taskIds: string[]): Promise<ActionResult> {
 }
 
 const NO_DATA_FOUND = "P0002";
+
+/** "Pick from all of Next": the Next tasks the sheet doesn't already suggest. */
+export async function listMoreTop3Candidates(): Promise<
+  { ok: true; candidates: Top3Candidate[] } | { ok: false; error: string }
+> {
+  const user = await requireAppUser();
+  try {
+    const today = userToday(user);
+    const { more } = top3Candidates(await getOpenLifeTasks(user.id), today);
+    return {
+      ok: true,
+      candidates: more.map((task) => ({
+        id: task.id,
+        title: task.title,
+        meta: taskMeta(task, today),
+      })),
+    };
+  } catch {
+    return { ok: false, error: "Couldn't load Next. Try again." };
+  }
+}
 
 /** Quick capture: a new item in the inbox. */
 const captureOptionsSchema = z.object({
@@ -273,7 +308,8 @@ export async function updateTask(
       waiting_for: task.waitingFor,
       follow_up_date: task.followUpDate,
       ...repeatColumns(task.repeat),
-      ...(options.complete === true
+      // A repeating task completes through life_complete_task below (its next copy).
+      ...(options.complete === true && task.repeat === null
         ? { completed_at: new Date().toISOString() }
         : {}),
     })
@@ -297,6 +333,11 @@ export async function updateTask(
     task.tagIds,
   );
   if (tagError) return { ok: false, error: SAVE_FAILED, field: "tagIds" };
+
+  if (options.complete === true && task.repeat !== null) {
+    const completed = await completeOpenTask(supabase, user, id.data);
+    if (!completed.ok) return { ok: false, error: completed.error };
+  }
 
   refresh();
   return { ok: true };
