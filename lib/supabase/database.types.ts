@@ -1441,16 +1441,16 @@ export type Database = {
       };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       is_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
-      life_capture_with_token: {
-        Args: { p_notes?: string; p_title: string; p_token_hash: string };
-        Returns: string;
-      };
       latest_habit_slips: {
         Args: { p_today: string };
         Returns: {
           date: string;
           habit_id: string;
         }[];
+      };
+      life_capture_with_token: {
+        Args: { p_notes?: string; p_title: string; p_token_hash: string };
+        Returns: string;
       };
       log_meal: {
         Args: {
