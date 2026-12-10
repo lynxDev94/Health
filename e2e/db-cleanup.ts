@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
+
 import { E2E_USER } from "./test-user";
 
 /**
@@ -111,6 +113,23 @@ export async function insertLifeTasks(
   await asE2eUser(async (supabase) => {
     const { error } = await supabase.from("life_tasks").insert(tasks);
     if (error) throw new Error(`E2E setup failed: ${error.message}`);
+  });
+}
+
+/**
+ * Unmarks every step of the e2e user's review for `weekStart`, so the review starts
+ * fresh (reviews can't be deleted; the empty row is the same as none).
+ */
+export async function clearLifeReview(weekStart: string): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    for (const step of REVIEW_STEPS) {
+      const { error } = await supabase.rpc("life_review_set_step", {
+        p_week_start: weekStart,
+        p_step: step,
+        p_done: false,
+      });
+      if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    }
   });
 }
 

@@ -3,6 +3,7 @@ import { type ReactNode, Suspense } from "react";
 import { ColorModeSync } from "@/components/color-mode-sync";
 import { ForegroundRefresh } from "@/components/foreground-refresh";
 import { CaptureSheetHost } from "@/components/life/capture-sheet";
+import { ReviewStepBar } from "@/components/life/review-step-bar";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { Sidebar, SidebarView } from "@/components/nav/sidebar";
 import { RememberSpace } from "@/components/spaces/remember-space";
@@ -45,6 +46,10 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
       <CaptureSheetHost />
       <Suspense fallback={null}>
         <RememberSpace />
+      </Suspense>
+      {/* Weekly review: the step bar on top of a list opened from the review. */}
+      <Suspense fallback={null}>
+        <ReviewStepBar />
       </Suspense>
       {children}
     </AppShell>

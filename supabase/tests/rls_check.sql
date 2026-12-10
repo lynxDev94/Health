@@ -1858,6 +1858,172 @@ begin
   if n <> 1 then raise exception 'FAIL: the outsider''s task was completed'; end if;
 end $$;
 
+-- 23. Weekly review: one row per user and review week, written only through
+--     life_review_set_step. Own rows only; the week is the user's review week (a
+--     Monday, the previous one on Mondays), never far off.
+-- The partner already has this week's review with one step.
+insert into public.life_reviews (user_id, week_start, steps)
+values (
+  '00000000-0000-4000-8000-0000000000e5',
+  case when extract(isodow from current_date) = 1 then current_date - 7
+       else date_trunc('week', current_date)::date end,
+  '{inbox}'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  w date := case when extract(isodow from current_date) = 1 then current_date - 7
+                 else date_trunc('week', current_date)::date end;
+  s text;
+  done boolean;
+  n int;
+begin
+  -- The partner's review is invisible.
+  select count(*) into n from public.life_reviews
+  where user_id = '00000000-0000-4000-8000-0000000000e5';
+  if n <> 0 then raise exception 'FAIL: a1 sees the partner''s review'; end if;
+
+  -- First step creates the row; marking it twice keeps one copy.
+  if public.life_review_set_step(w, 'inbox', true) then
+    raise exception 'FAIL: one step completed the review';
+  end if;
+  perform public.life_review_set_step(w, 'inbox', true);
+  select cardinality(steps) into n from public.life_reviews where week_start = w;
+  if n is distinct from 1 then raise exception 'FAIL: inbox marked % times', n; end if;
+
+  -- All 7: complete. Unmarking one reopens it; marking it again completes it again.
+  foreach s in array array['focus', 'waiting', 'scheduled', 'projects', 'someday'] loop
+    done := public.life_review_set_step(w, s, true);
+  end loop;
+  if done then raise exception 'FAIL: complete with 6 of 7 steps'; end if;
+  if not public.life_review_set_step(w, 'brain_dump', true) then
+    raise exception 'FAIL: 7 of 7 steps did not complete the review';
+  end if;
+  select count(*) into n from public.life_reviews
+  where week_start = w and completed_at is not null and cardinality(steps) = 7;
+  if n <> 1 then raise exception 'FAIL: the completed review has no completed_at'; end if;
+  if public.life_review_set_step(w, 'brain_dump', false) then
+    raise exception 'FAIL: unmarking a step kept the review complete';
+  end if;
+  select count(*) into n from public.life_reviews
+  where week_start = w and completed_at is null and not ('brain_dump' = any (steps));
+  if n <> 1 then raise exception 'FAIL: unmarking left completed_at or the step'; end if;
+  if not public.life_review_set_step(w, 'brain_dump', true) then
+    raise exception 'FAIL: marking the last step again did not complete';
+  end if;
+
+  -- Bad input: unknown, missing step or flag; not a Monday; too old; too far ahead.
+  begin
+    perform public.life_review_set_step(w, 'next', true);
+    raise exception 'FAIL: an unknown step';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(w, null, true);
+    raise exception 'FAIL: a missing step';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(w, 'inbox', null);
+    raise exception 'FAIL: a missing done flag';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(w + 1, 'inbox', true);
+    raise exception 'FAIL: a week starting on a Tuesday';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(w - 14, 'inbox', true);
+    raise exception 'FAIL: a review two weeks back';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(w + 14, 'inbox', true);
+    raise exception 'FAIL: a review weeks ahead';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_review_set_step(null, 'inbox', true);
+    raise exception 'FAIL: a missing week';
+  exception when invalid_parameter_value then null;
+  end;
+
+  -- Only the function writes: no direct insert, update or delete.
+  begin
+    insert into public.life_reviews (week_start) values (w - 7);
+    raise exception 'FAIL: a1 inserted a review directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.life_reviews set completed_at = null where week_start = w;
+    raise exception 'FAIL: a1 updated a review directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.life_reviews where week_start = w;
+    raise exception 'FAIL: a1 deleted a review directly';
+  exception when insufficient_privilege then null;
+  end;
+
+  select count(*) into n from public.life_reviews;
+  if n <> 1 then raise exception 'FAIL: a1 sees % reviews, expected 1', n; end if;
+end $$;
+reset role;
+
+-- An outsider (signed in, not on the allowlist) can't write or read reviews.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  begin
+    perform public.life_review_set_step(
+      case when extract(isodow from current_date) = 1 then current_date - 7
+           else date_trunc('week', current_date)::date end,
+      'inbox', true);
+    raise exception 'FAIL: an outsider called life_review_set_step';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.life_reviews;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % reviews', n; end if;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform public.life_review_set_step(current_date, 'inbox', true);
+    raise exception 'FAIL: anon can call life_review_set_step';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.life_reviews;
+    raise exception 'FAIL: anon can read life_reviews';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- The partner's review is as it was; a1 has one complete review; the outsider none.
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_reviews
+  where user_id = '00000000-0000-4000-8000-0000000000e5' and steps = '{inbox}'
+    and completed_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s review changed'; end if;
+  select count(*) into n from public.life_reviews
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and completed_at is not null;
+  if n <> 1 then raise exception 'FAIL: a1''s review is not complete'; end if;
+  select count(*) into n from public.life_reviews
+  where user_id = '00000000-0000-4000-8000-0000000000b2';
+  if n <> 0 then raise exception 'FAIL: the outsider has a review'; end if;
+end $$;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

@@ -129,3 +129,14 @@ export function waitingAge(since: IsoDate, today: IsoDate): string {
   if (days === 0) return "today";
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/** "Sun 13 Dec": a day with its weekday, as on the weekly review. */
+export function weekdayDate(date: IsoDate): string {
+  const instant = asInstant(date);
+  return `${WEEKDAY.format(instant)} ${DAY_MONTH.format(instant)}`;
+}
+
+/** "1 item" / "3 items". */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}

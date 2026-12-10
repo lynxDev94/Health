@@ -7,6 +7,7 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import type { FocusTask } from "@/lib/rules/gtd/focus";
 import { type RepeatRule, repeatRuleOf } from "@/lib/rules/gtd/recurrence";
+import { isReviewStep, type ReviewStep } from "@/lib/rules/gtd/review-steps";
 import { createClient } from "@/lib/supabase/server";
 
 import { PROJECT_STATUSES, type ProjectStatus } from "./constants";
@@ -371,3 +372,23 @@ export async function countDoneTop3(
   if (error) throw new Error("Could not load today's top 3.");
   return count ?? 0;
 }
+
+export type LifeReview = { steps: ReviewStep[]; done: boolean };
+
+/** The steps done in the review of the week starting `weekStart` (a Monday). */
+export const getLifeReview = cache(
+  async (userId: string, weekStart: IsoDate): Promise<LifeReview> => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("life_reviews")
+      .select("steps, completed_at")
+      .eq("user_id", userId)
+      .eq("week_start", weekStart)
+      .maybeSingle();
+    if (error) throw new Error("Could not load the weekly review.");
+    return {
+      steps: (data?.steps ?? []).filter(isReviewStep),
+      done: data?.completed_at != null,
+    };
+  },
+);

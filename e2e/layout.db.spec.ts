@@ -54,6 +54,7 @@ const SCREENS = [
   "/life/projects",
   "/life/projects/new",
   "/life/review",
+  "/life/lists/waiting?review=waiting",
   "/life/search?q=e2e",
   "/life/tags",
 ] as const;
