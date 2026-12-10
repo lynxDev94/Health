@@ -54,8 +54,9 @@ create index life_tasks_shortcut_recent_idx
   where source = 'shortcut';
 
 revoke all on table public.life_capture_tokens from anon, authenticated;
--- The hash is never read back by the app.
-grant select (id, name, created_at, last_used_at, revoked_at)
+-- The hash is never read back by the app. user_id is readable so queries can filter on
+-- it like every other table (RLS already limits rows to the user's own).
+grant select (id, user_id, name, created_at, last_used_at, revoked_at)
   on table public.life_capture_tokens to authenticated;
 grant insert (name, token_hash) on table public.life_capture_tokens to authenticated;
 -- Revoking is the only change; a token can't be renamed or un-revoked.
@@ -84,8 +85,8 @@ create policy "life_capture_tokens: revoke own" on public.life_capture_tokens
   );
 
 -- At most 5 active tokens per user, whoever inserts (the app or a direct API call).
--- SECURITY DEFINER: the app role can't read user_id, and the count must see every row
--- of the user's (it only ever counts new.user_id's own tokens).
+-- SECURITY DEFINER: the count must see every active token of new.user_id's, whatever the
+-- caller's policies (it only ever counts that user's own tokens).
 create or replace function public.life_capture_tokens_limit()
 returns trigger
 language plpgsql

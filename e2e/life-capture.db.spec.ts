@@ -68,6 +68,13 @@ test("capture can add to Focus with a due date", async ({ page }) => {
   await expect(visible(also.getByText(/overdue since/))).toBeVisible();
 });
 
+/** Taps the kind's label, as a user does (the radio itself is visually hidden). */
+async function pickKind(page: Page, name: RegExp) {
+  const radio = page.getByRole("radio", { name });
+  await visible(page.locator("label")).filter({ has: radio }).click();
+  await expect(radio).toBeChecked();
+}
+
 test("processing the inbox one by one", async ({ page }) => {
   await clearLifeInbox();
   const first = unique("first");
@@ -79,6 +86,12 @@ test("processing the inbox one by one", async ({ page }) => {
   await insertLifeTasks([{ title: second, list: "inbox" }]);
   await insertLifeTasks([{ title: third, list: "inbox" }]);
 
+  // Saves run behind the next item: count them, so the checks below see all three.
+  let saves = 0;
+  page.on("response", (response) => {
+    if (response.request().method() === "POST" && response.ok()) saves += 1;
+  });
+
   await page.goto("/life/lists/inbox");
   await page.getByRole("link", { name: "Process one by one" }).click();
   await expect(page).toHaveURL(/\/life\/lists\/inbox\/process$/);
@@ -88,25 +101,24 @@ test("processing the inbox one by one", async ({ page }) => {
   const item = page.getByRole("textbox", { name: "ITEM" });
   await expect(item).toHaveValue(first);
   await item.fill(renamed);
-  await page.getByRole("radio", { name: /^Next action/ }).check();
-  await clickAndSave(page, () =>
-    page.getByRole("button", { name: "Save, next item" }).click(),
-  );
+  await pickKind(page, /^Next action/);
+  await page.getByRole("button", { name: "Save, next item" }).click();
 
   // 2: done right away.
   await expect(visible(page.getByText("Process 2/3"))).toBeVisible();
   await expect(item).toHaveValue(second);
-  await page.getByRole("radio", { name: /^Do it now/ }).check();
+  await pickKind(page, /^Do it now/);
   await page.getByRole("button", { name: "Done, next item" }).click();
 
   // 3: waiting for someone.
   await expect(visible(page.getByText("Process 3/3"))).toBeVisible();
   await expect(item).toHaveValue(third);
-  await page.getByRole("radio", { name: /^Waiting for/ }).check();
+  await pickKind(page, /^Waiting for/);
   await page.getByRole("textbox", { name: "WAITING FOR" }).fill("Mechanic");
   await page.getByRole("button", { name: "Save, next item" }).click();
 
   await expect(visible(page.getByText("Inbox zero"))).toBeVisible();
+  await expect.poll(() => saves).toBeGreaterThanOrEqual(3);
 
   await page.goto("/life/lists/next");
   await expect(

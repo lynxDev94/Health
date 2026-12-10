@@ -77,16 +77,27 @@ export function InboxProcessor({
     null,
   );
   const [total] = useState(tasks.length);
+  const [saving, setSaving] = useState(0);
   const current = tasks.find((task) => !done.includes(task.id));
+
+  // A full page load drops saves still queued behind the next item: ask first.
+  useEffect(() => {
+    if (saving === 0) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saving]);
   const putBack = (id: string) =>
     setDone((list) => list.filter((doneId) => doneId !== id));
 
   function process(id: string, save: () => Promise<SaveResult>) {
     setFailure(null);
     setDone((list) => [...list, id]);
+    setSaving((count) => count + 1);
     void save()
       .catch(() => ({ ok: false, error: undefined }))
       .then((result) => {
+        setSaving((count) => count - 1);
         if (result.ok) return;
         putBack(id);
         setFailure({ id, error: result.error ?? "Couldn't save." });
