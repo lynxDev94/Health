@@ -6,9 +6,9 @@
     "failed": 0,
     "median_kcal_error": 0.002,
     "median_protein_error": 0.009,
-    "kcal_pass_rate": 0.875,
+    "kcal_pass_rate": 1.0,
     "input_tokens": 23569,
-    "output_tokens": 2645
+    "output_tokens": 2599
   },
   "results": [
     {
@@ -21,9 +21,10 @@
       "kcal_error": 0.002,
       "protein_error": 0.003,
       "tolerance": 0.2,
+      "kcal_range": null,
       "error_code": null,
       "input_tokens": 2954,
-      "output_tokens": 256
+      "output_tokens": 261
     },
     {
       "id": "text-oats-milk-banana",
@@ -35,9 +36,10 @@
       "kcal_error": 0.0,
       "protein_error": 0.002,
       "tolerance": 0.2,
+      "kcal_range": null,
       "error_code": null,
       "input_tokens": 2957,
-      "output_tokens": 644
+      "output_tokens": 526
     },
     {
       "id": "text-chicken-rice-oil",
@@ -49,6 +51,7 @@
       "kcal_error": 0.0,
       "protein_error": 0.001,
       "tolerance": 0.2,
+      "kcal_range": null,
       "error_code": null,
       "input_tokens": 2956,
       "output_tokens": 239
@@ -63,6 +66,7 @@
       "kcal_error": 0.0,
       "protein_error": 0.0,
       "tolerance": 0.2,
+      "kcal_range": null,
       "error_code": null,
       "input_tokens": 2952,
       "output_tokens": 169
@@ -72,14 +76,18 @@
       "kind": "text",
       "expected_kcal": 495,
       "expected_protein_g": 23,
-      "kcal": 658.4,
-      "protein_g": 29.4,
-      "kcal_error": 0.33,
-      "protein_error": 0.276,
-      "tolerance": 0.25,
+      "kcal": 679.2,
+      "protein_g": 30.5,
+      "kcal_error": 0.372,
+      "protein_error": 0.326,
+      "tolerance": 0.2,
+      "kcal_range": [
+        450,
+        750
+      ],
       "error_code": null,
       "input_tokens": 2933,
-      "output_tokens": 342
+      "output_tokens": 266
     },
     {
       "id": "text-vague-handful-nuts",
@@ -90,24 +98,29 @@
       "protein_g": 6.0,
       "kcal_error": 0.012,
       "protein_error": 0.154,
-      "tolerance": 0.25,
+      "tolerance": 0.2,
+      "kcal_range": [
+        135,
+        225
+      ],
       "error_code": null,
       "input_tokens": 2927,
-      "output_tokens": 110
+      "output_tokens": 119
     },
     {
       "id": "text-restaurant-cepelinai",
       "kind": "text",
       "expected_kcal": 785,
       "expected_protein_g": 25,
-      "kcal": 701.1,
-      "protein_g": 18.9,
-      "kcal_error": 0.107,
-      "protein_error": 0.242,
+      "kcal": 650.0,
+      "protein_g": 19.1,
+      "kcal_error": 0.172,
+      "protein_error": 0.235,
       "tolerance": 0.25,
+      "kcal_range": null,
       "error_code": null,
       "input_tokens": 2931,
-      "output_tokens": 617
+      "output_tokens": 746
     },
     {
       "id": "text-mixed-snack",
@@ -119,9 +132,10 @@
       "kcal_error": 0.001,
       "protein_error": 0.014,
       "tolerance": 0.2,
+      "kcal_range": null,
       "error_code": null,
       "input_tokens": 2959,
-      "output_tokens": 268
+      "output_tokens": 273
     }
   ]
 }

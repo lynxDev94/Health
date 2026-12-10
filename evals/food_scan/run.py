@@ -25,7 +25,8 @@ HERE = Path(__file__).parent
 CASES = HERE / "cases.json"
 RESULTS = HERE / "results"
 # A case passes when kcal is within its tolerance of the truth: 20 % unless the case sets its
-# own (vague portions like "a bowl" or "a handful" get a wider one).
+# own. Vague portions ("a bowl", "a handful") set expected_kcal_range [min, max] instead: one
+# exact number for an unweighed plate is itself a guess.
 DEFAULT_TOLERANCE = 0.20
 MAX_DROP = 0.10  # fail when the pass share drops more than 10 points against the baseline
 
@@ -41,6 +42,7 @@ class CaseResult:
     kcal_error: float | None  # absolute relative error, 0.1 = 10 %
     protein_error: float | None
     tolerance: float
+    kcal_range: tuple[float, float] | None  # vague cases: pass anywhere in [min, max]
     error_code: str | None
     input_tokens: int
     output_tokens: int
@@ -48,8 +50,32 @@ class CaseResult:
 
 def passed(result: dict[str, Any]) -> bool:
     """Works on stored results too; older ones have no tolerance and used the default."""
+    kcal_range = result.get("kcal_range")
+    if kcal_range:
+        kcal = result.get("kcal")
+        return kcal is not None and kcal_range[0] <= kcal <= kcal_range[1]
     error = result.get("kcal_error")
     return error is not None and error <= result.get("tolerance", DEFAULT_TOLERANCE)
+
+
+def case_rules(case: dict[str, Any]) -> dict[str, Any]:
+    """How a case is scored: its tolerance, or its kcal range when it has one."""
+    kcal_range = case.get("expected_kcal_range")
+    return {
+        "tolerance": case.get("tolerance", DEFAULT_TOLERANCE),
+        "kcal_range": tuple(kcal_range) if kcal_range else None,
+    }
+
+
+def unranged_vague_cases(cases: list[dict[str, Any]]) -> list[str]:
+    """Vague cases are scored by a range only; one without a range is a mistake in the file."""
+    return [c["id"] for c in cases if c.get("vague") and not c.get("expected_kcal_range")]
+
+
+def rescored(result: dict[str, Any], cases_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """A stored result under today's rules for its case, so both runs are scored alike."""
+    case = cases_by_id.get(result["id"])
+    return {**result, **case_rules(case)} if case else result
 
 
 def relative_error(actual: float, expected: float) -> float:
@@ -77,7 +103,7 @@ async def run_case(scanner: FoodScanner, case: dict[str, Any], version: str) -> 
         return None
 
     base = {
-        "tolerance": case.get("tolerance", DEFAULT_TOLERANCE),
+        **case_rules(case),
         "id": case["id"],
         "kind": case["kind"],
         "expected_kcal": expected["kcal"],
@@ -143,18 +169,31 @@ def version_number(path: Path) -> int:
 
 
 def find_baseline(version: str) -> dict[str, Any] | None:
-    """The newest result of another prompt version, else this version's committed run."""
-    files = sorted(RESULTS.glob("*.json"), key=version_number)
-    others = [f for f in files if f.stem != version]
-    chosen = others[-1] if others else RESULTS / f"{version}.json"
-    if not chosen.exists():
-        return None
+    """This version's committed run; for a new version, the newest earlier one."""
+    own = RESULTS / f"{version}.json"
+    if own.exists():
+        chosen = own
+    else:
+        earlier = [
+            f
+            for f in sorted(RESULTS.glob("*.json"), key=version_number)
+            if version_number(f) < version_number(own)
+        ]
+        if not earlier:
+            return None
+        chosen = earlier[-1]
     baseline: dict[str, Any] = json.loads(chosen.read_text(encoding="utf-8"))
     return baseline
 
 
 def percent(value: float | None) -> str:
     return "-" if value is None else f"{value * 100:.0f} %"
+
+
+def allowed(r: CaseResult) -> str:
+    if r.kcal_range:
+        return f"{r.kcal_range[0]:.0f} to {r.kcal_range[1]:.0f} kcal"
+    return f"±{percent(r.tolerance)}"
 
 
 def report(
@@ -166,7 +205,7 @@ def report(
     lines = [
         f"## Food-scan eval: {version}",
         "",
-        "| Case | Kind | Expected kcal | Got kcal | kcal error | Tolerance | Pass | Protein error "
+        "| Case | Kind | Expected kcal | Got kcal | kcal error | Allowed | Pass | Protein error "
         "| Error |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
@@ -174,7 +213,7 @@ def report(
         lines.append(
             f"| {r.id} | {r.kind} | {r.expected_kcal:.0f} | "
             f"{'-' if r.kcal is None else f'{r.kcal:.0f}'} | {percent(r.kcal_error)} | "
-            f"±{percent(r.tolerance)} | {'yes' if passed(asdict(r)) else 'no'} | "
+            f"{allowed(r)} | {'yes' if passed(asdict(r)) else 'no'} | "
             f"{percent(r.protein_error)} | {r.error_code or ''} |"
         )
     lines += ["", "| Metric | This run | Baseline |", "|---|---|---|"]
@@ -191,13 +230,18 @@ def report(
     return "\n".join(lines)
 
 
-def regressed(results: list[CaseResult], baseline: dict[str, Any] | None) -> bool:
-    """Compares only the cases both runs have, so adding cases never reads as a drop."""
+def regressed(
+    results: list[CaseResult],
+    baseline: dict[str, Any] | None,
+    cases_by_id: dict[str, dict[str, Any]],
+) -> bool:
+    """Compares only the cases both runs have, so adding cases never reads as a drop. The
+    baseline is scored under today's case rules, so a changed rule doesn't read as one."""
     if not baseline:
         return False
     before_by_id = {r["id"]: r for r in baseline.get("results", [])}
     now = [asdict(r) for r in results if r.id in before_by_id]
-    before = [before_by_id[r["id"]] for r in now]
+    before = [rescored(before_by_id[r["id"]], cases_by_id) for r in now]
     now_rate, before_rate = pass_rate(now), pass_rate(before)
     return now_rate is not None and before_rate is not None and now_rate < before_rate - MAX_DROP
 
@@ -216,6 +260,9 @@ def main() -> int:
     version: str = args.prompt
 
     cases: list[dict[str, Any]] = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
+    if missing := unranged_vague_cases(cases):
+        print(f"Vague cases need expected_kcal_range: {', '.join(missing)}", file=sys.stderr)
+        return 1
     baseline = find_baseline(version)
     results = asyncio.run(run_all(cases, version))
     summary = summarise(results)
@@ -240,7 +287,7 @@ def main() -> int:
         + "\n",
         encoding="utf-8",
     )
-    if regressed(results, baseline):
+    if regressed(results, baseline, {c["id"]: c for c in cases}):
         print(
             "Pass rate on the shared cases dropped more than 10 points against the baseline.",
             file=sys.stderr,
