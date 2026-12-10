@@ -10,8 +10,8 @@ import { SegmentLink } from "@/components/food/food-log-tabs";
 import {
   type AreaFilter,
   NO_AREA,
-  setAreaFilter,
-  useAreaFilter,
+  saveAreaFilter,
+  validAreaFilter,
 } from "@/lib/life/area-filter";
 import {
   PROJECT_STATUS_LABELS,
@@ -55,6 +55,7 @@ export function ProjectsBoard({
   projects,
   status,
   cards,
+  initialFilter,
 }: {
   areas: LifeArea[];
   /** every project, for the counts */
@@ -62,12 +63,18 @@ export function ProjectsBoard({
   status: ProjectStatus;
   /** the projects of `status`, in their order */
   cards: BoardCard[];
+  /** this device's saved filter (cookie), so the first render is already filtered */
+  initialFilter: AreaFilter;
 }) {
-  const stored = useAreaFilter();
+  const [stored, setStored] = useState(initialFilter);
   const [creating, setCreating] = useState(false);
   const hasNoArea =
     areas.length > 0 && projects.some((project) => project.areaId === null);
-  const filter = validFilter(stored, areas, hasNoArea);
+  const filter = validAreaFilter(
+    stored,
+    areas.map((a) => a.id),
+    hasNoArea,
+  );
   const area = areas.find((a) => a.id === filter) ?? null;
   const inFilter = (areaId: string | null) =>
     filter === null ||
@@ -75,8 +82,13 @@ export function ProjectsBoard({
   const shown = cards.filter((card) => inFilter(card.areaId));
   const filterName = area ? area.name : filter === NO_AREA ? "No area" : null;
 
+  function choose(next: AreaFilter) {
+    setStored(next);
+    saveAreaFilter(next);
+  }
+
   function toggle(next: AreaFilter) {
-    setAreaFilter(filter === next ? null : next);
+    choose(filter === next ? null : next);
   }
 
   return (
@@ -131,7 +143,7 @@ export function ProjectsBoard({
           open
           onClose={() => setCreating(false)}
           areas={areas}
-          onCreated={(areaId) => setAreaFilter(areaId)}
+          onCreated={(areaId) => choose(areaId)}
         />
       ) : null}
       <nav aria-label="Project status">
@@ -174,7 +186,7 @@ export function ProjectsBoard({
           </h2>
           <button
             type="button"
-            onClick={() => setAreaFilter(null)}
+            onClick={() => choose(null)}
             className="flex min-h-11 shrink-0 items-center px-1 text-[13px] font-semibold text-primary"
           >
             Show all
@@ -292,16 +304,6 @@ function tileLine(
     .filter((card) => card.areaId === areaId)
     .reduce((sum, card) => sum + card.next, 0);
   return `${count} ${count === 1 ? "project" : "projects"} · ${next} next`;
-}
-
-/** The stored filter when it still names an area (or No area) on screen. */
-function validFilter(
-  stored: AreaFilter,
-  areas: LifeArea[],
-  hasNoArea: boolean,
-): AreaFilter {
-  if (stored === NO_AREA) return hasNoArea ? NO_AREA : null;
-  return areas.some((a) => a.id === stored) ? stored : null;
 }
 
 function emptyText(status: ProjectStatus, area: string | null): string {

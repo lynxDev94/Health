@@ -10,6 +10,7 @@ import {
 import { MoveProject } from "@/components/life/move-project";
 import { ProjectForm } from "@/components/life/project-form";
 import { requireAppUser } from "@/lib/auth/session";
+import { readAreaFilter } from "@/lib/life/area-filter-cookie";
 import { getLifeAreas, getLifeProjects } from "@/lib/life/queries";
 
 import { updateProject } from "../../actions";
@@ -21,9 +22,10 @@ export default async function EditProjectPage({
 }: PageProps<"/life/projects/[id]/edit">) {
   const { id } = await params;
   const user = await requireAppUser();
-  const [areas, projects] = await Promise.all([
+  const [areas, projects, filter] = await Promise.all([
     getLifeAreas(user.id),
     getLifeProjects(user.id),
+    readAreaFilter(),
   ]);
   const project = projects.find((p) => p.id === id);
   if (!project) notFound();
@@ -46,6 +48,7 @@ export default async function EditProjectPage({
             areaId: p.areaId,
           }))}
           areas={areas.map((a) => ({ id: a.id, name: a.name }))}
+          filter={filter}
         />
         <ProjectForm
           action={updateProject.bind(null, project.id)}

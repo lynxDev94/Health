@@ -10,6 +10,7 @@ import { ProjectsBoard } from "@/components/life/projects-board";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
+import { readAreaFilter } from "@/lib/life/area-filter-cookie";
 import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/life/constants";
 import {
   countDoneInProject,
@@ -34,13 +35,14 @@ export default async function ProjectsPage({
   const today = userToday(user);
   const { status: param, deleted } = await searchParams;
   const status = parseStatus(param);
-  const [areas, projects, open, deletedName] = await Promise.all([
+  const [areas, projects, open, deletedName, filter] = await Promise.all([
     getLifeAreas(user.id),
     getLifeProjects(user.id),
     getOpenLifeTasks(user.id),
     typeof deleted === "string"
       ? getDeletedProjectName(user.id, deleted)
       : null,
+    readAreaFilter(),
   ]);
   const openByProject = Map.groupBy(
     open.filter((task) => task.projectId !== null),
@@ -62,6 +64,7 @@ export default async function ProjectsPage({
         <LifeTitle title="Projects" />
         <ProjectsBoard
           areas={areas}
+          initialFilter={filter}
           status={status}
           projects={projects.map((project) => ({
             id: project.id,

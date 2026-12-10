@@ -121,6 +121,13 @@ test("areas: create, fill, filter, reorder, delete with Undo", async ({
   await expect(tile).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page, stamp)).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^No area/ })).toBeVisible();
+  // The server already renders the filtered list (cookie): no flash on a cold load.
+  // Markup only: the page data in <script> keeps every card for instant tile taps.
+  const html = (
+    await (await page.request.get("/life/projects")).text()
+  ).replace(/<script[\s\S]*?<\/script>/g, "");
+  expect(html).toContain(one);
+  expect(html).not.toContain(loose);
 
   // Drag Two above One inside the filter, then Undo.
   const moved = savedAction(page);

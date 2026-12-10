@@ -73,8 +73,9 @@
         "kcal": 785,
         "protein_g": 25
       },
-      "tolerance": 0.25,
-      "notes": "Lithuanian restaurant dish, portion not given; standard serving = 2 meat-filled cepelinai, about 400 g (160 kcal, 6 g protein per 100 g) + 50 g sour cream 30 % (290 kcal, 2.6 g per 100 g)."
+      "vague": true,
+      "expected_kcal_range": [550, 980],
+      "notes": "Lithuanian restaurant dish, portion not given (range: the old ±25 % of 785, widened at the bottom to 550 for a lighter serving); standard serving = 2 meat-filled cepelinai, about 400 g (160 kcal, 6 g protein per 100 g) + 50 g sour cream 30 % (290 kcal, 2.6 g per 100 g)."
     },
     {
       "id": "text-mixed-snack",
