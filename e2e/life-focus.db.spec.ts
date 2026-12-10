@@ -112,13 +112,15 @@ test("pick today's 3 in order, finish them, then pick more", async ({
     unique("bravo"),
     unique("charlie"),
   ];
-  await insertLifeTasks(
-    [first, second, third].map((title) => ({
+  await insertLifeTasks([
+    ...[first, second, third].map((title) => ({
       title,
       list: "next",
       starred: true,
     })),
-  );
+    // Left in Next for "Pick more?" (it only shows with something left to pick).
+    { title: unique("delta"), list: "next" },
+  ]);
 
   // The first Focus visit of the day without a top 3 opens the picker by itself.
   await page.goto("/life");
