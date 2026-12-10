@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, ListChecks, Trash2 } from "lucide-react";
 import {
   type ReactNode,
   useId,
@@ -9,13 +9,25 @@ import {
   useTransition,
 } from "react";
 
-import { reopenTask, setStarred } from "@/app/(app)/life/actions";
+import {
+  completeTask,
+  deleteTask,
+  reopenTask,
+  restoreTask,
+  setStarred,
+} from "@/app/(app)/life/actions";
 import { StarIcon } from "@/components/icons";
+import { showUndoToast } from "@/components/ui/undo-toast";
+import {
+  checklistProgress,
+  checklistProgressLabel,
+} from "@/lib/life/checklist";
 import type { LifeTask } from "@/lib/life/queries";
 import { repeatLabel } from "@/lib/life/repeat-label";
 import { cn } from "@/lib/utils";
 
 import { CompleteTaskButton } from "./complete-task-button";
+import { closeSwipeRows, SWIPE_ACTION_WIDTH, SwipeRow } from "./swipe-row";
 import { useTaskSheet } from "./task-sheet";
 
 type TaskItemProps = {
@@ -33,6 +45,7 @@ type TaskItemProps = {
 /**
  * A task in a list (17b): the ring completes it, the title opens the task sheet, the star
  * adds it to Focus. A done task (Show completed) has a filled ring that reopens it.
+ * Swiping the row left shows Done and Delete (a done task: Delete only), both with Undo.
  */
 export function TaskItem({
   task,
@@ -44,44 +57,169 @@ export function TaskItem({
   const sheet = useTaskSheet();
   const metaId = useId();
   const done = task.completedAt !== null;
+  // Hidden after a swipe action until the row's state changes (done, reopened) or Undo.
+  const [goneFrom, setGoneFrom] = useState<string | null | undefined>(
+    undefined,
+  );
+  const gone = goneFrom !== undefined && goneFrom === task.completedAt;
+  const [failed, setFailed] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
   const line = task.repeat
     ? [meta, repeatLabel(task.repeat)].filter(Boolean).join(" · ")
     : meta;
+
+  /**
+   * Hides the row at once (it leaves for good when the page refreshes) and offers Undo,
+   * which shows it again: the same row comes back if it was never unmounted.
+   */
+  function swipeAction(
+    run: () => Promise<
+      { ok: true; changed?: boolean } | { ok: false; error: string }
+    >,
+    message: string,
+    undo: () => Promise<{ ok: boolean }>,
+  ) {
+    closeSwipeRows();
+    setFailed(null);
+    setGoneFrom(task.completedAt);
+    startTransition(async () => {
+      const result = await run();
+      if (!result.ok) {
+        setGoneFrom(undefined);
+        setFailed(result.error);
+        return;
+      }
+      if (result.changed === false) return;
+      showUndoToast(message, async () => {
+        const undone = await undo();
+        if (undone.ok) setGoneFrom(undefined);
+        return undone;
+      });
+    });
+  }
+
+  function swipeDone() {
+    swipeAction(
+      () => completeTask(task.id),
+      `Done: ${task.title}`,
+      () => reopenTask(task.id, { undo: true }),
+    );
+  }
+
+  function swipeDelete() {
+    swipeAction(
+      () => deleteTask(task.id),
+      `Deleted: ${task.title}`,
+      () => restoreTask(task.id),
+    );
+  }
+
+  if (gone) return null;
+
   return (
-    <li className="flex min-h-14 items-center gap-1 border-b border-border last:border-b-0">
-      {leading}
-      {done ? (
-        <ReopenButton task={task} />
-      ) : (
-        <CompleteTaskButton
-          taskId={task.id}
-          title={task.title}
-          className="-ml-2.5"
-        />
-      )}
-      <div className="min-w-0 flex-1 py-2">
-        {sheet && !done ? (
-          <button
-            type="button"
-            onClick={() => sheet.open(task)}
-            aria-label={`Open: ${task.title}`}
-            aria-describedby={line ? metaId : undefined}
-            className="block min-h-11 w-full text-left"
-          >
-            <TitleAndMeta title={task.title} meta={line} metaId={metaId} />
-          </button>
-        ) : (
-          <TitleAndMeta
-            title={task.title}
-            meta={line}
-            metaId={metaId}
-            done={done}
-          />
-        )}
-      </div>
-      {trailing}
-      {star && !done ? <StarButton task={task} /> : null}
+    <li className="border-b border-border last:border-b-0">
+      <SwipeRow
+        count={done ? 1 : 2}
+        actions={
+          <>
+            {done ? null : (
+              <SwipeAction
+                label="Done"
+                onClick={swipeDone}
+                className="bg-primary text-primary-foreground"
+              >
+                <Check size={20} strokeWidth={3} aria-hidden="true" />
+              </SwipeAction>
+            )}
+            <SwipeAction
+              label="Delete"
+              onClick={swipeDelete}
+              className="bg-destructive text-destructive-foreground"
+            >
+              <Trash2 size={20} aria-hidden="true" />
+            </SwipeAction>
+          </>
+        }
+      >
+        <div className="flex min-h-14 w-full items-center gap-1">
+          {leading}
+          {done ? (
+            <ReopenButton task={task} />
+          ) : (
+            <CompleteTaskButton
+              taskId={task.id}
+              title={task.title}
+              className="-ml-2.5"
+            />
+          )}
+          <div className="min-w-0 flex-1 py-2">
+            {sheet && !done ? (
+              <button
+                type="button"
+                onClick={() => sheet.open(task)}
+                aria-label={`Open: ${task.title}`}
+                aria-describedby={
+                  line || task.checklist.length > 0 ? metaId : undefined
+                }
+                className="block min-h-11 w-full text-left"
+              >
+                <TitleAndMeta
+                  title={task.title}
+                  meta={line}
+                  metaId={metaId}
+                  checklist={task.checklist}
+                />
+              </button>
+            ) : (
+              <TitleAndMeta
+                title={task.title}
+                meta={line}
+                metaId={metaId}
+                checklist={task.checklist}
+                done={done}
+              />
+            )}
+            {failed ? (
+              <span
+                role="alert"
+                className="block text-xs font-semibold text-destructive"
+              >
+                {failed}
+              </span>
+            ) : null}
+          </div>
+          {trailing}
+          {star && !done ? <StarButton task={task} /> : null}
+        </div>
+      </SwipeRow>
     </li>
+  );
+}
+
+function SwipeAction({
+  label,
+  onClick,
+  className,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{ width: SWIPE_ACTION_WIDTH }}
+      className={cn(
+        "flex h-full flex-col items-center justify-center gap-0.5 text-xs font-bold",
+        className,
+      )}
+    >
+      {children}
+      {label}
+    </button>
   );
 }
 
@@ -89,13 +227,16 @@ function TitleAndMeta({
   title,
   meta,
   metaId,
+  checklist,
   done = false,
 }: {
   title: string;
   meta: string;
   metaId: string;
+  checklist: LifeTask["checklist"];
   done?: boolean;
 }) {
+  const progress = checklistProgress(checklist);
   return (
     <>
       <span
@@ -106,12 +247,22 @@ function TitleAndMeta({
       >
         {title}
       </span>
-      {meta ? (
+      {meta || progress ? (
         <span
           id={metaId}
-          className="mt-0.5 block truncate text-xs text-muted-foreground"
+          className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground"
         >
-          {meta}
+          {progress ? (
+            <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold">
+              <ListChecks size={13} aria-hidden="true" />
+              <span aria-hidden="true">{progress}</span>
+              <span className="sr-only">
+                {checklistProgressLabel(checklist)}
+              </span>
+              {meta ? <span aria-hidden="true"> ·</span> : null}
+            </span>
+          ) : null}
+          <span className="truncate">{meta}</span>
         </span>
       ) : null}
     </>

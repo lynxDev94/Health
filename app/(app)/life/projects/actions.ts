@@ -1,7 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { refresh, revalidatePath } from "next/cache";
+import { redirect, RedirectType } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
@@ -35,17 +36,19 @@ function sentValues(formData: FormData): ProjectFormState["values"] {
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 
+const notesSchema = z
+  .string()
+  .trim()
+  .max(PROJECT_NOTES_MAX, `Keep it under ${PROJECT_NOTES_MAX} characters.`)
+  .transform((value) => (value === "" ? null : value));
+
 const projectSchema = z.object({
   name: z
     .string()
     .trim()
     .min(1, "Give the project a name.")
     .max(PROJECT_NAME_MAX, `Keep it under ${PROJECT_NAME_MAX} characters.`),
-  notes: z
-    .string()
-    .trim()
-    .max(PROJECT_NOTES_MAX, `Keep it under ${PROJECT_NOTES_MAX} characters.`)
-    .transform((value) => (value === "" ? null : value)),
+  notes: notesSchema,
   status: z.enum(PROJECT_STATUSES),
   targetDate: z
     .union([z.literal(""), isoDateSchema])
@@ -99,7 +102,7 @@ export async function createProject(
   redirect(`/life/projects/${data.id}`);
 }
 
-/** Edit name, notes, status and aim date (Project options). */
+/** Rename, status and aim date (Project options); notes are edited on the project page. */
 export async function updateProject(
   projectId: string,
   _previous: ProjectFormState,
@@ -115,37 +118,99 @@ export async function updateProject(
       values: sentValues(formData),
     };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("life_projects")
     .update({
       name: parsed.data.name,
-      notes: parsed.data.notes,
+      // The options form has no notes field: keep the saved ones.
+      ...(formData.has("notes") ? { notes: parsed.data.notes } : {}),
       status: parsed.data.status,
       target_date: parsed.data.targetDate,
     })
     .eq("id", id.data)
-    .eq("user_id", user.id);
-  if (error) return { error: SAVE_FAILED, values: sentValues(formData) };
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .select("id");
+  if (error || data.length === 0)
+    return { error: SAVE_FAILED, values: sentValues(formData) };
   // Lists, Focus and Back's kept pages show the change too.
   revalidatePath("/", "layout");
   redirect(`/life/projects/${id.data}`);
 }
 
-/** Deletes a project; its tasks and notes stay, without a project. */
+type ActionResult = { ok: true } | { ok: false; error: string };
+
+/** The project page's notes (Markdown), saved in place. */
+export async function saveProjectNotes(
+  projectId: string,
+  notes: string,
+): Promise<ActionResult> {
+  const user = await requireAppUser();
+  const id = z.uuid().safeParse(projectId);
+  const parsed = notesSchema.safeParse(notes);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  if (!parsed.success)
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_projects")
+    .update({ notes: parsed.data })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .select("id");
+  if (error || data.length === 0) return { ok: false, error: SAVE_FAILED };
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Deletes a project with Undo (restoreProject). Its tasks are deleted too, or kept
+ * without a project (open Inbox, Next and Scheduled ones go to Next). Its notes keep the
+ * link until the project is purged a day later; then they have no project. Redirects to
+ * Projects (replacing the options page, now gone), which offers the Undo.
+ */
 export async function deleteProject(
   projectId: string,
-): Promise<{ ok: false; error: string } | never> {
+  deleteTasks: boolean,
+): Promise<ActionResult> {
   const user = await requireAppUser();
+  const id = z.uuid().safeParse(projectId);
+  if (!id.success || typeof deleteTasks !== "boolean")
+    return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("life_delete_project", {
+    p_project_id: id.data,
+    p_delete_tasks: deleteTasks,
+  });
+  if (error || !data) return { ok: false, error: SAVE_FAILED };
+
+  // Purge earlier deletes (past their Undo) after the response; a failure changes nothing.
+  after(async () => {
+    await supabase
+      .from("life_projects")
+      .delete()
+      .eq("user_id", user.id)
+      .lt("deleted_at", new Date(Date.now() - PURGE_AFTER_MS).toISOString());
+  });
+
+  // Lists, Focus and Back's kept pages show the change too.
+  revalidatePath("/", "layout");
+  redirect(`/life/projects?deleted=${id.data}`, RedirectType.replace);
+}
+
+const PURGE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** Undo for deleteProject: the project, and its tasks as they were. */
+export async function restoreProject(projectId: string): Promise<ActionResult> {
+  await requireAppUser();
   const id = z.uuid().safeParse(projectId);
   if (!id.success) return { ok: false, error: "Invalid request." };
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("life_projects")
-    .delete()
-    .eq("id", id.data)
-    .eq("user_id", user.id);
-  if (error) return { ok: false, error: SAVE_FAILED };
-  // Lists, Focus and Back's kept pages show the change too.
+  const { data, error } = await supabase.rpc("life_restore_project", {
+    p_project_id: id.data,
+  });
+  if (error || !data) return { ok: false, error: SAVE_FAILED };
   revalidatePath("/", "layout");
-  redirect("/life/projects");
+  return { ok: true };
 }

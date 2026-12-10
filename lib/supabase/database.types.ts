@@ -369,6 +369,8 @@ export type Database = {
       life_projects: {
         Row: {
           created_at: string;
+          deleted_at: string | null;
+          deleted_moves: Json | null;
           id: string;
           name: string;
           notes: string | null;
@@ -381,6 +383,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          deleted_at?: string | null;
+          deleted_moves?: Json | null;
           id?: string;
           name: string;
           notes?: string | null;
@@ -392,6 +396,8 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          deleted_at?: string | null;
+          deleted_moves?: Json | null;
           id?: string;
           name?: string;
           notes?: string | null;
@@ -449,6 +455,45 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [];
+      };
+      life_task_checklist: {
+        Row: {
+          created_at: string;
+          done: boolean;
+          id: string;
+          position: number;
+          task_id: string;
+          text: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          done?: boolean;
+          id?: string;
+          position?: number;
+          task_id: string;
+          text: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          done?: boolean;
+          id?: string;
+          position?: number;
+          task_id?: string;
+          text?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "life_task_checklist_task_id_user_id_fkey";
+            columns: ["task_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
       };
       life_task_tags: {
         Row: {
@@ -1488,8 +1533,20 @@ export type Database = {
           next_id: string;
         }[];
       };
+      life_delete_project: {
+        Args: { p_delete_tasks: boolean; p_project_id: string };
+        Returns: boolean;
+      };
       life_reopen_task: {
         Args: { p_remove_next?: boolean; p_task_id: string };
+        Returns: boolean;
+      };
+      life_reorder_checklist: {
+        Args: { p_item_ids: string[]; p_task_id: string };
+        Returns: undefined;
+      };
+      life_restore_project: {
+        Args: { p_project_id: string };
         Returns: boolean;
       };
       life_review_set_step: {

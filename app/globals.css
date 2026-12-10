@@ -43,6 +43,7 @@
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --destructive: #ff5a5f;
+  --destructive-foreground: #111214;
   --input: var(--track);
   --ring: var(--primary);
 
@@ -84,6 +85,7 @@
   /* Volt and Gold are unreadable as text on white; darken accent text in light mode. */
   --primary-text: color-mix(in oklab, var(--primary) 55%, #000);
   --destructive: #c62828;
+  --destructive-foreground: #ffffff;
   --type-kettlebell: #b8900a;
   --type-boxing: #a3329b;
   --type-conditioning: #2b7bc0;
@@ -127,6 +129,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);

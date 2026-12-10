@@ -483,3 +483,36 @@ Migration `20261218000001_life_review.sql`.
   - `review-summary.test.ts`.
   - `rls_check.sql` section 23: own rows only; a step marked twice is kept once; 7 steps complete the review and unmarking reopens it; bad steps, weeks and flags are refused, including both edges of the week window; no direct writes; an outsider, the unconfirmed spoofer, anon and service_role are refused; the partner's review is untouched.
   - `e2e/life-review.db.spec.ts`: all 7 steps through their lists, Back to review, the brain dump sheet, Finish, Undo, and the card on Sunday and Monday only. The step bar is also in the layout spec.
+
+### Life fixes: checklists, deleting a project with Undo, swipe actions, project notes (2026-12-10)
+
+Migration `20261219000001_life_checklist_project_delete.sql`.
+
+- **Checklists:** `life_task_checklist (task_id, user_id, text, done, position)`.
+  - Ownership goes through the task: a composite foreign key `(task_id, user_id)` to `life_tasks` means an item can only sit on one of its owner's own tasks. Deleting the task deletes its items. The policies are the usual own-rows-and-`is_allowed()` ones.
+  - Column grants: `task_id` can't be updated, so an item never moves to another task. A trigger caps a checklist at 50 items.
+  - `life_reorder_checklist(task_id, ids[])` saves a new order in one statement, and only with every item of the task, each listed once.
+  - The task sheet saves each checklist change at once rather than with the sheet's Done button, so "open, tick, close" keeps the tick.
+  - Changes show immediately, including new items, and a failed save undoes only that change.
+  - The checklist actions don't refresh the page. The sheet refreshes it once, when it closes and every save has settled, so ticking five items isn't five page renders.
+  - Rows show "2/5"; for screen readers it reads "Checklist 2 of 5". Completing a task never requires every item to be ticked.
+  - `life_complete_task` (replaced) copies the checklist to a repeating task's next copy, with every item unticked. Undo removes the copy and its items.
+- **Deleting a project:** soft delete (`life_projects.deleted_at`), with Undo, like tasks. The app purges deleted projects a day later.
+  - It goes through `life_delete_project(id, delete_tasks)` and `life_restore_project(id)`: SECURITY DEFINER, `search_path = ''`, owner and `is_allowed()` checked inside, EXECUTE for `authenticated` only.
+  - The functions are the only writers of `deleted_at` and `deleted_moves`; neither column is in the client grants.
+  - **"Delete its tasks too":** soft-deletes the tasks with the project's timestamp, so Undo brings back exactly those. A top 3 rank another task took meanwhile is dropped.
+  - **"Keep tasks":** the tasks lose the project. Open Inbox and Scheduled tasks go to Next; Waiting and Someday tasks stay, because moving them would lose who you're waiting for (user's choice). `deleted_moves` records where each task was, and Undo puts back any task you haven't moved since.
+  - Notes keep their link until the purge. While the project is deleted, reads show no project name.
+  - The delete action redirects to Projects (`?deleted=<id>`, replacing the options page so it never renders a 404). Projects shows the Undo toast and drops the parameter.
+  - Accepted: a stale page can still link a task to a project during its Undo window. The composite foreign key only checks ownership, so the task shows no project until the purge clears the link.
+- **Swipe:** a task row slides left to show Done and Delete (a done row shows Delete only), each with the usual Undo toast.
+  - Built on pointer events, and it only reacts to a mostly sideways drag, so scrolling is untouched.
+  - Only one row is open at a time.
+  - The actions are `inert` while hidden. The ring and the sheet's Delete stay the keyboard and screen reader route.
+- **Project page:** the options button is labelled "Options" with an ellipsis icon, because the sliders icon read as a filter.
+  - Notes are shown at the top, rendered as Markdown with the same renderer as Notes (`MarkdownBody`: no raw HTML, web and mail links only), and edited in place.
+  - Project options keeps Name, Status, Aim date and Delete.
+- **Tests:**
+  - `checklist.test.ts`.
+  - `rls_check.sql` section 24.
+  - `e2e/life-fixes.db.spec.ts`.

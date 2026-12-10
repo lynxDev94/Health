@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { SegmentLink } from "@/components/food/food-log-tabs";
 import { LifeHeader, LifeTitle } from "@/components/life/life-header";
+import { DeletedProjectToast } from "@/components/life/deleted-project-toast";
 import { EmptyState, LifeColumn } from "@/components/life/life-screen";
 import { ProjectLine } from "@/components/life/project-line";
 import { requireAppUser } from "@/lib/auth/session";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/life/constants";
 import {
   countDoneInProject,
+  getDeletedProjectName,
   getLifeProjects,
   getOpenLifeTasks,
   type LifeProject,
@@ -30,11 +32,14 @@ export default async function ProjectsPage({
 }: PageProps<"/life/projects">) {
   const user = await requireAppUser();
   const today = userToday(user);
-  const { status: param } = await searchParams;
+  const { status: param, deleted } = await searchParams;
   const status = parseStatus(param);
-  const [projects, open] = await Promise.all([
+  const [projects, open, deletedName] = await Promise.all([
     getLifeProjects(user.id),
     getOpenLifeTasks(user.id),
+    typeof deleted === "string"
+      ? getDeletedProjectName(user.id, deleted)
+      : null,
   ]);
   const openByProject = Map.groupBy(
     open.filter((task) => task.projectId !== null),
@@ -49,6 +54,9 @@ export default async function ProjectsPage({
   return (
     <>
       <LifeHeader user={user} />
+      {typeof deleted === "string" && deletedName ? (
+        <DeletedProjectToast projectId={deleted} name={deletedName} />
+      ) : null}
       <LifeColumn>
         <LifeTitle title="Projects" />
         <nav aria-label="Project status">

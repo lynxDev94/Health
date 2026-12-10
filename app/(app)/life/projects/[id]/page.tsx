@@ -1,4 +1,4 @@
-import { Settings2 } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -13,7 +13,9 @@ import {
   TaskSection,
   WithTaskSheet,
 } from "@/components/life/life-screen";
+import { MarkdownBody } from "@/components/life/markdown-body";
 import { ProjectLine } from "@/components/life/project-line";
+import { ProjectNotes } from "@/components/life/project-notes";
 import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
@@ -64,9 +66,10 @@ export default async function ProjectPage({
             <Link
               href={`/life/projects/${project.id}/edit`}
               aria-label="Project options"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted"
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-muted pr-4 pl-3 text-[15px] font-semibold"
             >
-              <Settings2 size={20} aria-hidden="true" />
+              <Ellipsis size={20} aria-hidden="true" />
+              Options
             </Link>
             <SearchLink />
           </>
@@ -79,11 +82,15 @@ export default async function ProjectPage({
             {PROJECT_STATUS_LABELS[project.status]}
           </p>
           <ProjectLine project={project} stats={stats} today={today} />
-          {project.notes ? (
-            <p className="mt-1 text-sm whitespace-pre-line text-foreground-soft">
-              {project.notes}
-            </p>
-          ) : null}
+          <ProjectNotes
+            projectId={project.id}
+            notes={project.notes}
+            rendered={
+              project.notes ? (
+                <MarkdownBody>{project.notes}</MarkdownBody>
+              ) : null
+            }
+          />
         </div>
         <WithTaskSheet userId={user.id}>
           {byList.map(({ list, tasks: listTasks }) => (

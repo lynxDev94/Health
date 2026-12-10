@@ -1,11 +1,13 @@
 "use client";
 
 import { Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
   useContext,
   useId,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -27,6 +29,7 @@ import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import { cn } from "@/lib/utils";
 
 import { RepeatField } from "./repeat-field";
+import { TaskChecklist } from "./task-checklist";
 import { TagPicker } from "./tag-picker";
 
 type ProjectOption = Pick<LifeProject, "id" | "name" | "status">;
@@ -54,17 +57,31 @@ export function TaskSheetProvider({
   children: ReactNode;
 }) {
   const [task, setTask] = useState<LifeTask | null>(null);
+  const router = useRouter();
+  // Checklist saves made while the sheet was open: the page refreshes once they settle,
+  // after the sheet closes (rows show the new "2/5").
+  const checklistSaves = useRef<Promise<unknown>[]>([]);
+
+  function close() {
+    setTask(null);
+    const saves = checklistSaves.current;
+    if (saves.length === 0) return;
+    checklistSaves.current = [];
+    void Promise.allSettled(saves).then(() => router.refresh());
+  }
+
   return (
     <Context.Provider value={{ open: setTask }}>
       {children}
-      <Sheet open={task !== null} onClose={() => setTask(null)} title="Task">
+      <Sheet open={task !== null} onClose={close} title="Task">
         {task ? (
           <TaskForm
             key={task.id}
             task={task}
             projects={projects}
             tags={tags}
-            onDone={() => setTask(null)}
+            onDone={close}
+            onChecklistSave={(save) => checklistSaves.current.push(save)}
           />
         ) : null}
       </Sheet>
@@ -94,11 +111,13 @@ function TaskForm({
   projects,
   tags: initialTags,
   onDone,
+  onChecklistSave,
 }: {
   task: LifeTask;
   projects: ProjectOption[];
   tags: LifeTag[];
   onDone: () => void;
+  onChecklistSave: (save: Promise<unknown>) => void;
 }) {
   const [edit, setEdit] = useState<TaskEdit>(() => editFrom(task));
   // The form mounts fresh each time the sheet opens, so this starts from the latest tags.
@@ -158,6 +177,11 @@ function TaskForm({
         value={edit.notes ?? ""}
         maxLength={TASK_NOTES_MAX}
         onChange={(value) => set("notes", value)}
+      />
+      <TaskChecklist
+        taskId={task.id}
+        items={task.checklist}
+        onSave={onChecklistSave}
       />
 
       <div className="flex min-h-14 items-center gap-3 rounded-[14px] bg-muted px-3.5">

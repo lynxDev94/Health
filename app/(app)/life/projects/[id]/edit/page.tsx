@@ -36,7 +36,10 @@ export default async function EditProjectPage({
           action={updateProject.bind(null, project.id)}
           project={project}
         >
-          <DeleteProjectButton projectId={project.id} />
+          <DeleteProjectButton
+            projectId={project.id}
+            projectName={project.name}
+          />
         </ProjectForm>
       </LifeColumn>
     </>
