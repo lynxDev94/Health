@@ -26,6 +26,7 @@ import type { TaskEdit } from "@/lib/life/task-edit";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import { cn } from "@/lib/utils";
 
+import { RepeatField } from "./repeat-field";
 import { TagPicker } from "./tag-picker";
 
 type ProjectOption = Pick<LifeProject, "id" | "name" | "status">;
@@ -84,6 +85,7 @@ function editFrom(task: LifeTask): TaskEdit {
     showFrom: task.showFrom,
     waitingFor: task.waitingFor,
     followUpDate: task.followUpDate,
+    repeat: task.repeat,
   };
 }
 
@@ -229,6 +231,13 @@ function TaskForm({
             onChange={(value) => set("showFrom", value)}
           />
         </Row>
+        <RepeatField
+          value={edit.repeat}
+          anchor={edit.dueDate ?? edit.showFrom}
+          rowClass={ROW}
+          inputClass={ROW_INPUT}
+          onChange={(rule) => set("repeat", rule)}
+        />
         {edit.list === "waiting" ? (
           <>
             <Row label="Waiting for" htmlFor={field("waiting")}>
@@ -285,6 +294,8 @@ function TaskForm({
   );
 }
 
+const ROW = "flex min-h-13 items-center gap-3 px-3.5";
+
 const ROW_INPUT =
   "min-h-11 min-w-0 flex-1 bg-transparent text-right text-[15px] text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/60 rounded-cell";
 
@@ -298,7 +309,7 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-13 items-center gap-3 px-3.5">
+    <div className={ROW}>
       <label htmlFor={htmlFor} className="shrink-0 text-[15px] font-semibold">
         {label}
       </label>

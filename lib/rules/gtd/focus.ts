@@ -113,3 +113,21 @@ export function focusPreview<T extends FocusTask>(
       : view.also.slice(0, size).map(({ task }) => task);
   return { tasks, total };
 }
+
+/**
+ * What "Pick today's 3" offers, in order: today's current picks, then the rest of Focus
+ * (overdue and due today first, then scheduled for today and starred), then — behind
+ * "Pick from all of Next" — every other task that counts as Next today.
+ */
+export function top3Candidates<T extends FocusTask>(
+  openTasks: readonly T[],
+  today: IsoDate,
+): { suggested: T[]; more: T[] } {
+  const view = focusView(openTasks, today);
+  const suggested = [...view.top3, ...view.also.map(({ task }) => task)];
+  const offered = new Set(suggested.map((task) => task.id));
+  const more = openTasks.filter(
+    (task) => !offered.has(task.id) && effectiveList(task, today) === "next",
+  );
+  return { suggested, more };
+}

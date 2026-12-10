@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 import { deleteLifeTasks, insertLifeTasks } from "./db-cleanup";
+import { skipTop3Prompt } from "./life-top3";
 import { visible } from "./visible";
+
+// Focus opens "Pick today's 3" by itself once a day; not what these specs test.
+test.beforeEach(async ({ context, baseURL }) => {
+  await skipTop3Prompt(context, baseURL);
+});
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // Each test's tasks share a unique prefix and are deleted afterwards.
@@ -23,6 +29,8 @@ test("the title switches spaces, and the app reopens in the last one", async ({
   await page.getByRole("link", { name: /^Life/ }).click();
 
   await expect(page).toHaveURL(/\/life$/);
+  // All rows: other specs' starred tasks may fill the first five.
+  await page.goto("/life?all=1");
   await expect(page.getByRole("heading", { name: "TOP 3" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Focus" })).toBeVisible();
@@ -31,6 +39,8 @@ test("the title switches spaces, and the app reopens in the last one", async ({
   // Opening the app at its start page goes back to Life…
   await page.goto("/");
   await expect(page).toHaveURL(/\/life$/);
+  // All rows: other specs' starred tasks may fill the first five.
+  await page.goto("/life?all=1");
 
   // …until Health is picked again.
   await page
@@ -105,9 +115,11 @@ test("Today's Focus card completes a task, with Undo", async ({ page }) => {
   // The card itself opens Life.
   await card.getByRole("link", { name: "Open Life" }).click();
   await expect(page).toHaveURL(/\/life$/);
+  // All rows: other specs' starred tasks may fill the first five.
+  await page.goto("/life?all=1");
   await expect(
     visible(
-      page.getByRole("region", { name: /^also on focus/i }).getByText(title),
+      page.getByRole("region", { name: /^also starred/i }).getByText(title),
     ),
   ).toBeVisible();
 });

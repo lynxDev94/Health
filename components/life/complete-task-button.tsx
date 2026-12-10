@@ -41,7 +41,7 @@ export function CompleteTaskButton({
       }
       if (!result.changed) return;
       // The row leaves the list on refresh, so Undo reports its own failure (toast).
-      showUndoToast(`Done: ${title}`, () => reopenTask(taskId));
+      showUndoToast(`Done: ${title}`, () => reopenTask(taskId, { undo: true }));
     });
   }
 

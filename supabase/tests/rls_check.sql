@@ -1589,6 +1589,275 @@ begin
   if n <> 1 then raise exception 'FAIL: last_used_at not set'; end if;
 end $$;
 
+-- 22. Life L4: completing a repeating task makes exactly one next copy (with tags and the
+--     star, never the top 3 rank); Undo removes it and restores the rank; today's top 3 is
+--     set in one go; nothing reaches the partner's tasks; anon can't call any of it.
+insert into public.life_tasks (id, user_id, title, list, repeat_kind)
+values ('00000000-0000-4000-8000-0000000018a1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner repeat', 'next', 'daily');
+insert into public.life_tasks (id, user_id, title, list, repeat_kind, completed_at)
+values ('00000000-0000-4000-8000-0000000018a2', '00000000-0000-4000-8000-0000000000e5',
+        'Partner done repeat', 'next', 'daily', now());
+insert into public.life_tasks (id, user_id, title, list, repeat_kind, show_from, repeated_from)
+values ('00000000-0000-4000-8000-0000000018a3', '00000000-0000-4000-8000-0000000000e5',
+        'Partner copy', 'scheduled', 'daily', current_date + 1,
+        '00000000-0000-4000-8000-0000000018a2');
+insert into public.life_tasks (id, user_id, title, list, repeat_kind)
+values ('00000000-0000-4000-8000-0000000018b1', '00000000-0000-4000-8000-0000000000b2',
+        'Outsider repeat', 'next', 'daily');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  t uuid; plain uuid; other uuid; copy uuid; tag uuid;
+  done boolean; n int;
+  partner constant uuid := '00000000-0000-4000-8000-0000000018a1';
+begin
+  insert into public.life_tags (name) values ('l4-tag') returning id into tag;
+  insert into public.life_tasks (title, list, starred, due_date, repeat_kind, repeat_weekdays,
+                                 top3_rank, top3_date)
+  values ('Water plants', 'next', true, current_date, 'weekly', array[1, 4]::smallint[],
+          2, current_date)
+  returning id into t;
+  insert into public.life_task_tags (task_id, tag_id) values (t, tag);
+
+  -- The repeating date must move forward.
+  begin
+    perform public.life_complete_task(t, current_date, null);
+    raise exception 'FAIL: completed with a next due date that is not later';
+  exception when invalid_parameter_value then null;
+  end;
+
+  select c.changed, c.next_id into done, copy
+  from public.life_complete_task(t, current_date + 7, null) c;
+  if not done or copy is null then raise exception 'FAIL: completing made no next copy'; end if;
+  select count(*) into n from public.life_tasks
+  where id = copy and repeated_from = t and title = 'Water plants' and list = 'next'
+    and starred and due_date = current_date + 7 and completed_at is null
+    and top3_rank is null and top3_date is null
+    and repeat_kind = 'weekly' and repeat_weekdays = array[1, 4]::smallint[];
+  if n <> 1 then raise exception 'FAIL: the next copy is not as expected'; end if;
+  select count(*) into n from public.life_task_tags where task_id = copy and tag_id = tag;
+  if n <> 1 then raise exception 'FAIL: the next copy lost its tag'; end if;
+
+  -- Completing again changes nothing and makes no second copy.
+  select c.changed into done from public.life_complete_task(t, current_date + 14, null) c;
+  if done then raise exception 'FAIL: a done task completed twice'; end if;
+  select count(*) into n from public.life_tasks where repeated_from = t;
+  if n <> 1 then raise exception 'FAIL: % copies after completing twice', n; end if;
+
+  -- Undo: the copy goes, the task is open again with its rank for today.
+  if not public.life_reopen_task(t, true) then raise exception 'FAIL: Undo did nothing'; end if;
+  select count(*) into n from public.life_tasks where repeated_from = t;
+  if n <> 0 then raise exception 'FAIL: Undo left the next copy'; end if;
+  select count(*) into n from public.life_tasks
+  where id = t and completed_at is null and top3_rank = 2 and top3_date = current_date;
+  if n <> 1 then raise exception 'FAIL: Undo did not restore the task with its rank'; end if;
+
+  -- Reopening without Undo (Show completed) keeps the copy; a taken rank is dropped.
+  select c.next_id into copy from public.life_complete_task(t, current_date + 7, null) c;
+  insert into public.life_tasks (title, list, top3_rank, top3_date)
+  values ('Took rank 2', 'next', 2, current_date) returning id into other;
+  if not public.life_reopen_task(t) then raise exception 'FAIL: reopen did nothing'; end if;
+  select count(*) into n from public.life_tasks where id = copy and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: reopening from Show completed removed the copy'; end if;
+  select count(*) into n from public.life_tasks
+  where id = t and completed_at is null and top3_rank is null and top3_date is null;
+  if n <> 1 then raise exception 'FAIL: a taken rank was not dropped on reopen'; end if;
+
+  -- A task that doesn't repeat: no next dates, no copy.
+  insert into public.life_tasks (title) values ('Once') returning id into plain;
+  begin
+    perform public.life_complete_task(plain, current_date + 1, null);
+    raise exception 'FAIL: next dates accepted for a task that does not repeat';
+  exception when invalid_parameter_value then null;
+  end;
+  select c.changed, c.next_id into done, copy from public.life_complete_task(plain) c;
+  if not done or copy is not null then raise exception 'FAIL: plain completion'; end if;
+
+  -- The partner's task: no change, no copy, no reopen.
+  select c.changed into done from public.life_complete_task(partner, null, current_date + 1) c;
+  if done then raise exception 'FAIL: a1 completed the partner''s task'; end if;
+  if public.life_reopen_task(partner, true) then
+    raise exception 'FAIL: a1 reopened the partner''s task';
+  end if;
+
+  -- A done task can't be picked.
+  begin
+    perform public.life_set_top3(current_date, array[plain, other]);
+    raise exception 'FAIL: a done task was ranked';
+  exception when no_data_found then null;
+  end;
+end $$;
+
+do $$
+declare a uuid; b uuid; n int;
+  partner constant uuid := '00000000-0000-4000-8000-0000000018a1';
+begin
+  insert into public.life_tasks (title) values ('Pick A') returning id into a;
+  insert into public.life_tasks (title) values ('Pick B') returning id into b;
+  perform public.life_set_top3(current_date, array[b, a]);
+  select count(*) into n from public.life_tasks
+  where (id = b and top3_rank = 1 or id = a and top3_rank = 2) and top3_date = current_date;
+  if n <> 2 then raise exception 'FAIL: top 3 not set in tap order'; end if;
+  select count(*) into n from public.life_tasks
+  where top3_date = current_date and top3_rank is not null and completed_at is null
+    and id not in (a, b);
+  if n <> 0 then raise exception 'FAIL: earlier picks for today were kept'; end if;
+
+  -- Swapping is fine in one call (the unique index would trip a row-by-row swap).
+  perform public.life_set_top3(current_date, array[a, b]);
+  select count(*) into n from public.life_tasks where id = a and top3_rank = 1;
+  if n <> 1 then raise exception 'FAIL: swapping ranks'; end if;
+
+  begin
+    perform public.life_set_top3(current_date, array[a, partner]);
+    raise exception 'FAIL: a1 ranked the partner''s task';
+  exception when no_data_found then null;
+  end;
+  select count(*) into n from public.life_tasks where id = a and top3_rank = 1;
+  if n <> 1 then raise exception 'FAIL: a refused pick changed the top 3'; end if;
+  begin
+    perform public.life_set_top3(current_date, array[a, a]);
+    raise exception 'FAIL: the same task twice';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_set_top3(current_date,
+      array[a, b, gen_random_uuid(), gen_random_uuid()]);
+    raise exception 'FAIL: four picks';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_set_top3(current_date + 30, array[a]);
+    raise exception 'FAIL: a top 3 for a far day';
+  exception when invalid_parameter_value then null;
+  end;
+  -- An empty pick clears today's open top 3.
+  perform public.life_set_top3(current_date, array[]::uuid[]);
+  select count(*) into n from public.life_tasks
+  where top3_date = current_date and top3_rank is not null and completed_at is null;
+  if n <> 0 then raise exception 'FAIL: clearing the top 3'; end if;
+end $$;
+
+-- 22b. Dates and copies: "every N days after done" may come before the old date, missing
+--      or endless dates are refused, and there's one open copy at most.
+do $$
+declare t uuid; copy uuid; n int;
+begin
+  -- Every 7 days, due in 20 days, done today: next due in 7 days (before the old one).
+  insert into public.life_tasks (title, due_date, repeat_kind, repeat_every_days)
+  values ('Every 7', current_date + 20, 'after_completion', 7) returning id into t;
+  begin
+    perform public.life_complete_task(t, null, current_date + 7);
+    raise exception 'FAIL: an after-completion task lost its due date';
+  exception when invalid_parameter_value then null;
+  end;
+  select c.next_id into copy from public.life_complete_task(t, current_date + 7, null) c;
+  if copy is null then raise exception 'FAIL: done early, every 7 days was refused'; end if;
+  -- Its copy (show-from style, no due) ticked at once: the same day again is fine.
+  insert into public.life_tasks (title, list, show_from, repeat_kind, repeat_every_days)
+  values ('Every 7 scheduled', 'scheduled', current_date + 7, 'after_completion', 7)
+  returning id into t;
+  select c.next_id into copy from public.life_complete_task(t, null, current_date + 7) c;
+  if copy is null then raise exception 'FAIL: ticking a scheduled every-7 task early'; end if;
+
+  -- A repeating task needs its next date: show-from only, and no dates at all.
+  insert into public.life_tasks (title, list, show_from, repeat_kind)
+  values ('Show-from daily', 'scheduled', current_date + 1, 'daily') returning id into t;
+  begin
+    perform public.life_complete_task(t);
+    raise exception 'FAIL: a show-from repeat completed without its next date';
+  exception when invalid_parameter_value then null;
+  end;
+  insert into public.life_tasks (title, repeat_kind) values ('Undated daily', 'daily')
+  returning id into t;
+  begin
+    perform public.life_complete_task(t);
+    raise exception 'FAIL: an undated repeat completed without its next date';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_complete_task(t, null, 'infinity'::date);
+    raise exception 'FAIL: an endless next date';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_complete_task(t, null, current_date + 500);
+    raise exception 'FAIL: a next date years away';
+  exception when invalid_parameter_value then null;
+  end;
+  select count(*) into n from public.life_tasks where id = t and completed_at is null;
+  if n <> 1 then raise exception 'FAIL: a refused completion still completed the task'; end if;
+
+  -- Complete, reopen from Show completed, complete again: still one open copy.
+  perform public.life_complete_task(t, null, current_date + 1);
+  perform public.life_reopen_task(t);
+  perform public.life_complete_task(t, null, current_date + 1);
+  select count(*) into n from public.life_tasks where repeated_from = t;
+  if n <> 1 then raise exception 'FAIL: % copies after complete, reopen, complete', n; end if;
+
+  -- The partner's done task and its open copy: Undo can't touch either.
+  if public.life_reopen_task('00000000-0000-4000-8000-0000000018a2', true) then
+    raise exception 'FAIL: a1 reopened the partner''s done task';
+  end if;
+end $$;
+reset role;
+
+-- An outsider (signed in, not on the allowlist) can't use the definer function.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.life_complete_task('00000000-0000-4000-8000-0000000018b1', null, current_date + 1);
+  raise exception 'FAIL: an outsider called life_complete_task';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform public.life_complete_task('00000000-0000-4000-8000-0000000018a1');
+    raise exception 'FAIL: anon can call life_complete_task';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_reopen_task('00000000-0000-4000-8000-0000000018a1');
+    raise exception 'FAIL: anon can call life_reopen_task';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_set_top3(current_date, array[]::uuid[]);
+    raise exception 'FAIL: anon can call life_set_top3';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- The partner's repeating task is untouched, with no copy.
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018a1' and completed_at is null and top3_rank is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s task changed'; end if;
+  select count(*) into n from public.life_tasks
+  where repeated_from = '00000000-0000-4000-8000-0000000018a1';
+  if n <> 0 then raise exception 'FAIL: a copy of the partner''s task exists'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018a2' and completed_at is not null;
+  if n <> 1 then raise exception 'FAIL: the partner''s done task was reopened'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018a3' and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s copy was removed'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000018b1' and completed_at is null;
+  if n <> 1 then raise exception 'FAIL: the outsider''s task was completed'; end if;
+end $$;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

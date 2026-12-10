@@ -5,7 +5,13 @@ import {
   deleteLifeTasks,
   insertLifeTasks,
 } from "./db-cleanup";
+import { skipTop3Prompt } from "./life-top3";
 import { visible } from "./visible";
+
+// Focus opens "Pick today's 3" by itself once a day; not what these specs test.
+test.beforeEach(async ({ context, baseURL }) => {
+  await skipTop3Prompt(context, baseURL);
+});
 
 // Runs only with the local Supabase stack (E2E_SUPABASE=1), signed in by auth.setup.ts.
 // Tasks, projects and notes share a prefix; tags (no spaces allowed) another one.
@@ -71,11 +77,11 @@ test("Next: the sheet edits a task, the star adds it to Focus, done has Undo", a
   );
   await expect(visible(main.getByText(renamed, { exact: true }))).toBeVisible();
 
-  // Starred, it's on Focus too.
-  await page.goto("/life");
+  // Starred, it's on Focus too (all rows: other specs' tasks may come first).
+  await page.goto("/life?all=1");
   await expect(
     visible(
-      page.getByRole("region", { name: /^also on focus/i }).getByText(renamed),
+      page.getByRole("region", { name: /^also starred/i }).getByText(renamed),
     ),
   ).toBeVisible();
 });

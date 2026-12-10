@@ -193,6 +193,7 @@ function ItemForm({
       showFrom: kind === "schedule" ? showFrom || null : null,
       waitingFor: kind === "waiting" ? waitingFor || null : null,
       followUpDate: kind === "waiting" ? followUp || null : null,
+      repeat: task.repeat,
     };
   }
 
