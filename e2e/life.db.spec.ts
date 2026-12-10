@@ -73,7 +73,7 @@ test("capture saves to the inbox and keeps the sheet open", async ({
   await expect(visible(sheet.getByText(second))).toBeVisible();
 
   await sheet.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("link", { name: /Inbox · process/ }).click();
   await expect(page).toHaveURL(/\/life\/lists\/inbox$/);
   const main = page.getByRole("main");
   await expect(visible(main.getByText(first, { exact: true }))).toBeVisible();
