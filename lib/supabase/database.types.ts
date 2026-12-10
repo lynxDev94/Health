@@ -856,9 +856,9 @@ export type Database = {
           limits_prompt_hidden_until: string | null;
           payday_day: number;
           updated_at: string;
+          user_id: string;
           usual_salary_cents: number;
           usual_savings_cents: number;
-          user_id: string;
         };
         ComputedFields: never;
         Insert: {
@@ -866,18 +866,18 @@ export type Database = {
           limits_prompt_hidden_until?: string | null;
           payday_day: number;
           updated_at?: string;
+          user_id?: string;
           usual_salary_cents: number;
           usual_savings_cents: number;
-          user_id?: string;
         };
         Update: {
           created_at?: string;
           limits_prompt_hidden_until?: string | null;
           payday_day?: number;
           updated_at?: string;
+          user_id?: string;
           usual_salary_cents?: number;
           usual_savings_cents?: number;
-          user_id?: string;
         };
         Relationships: [];
       };
@@ -916,7 +916,15 @@ export type Database = {
           occurred_on?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "money_transactions_category_id_user_id_fkey";
+            columns: ["category_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_categories";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
       };
       planned_sessions: {
         Row: {
