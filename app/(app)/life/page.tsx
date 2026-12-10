@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 
 import { CompleteTaskButton } from "@/components/life/complete-task-button";
 import { LifeHeader, LifeTitle } from "@/components/life/life-header";
-import { TaskRow } from "@/components/life/task-row";
+import { preloadTaskSheet, WithTaskSheet } from "@/components/life/life-screen";
+import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
@@ -16,6 +17,7 @@ export const metadata: Metadata = { title: "Focus · Life" };
 export default async function FocusPage() {
   const user = await requireAppUser();
   const today = userToday(user);
+  preloadTaskSheet(user.id);
   const view = focusView(await getOpenLifeTasks(user.id), today);
 
   return (
@@ -50,16 +52,18 @@ export default async function FocusPage() {
           >
             Also on Focus · {view.also.length}
           </h2>
-          <ul className="flex flex-col">
-            {view.also.map(({ task, reason }) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                today={today}
-                detail={focusDetail(task, reason, today)}
-              />
-            ))}
-          </ul>
+          <WithTaskSheet userId={user.id}>
+            <ul className="flex flex-col">
+              {view.also.map(({ task, reason }) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  meta={focusDetail(task, reason, today)}
+                  star
+                />
+              ))}
+            </ul>
+          </WithTaskSheet>
         </section>
       ) : null}
     </>

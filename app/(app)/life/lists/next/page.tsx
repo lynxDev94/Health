@@ -1,0 +1,174 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { SegmentLink } from "@/components/food/food-log-tabs";
+import {
+  EmptyState,
+  LifeColumn,
+  LifeSubHeader,
+  ListTitle,
+  preloadTaskSheet,
+  TaskSection,
+  WithTaskSheet,
+} from "@/components/life/life-screen";
+import { TagFilter } from "@/components/life/tag-filter";
+import { TaskItem } from "@/components/life/task-item";
+import { requireAppUser } from "@/lib/auth/session";
+import type { IsoDate } from "@/lib/dates/iso-date";
+import { userToday } from "@/lib/dates/user-today";
+import { COMPLETED_DAYS } from "@/lib/life/constants";
+import { tagLabel, taskMeta } from "@/lib/life/format";
+import { nextHref, type NextQuery, parseNextQuery } from "@/lib/life/next-href";
+import {
+  getCompletedLifeTasks,
+  getLifeTags,
+  getOpenLifeTasks,
+  type LifeTask,
+} from "@/lib/life/queries";
+import { effectiveList } from "@/lib/rules/gtd/effective-list";
+import { groupBy } from "@/lib/rules/gtd/lists";
+
+export const metadata: Metadata = { title: "Next · Life" };
+
+/**
+ * Next (17b): what can be done now, grouped by project or by tag, filtered by tags
+ * (?tags=), with the last two weeks' done tasks on request (?done=1).
+ */
+export default async function NextPage({
+  searchParams,
+}: PageProps<"/life/lists/next">) {
+  const user = await requireAppUser();
+  const today = userToday(user);
+  preloadTaskSheet(user.id);
+  const query = parseNextQuery(await searchParams);
+  const [open, tags, completed] = await Promise.all([
+    getOpenLifeTasks(user.id),
+    getLifeTags(user.id),
+    query.done
+      ? getCompletedLifeTasks(user.id, daysAgo(COMPLETED_DAYS))
+      : Promise.resolve([]),
+  ]);
+
+  const onNext = (task: LifeTask) => effectiveList(task, today) === "next";
+  const matches = (task: LifeTask) =>
+    query.tags.length === 0 ||
+    task.tags.some((tag) => query.tags.includes(tag.toLowerCase()));
+  const tasks = open.filter((task) => onNext(task) && matches(task));
+  const done = completed.filter((task) => onNext(task) && matches(task));
+  const groups = groupTasks(tasks, query);
+
+  return (
+    <>
+      <LifeSubHeader backHref="/life/lists" backLabel="Lists" />
+      <LifeColumn>
+        <ListTitle title="Next" count={tasks.length} />
+        <div className="flex items-center gap-2">
+          <TagFilter tags={tags.map((tag) => tag.name)} query={query} />
+          <nav aria-label="Group by">
+            <ul className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+              <li>
+                <SegmentLink
+                  href={nextHref({ ...query, group: "project" })}
+                  current={query.group === "project"}
+                >
+                  Project
+                </SegmentLink>
+              </li>
+              <li>
+                <SegmentLink
+                  href={nextHref({ ...query, group: "tag" })}
+                  current={query.group === "tag"}
+                >
+                  Tag
+                </SegmentLink>
+              </li>
+            </ul>
+          </nav>
+        </div>
+
+        <WithTaskSheet userId={user.id}>
+          {groups.length === 0 ? (
+            <EmptyState>
+              {query.tags.length > 0
+                ? "Nothing to do with these tags."
+                : "Nothing in Next. Move tasks here from the Inbox or Someday."}
+            </EmptyState>
+          ) : (
+            groups.map((group, index) => (
+              <TaskSection
+                key={group.key}
+                id={`next-group-${index}`}
+                label={group.label}
+              >
+                {group.items.map((task) => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    meta={rowMeta(task, query, today)}
+                    star
+                  />
+                ))}
+              </TaskSection>
+            ))
+          )}
+          {done.length > 0 ? (
+            <TaskSection
+              id="next-done"
+              label={`Done · last ${COMPLETED_DAYS} days`}
+            >
+              {done.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  meta={taskMeta(task, today)}
+                />
+              ))}
+            </TaskSection>
+          ) : null}
+        </WithTaskSheet>
+
+        <Link
+          href={nextHref({ ...query, done: !query.done })}
+          className="flex min-h-11 items-center self-start text-[13px] font-semibold text-muted-foreground"
+        >
+          {query.done ? "Hide completed" : "Show completed"}
+        </Link>
+      </LifeColumn>
+    </>
+  );
+}
+
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+type Group = { key: string; label: string; items: LifeTask[] };
+
+function groupTasks(tasks: LifeTask[], query: NextQuery): Group[] {
+  if (query.group === "tag") {
+    return groupBy(tasks, (task) => task.tags, "").map(({ key, items }) => ({
+      key: key ? `tag:${key}` : "none",
+      label: key ? tagLabel(key) : "No tag",
+      items,
+    }));
+  }
+  const names = new Map(
+    tasks.map((task) => [task.projectId, task.projectName]),
+  );
+  return groupBy(
+    tasks,
+    (task) => (task.projectId ? [task.projectId] : []),
+    "",
+  ).map(({ key, items }) => ({
+    key: key || "none",
+    label: (key && names.get(key)) || "No project",
+    items,
+  }));
+}
+
+/** Under a project heading the project name is redundant; under a tag, the tag is. */
+function rowMeta(task: LifeTask, query: NextQuery, today: IsoDate): string {
+  if (query.group === "project")
+    return taskMeta({ ...task, projectName: null }, today);
+  return taskMeta({ ...task, tags: [] }, today);
+}

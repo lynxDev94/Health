@@ -386,3 +386,35 @@ Life is a second space in the same app (same sign-in, tokens and components), bu
 - **Focus (L1 version):** `lib/rules/gtd/focus.ts` builds today's top 3 and "also on Focus" (overdue, due today, scheduled for today, starred; never Someday or still-hidden Scheduled). Health's Today shows a Focus card (top 3, or the first three on Focus): the ring completes with a 5-second Undo, the card opens Life; it's hidden until Life has open tasks. **It is the last card on Today** (after the weigh-in tile), not under Add food as drawn: it can't have a fixed-size placeholder (hidden without tasks), so anywhere higher it would push the session and habit cards down while streaming in. A top 3 pick that moved to Someday or a later Scheduled day leaves Focus. One cached query (`getOpenLifeTasks`) feeds the card, the menu summary and Focus.
 - **Interim screens:** until L2–L5 ship, Lists shows open tasks grouped by list, Projects and Review say what's coming, and Capture saves a title to the inbox (Enter saves and keeps the sheet open; optimistic, a failed save puts the text back).
 - **Tests:** `focus.test.ts`, `spaces.test.ts`, `lib/life/format.test.ts`; `rls_check.sql` sections 19–20 (partner rows invisible and unchangeable, cross-user links refused, server-only columns, field checks, outsider and anon); `e2e/life.db.spec.ts` (switch and reopen, capture, Today's Focus card with Undo); the layout spec covers the Life screens. Today's header is now two rows, so its one-line check moved to the date and week row. `database.types.ts` was edited by hand for the new tables; regenerate it after the production migration.
+
+### Life (GTD) L2: lists, projects, notes, task sheet, search (2026-12-10)
+
+No migration: L2 is screens and server actions on the L1 tables.
+
+- **Lists hub (17a)** shows a tile per list with today's counts (`listCounts`: a Scheduled task counts as Next from its day) and Notes, then "By tag": the Next tasks' tags, each a link to Next filtered by it. Tags are managed on `/life/tags` (rename, delete after a second tap); new tags are made inline in the task sheet or note editor.
+- **List state lives in the URL:** Next's grouping (`?group=tag`), tag filter (`?tags=a,b`, any of them) and Show completed (`?done=1`, the last 14 days) are links and a sheet that pushes a URL (`lib/life/next-href.ts`), so the list renders on the server, survives Back and reload, and needs no client state. The same for Projects' Active / Someday / Done tabs (`?status=`) and Notes' and Search's `?q=`.
+- **Task sheet (19c) saves on Done; closing it discards.** One sheet per screen (`TaskSheetProvider` in `WithTaskSheet`) edits title, notes, Focus star, list, project, tags, due, show-from, and waiting-for / follow-up for Waiting. Saving field by field would mean a server round trip and a refresh per change, and a half-edited task (list changed, date not yet) in between. `normalizeTaskEdit` keeps list and dates consistent: a later show-from makes a task Scheduled (unless Someday), Scheduled without a later day becomes Next. Delete is a soft delete with Undo. The Repeat row comes with recurrence in L4.
+- **Someday is grouped by project** (the design's LEARNING / HOME / IDEAS headings are areas we don't have; projects are the closest grouping). Each row has "→ Next" with Undo.
+- **Waiting** splits into "Follow up today" (the follow-up day has come) and "Later". **Nudge** opens the phone's share sheet with a short message where there is one (cancelling still counts) and moves the follow-up 3 days on, with Undo. The design's "5 days" (how long it's been waiting) needs a `waiting_since` column: added with L3's migration.
+- **Scheduled** groups by this week, next week, then month, with a date block per task; tasks leave it on their day and show in Next and Focus.
+- **Projects (18a/b):** each shows "n next · done/total · by <aim date>", and an active project with nothing in Next shows "No next action" (`projectStats`). The project page lists its open tasks by list and has "Add task to <project>" (adds to Next, stays ready for the next one). New project and Project options are one form; deleting a project keeps its tasks and notes without a project (after a second tap).
+- **Notes (17f)** are Markdown, rendered on the server with `react-markdown` (no raw HTML; links open in a new tab with `noopener`; images show their alt text only, so a note can't load outside images). The list shows a plain-text preview (`notePreview`). Deleting a note goes back to Notes with Undo.
+- **Search** (`/life/search`, the round button in Life's headers) looks in task titles and notes (open and done), project names and notes, and note titles and bodies, with ILIKE. The text is escaped twice (`likePattern`): LIKE's `% _ \` become literal, then the value is quoted for PostgREST so commas and brackets can't change the filter.
+- **The Lists tab stays active** on Notes, Tags and Search (`also` on the nav item), since they open from Lists.
+- **Tests:** `lists.test.ts` (counts, follow-up state, scheduled groups, grouping, project stats), `task-edit.test.ts`, `next-href.test.ts`, `search-pattern.test.ts`, `note-preview.test.ts`, `format.test.ts`; `e2e/life-lists.db.spec.ts` (sheet edit, star to Focus, complete with Undo, tag filter and tag delete, Someday → Next, Nudge, Scheduled → Next, projects' no-next-action warning, notes with Markdown, search and delete with Undo); the layout spec covers the new screens.
+- **Review fixes:**
+  - **Bundle:** client components import `tagLabel` from the import-free `lib/life/tag-label.ts`. Pulling it from `format.ts` brought Zod in through `iso-date.ts`. `SearchLink` has its own file, so the header doesn't pull in the task sheet. Life routes went from about 200 kB to about 160 kB of gzipped first-load JS.
+  - **Loading:** list pages start the sheet's project and tag queries alongside the tasks (`preloadTaskSheet`).
+  - **Counts:** notes and per-project done counts are `count` queries, not rows. Tag uses read only the link rows. Deletes purge old soft-deleted rows in `after()`.
+  - **Freshness:** project and note create, edit and delete revalidate the app before redirecting.
+  - **Notes:** a new note whose tags fail to save opens its edit page, so Save again can't duplicate it. Note links are limited to http(s) and mailto.
+  - **Waiting:** a later show-from day no longer turns a Waiting task into Scheduled. Leaving Waiting clears who it waits for and the follow-up day.
+  - **Titles:** a title is always one line.
+  - **Taps:** Move, Nudge and Reopen ignore a second tap while saving.
+  - **Screen readers:** rows are described by their meta line, and star and reopen failures are announced.
+  - **Tags:** names can't contain `*`, which is PostgREST's wildcard.
+- **Accepted for now:**
+  - The task sheet waits for the save before closing. It is not optimistic, but there is one Done per edit.
+  - Setting tags is two requests, not a transaction. A failure leaves some links missing and reports "Couldn't save".
+  - "→ Next" clears a Someday task's show-from day, and Undo doesn't restore it.
+  - Search shows at most 50 tasks and 30 notes.

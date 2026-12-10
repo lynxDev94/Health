@@ -18,6 +18,8 @@ export type NavItem = {
   Icon: ComponentType<{ size?: number }>;
   /** active only on this exact path (a space's start page), not on pages under it */
   exact?: boolean;
+  /** other sections that belong to this item (Notes and Tags open from Lists) */
+  also?: readonly string[];
 };
 
 export const TODAY: NavItem = {
@@ -62,6 +64,7 @@ export const LIFE_LISTS: NavItem = {
   href: "/life/lists",
   label: "Lists",
   Icon: ListIcon,
+  also: ["/life/notes", "/life/tags", "/life/search"],
 };
 export const LIFE_PROJECTS: NavItem = {
   href: "/life/projects",
@@ -92,10 +95,12 @@ export const LIFE_SIDEBAR: NavItem[] = [
 
 /** `pathname` is null while it streams in (dynamic routes), so nothing is active yet. */
 export function isActivePath(
-  item: Pick<NavItem, "href" | "exact">,
+  item: Pick<NavItem, "href" | "exact" | "also">,
   pathname: string | null,
 ): boolean {
   if (pathname === null) return false;
   if (item.exact || item.href === "/") return pathname === item.href;
-  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+  return [item.href, ...(item.also ?? [])].some(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
+  );
 }

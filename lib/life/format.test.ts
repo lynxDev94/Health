@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { dueLabel, focusDetail, taskMeta } from "./format";
+import {
+  aimLabel,
+  dayBlock,
+  dayLabel,
+  dueLabel,
+  focusDetail,
+  followUpLabel,
+  monthLabel,
+  taskMeta,
+} from "./format";
 
 // Thursday
 const TODAY = "2026-12-10";
@@ -59,5 +68,43 @@ describe("focusDetail", () => {
 
   it("shows the usual line for starred tasks", () => {
     expect(focusDetail(base, "starred", TODAY)).toBe("Car sale · @home");
+  });
+});
+
+describe("followUpLabel", () => {
+  it.each([
+    ["2026-12-08", "follow up since Tue"],
+    ["2026-12-10", "follow up today"],
+    ["2026-12-11", "follow up tomorrow"],
+    ["2026-12-14", "follow up Mon 14"],
+  ])("%s → %s", (date, label) => {
+    expect(followUpLabel(date, TODAY)).toBe(label);
+  });
+});
+
+describe("dayBlock and monthLabel", () => {
+  it("splits a date into its day and weekday", () => {
+    expect(dayBlock("2026-12-11")).toEqual({ day: "11", weekday: "Fri" });
+  });
+
+  it("adds the year only for another year", () => {
+    expect(monthLabel("2026-12", TODAY)).toBe("December");
+    expect(monthLabel("2027-01", TODAY)).toBe("January 2027");
+  });
+});
+
+describe("aimLabel", () => {
+  it("adds the year only for another year", () => {
+    expect(aimLabel("2026-12-31", TODAY)).toBe("by 31 Dec");
+    expect(aimLabel("2027-03-01", TODAY)).toBe("by 1 Mar 2027");
+  });
+});
+
+describe("dayLabel", () => {
+  it("names recent days", () => {
+    expect(dayLabel(TODAY, TODAY)).toBe("today");
+    expect(dayLabel("2026-12-09", TODAY)).toBe("yesterday");
+    expect(dayLabel("2026-12-08", TODAY)).toBe("Tue");
+    expect(dayLabel("2026-11-28", TODAY)).toBe("28 Nov");
   });
 });

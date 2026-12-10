@@ -38,8 +38,16 @@ const SCREENS = [
   "/train/follow-along",
   "/life",
   "/life/lists",
+  "/life/lists/next",
+  "/life/lists/waiting",
+  "/life/lists/scheduled",
+  "/life/lists/someday",
+  "/life/notes",
   "/life/projects",
+  "/life/projects/new",
   "/life/review",
+  "/life/search?q=e2e",
+  "/life/tags",
 ] as const;
 
 const MD = 768;

@@ -1,10 +1,17 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { TASK_TITLE_MAX } from "@/lib/life/constants";
+import { isoDateSchema } from "@/lib/dates/iso-date";
+import { addDays } from "@/lib/dates/iso-date-math";
+import { userToday } from "@/lib/dates/user-today";
+import { NUDGE_DAYS, TASK_TITLE_MAX } from "@/lib/life/constants";
+import { setTagLinks } from "@/lib/life/tag-links";
+import { normalizeTaskEdit, taskEditSchema } from "@/lib/life/task-edit";
+import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -93,6 +100,222 @@ export async function captureTask(title: string): Promise<ActionResult> {
     .insert({ title: parsed.data, list: "inbox" });
   if (error) return { ok: false, error: SAVE_FAILED };
 
+  refresh();
+  return { ok: true };
+}
+
+/** Add to Focus / Remove from Focus (the star). */
+export async function setStarred(
+  taskId: string,
+  starred: boolean,
+): Promise<ActionResult> {
+  return updateOpenTask(taskId, { starred: starred === true });
+}
+
+const movableListSchema = z.enum(
+  LIFE_LISTS.filter((list) => list !== "scheduled") as [
+    "inbox",
+    "next",
+    "waiting",
+    "someday",
+  ],
+);
+
+/** Moves an open task to another list ("→ Next" on Someday, and its Undo). */
+export async function moveTask(
+  taskId: string,
+  list: string,
+): Promise<ActionResult> {
+  const parsed = movableListSchema.safeParse(list);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  return updateOpenTask(taskId, { list: parsed.data, show_from: null });
+}
+
+export type NudgeResult =
+  { ok: true; previous: string | null } | { ok: false; error: string };
+
+/** "I followed up": the next follow-up is NUDGE_DAYS from today. */
+export async function nudgeTask(taskId: string): Promise<NudgeResult> {
+  const id = taskIdSchema.safeParse(taskId);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  const { user, supabase } = await context();
+  const { data, error: readError } = await supabase
+    .from("life_tasks")
+    .select("follow_up_date")
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (readError || !data) return { ok: false, error: SAVE_FAILED };
+
+  const next = addDays(userToday(user), NUDGE_DAYS);
+  const result = await updateOpenTask(id.data, { follow_up_date: next });
+  return result.ok ? { ok: true, previous: data.follow_up_date } : result;
+}
+
+/** Undo for nudgeTask. */
+export async function setFollowUp(
+  taskId: string,
+  date: string | null,
+): Promise<ActionResult> {
+  const parsed = isoDateSchema.nullable().safeParse(date);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  return updateOpenTask(taskId, { follow_up_date: parsed.data });
+}
+
+export type TaskEditResult =
+  { ok: true } | { ok: false; error: string; field?: string };
+
+/** Saves the task sheet: every field at once, tags included. */
+export async function updateTask(
+  taskId: string,
+  edit: unknown,
+): Promise<TaskEditResult> {
+  const id = taskIdSchema.safeParse(taskId);
+  const parsed = taskEditSchema.safeParse(edit);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      error: issue?.message ?? "Check the fields.",
+      field: issue ? String(issue.path[0]) : undefined,
+    };
+  }
+  const { user, supabase } = await context();
+  const task = normalizeTaskEdit(parsed.data, userToday(user));
+
+  const { data, error } = await supabase
+    .from("life_tasks")
+    .update({
+      title: task.title,
+      notes: task.notes,
+      starred: task.starred,
+      list: task.list,
+      project_id: task.projectId,
+      due_date: task.dueDate,
+      show_from: task.showFrom,
+      waiting_for: task.waitingFor,
+      follow_up_date: task.followUpDate,
+    })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .select("id");
+  if (error?.code === FOREIGN_KEY_VIOLATION)
+    return {
+      ok: false,
+      error: "That project no longer exists.",
+      field: "projectId",
+    };
+  if (error || data.length === 0) return { ok: false, error: SAVE_FAILED };
+
+  const { error: tagError } = await setTagLinks(
+    supabase,
+    { table: "life_task_tags", column: "task_id" },
+    user.id,
+    id.data,
+    task.tagIds,
+  );
+  if (tagError) return { ok: false, error: SAVE_FAILED, field: "tagIds" };
+
+  refresh();
+  return { ok: true };
+}
+
+/** Deletes a task with Undo (restoreTask). Tasks deleted over a day ago go for good. */
+export async function deleteTask(taskId: string): Promise<ActionResult> {
+  const id = taskIdSchema.safeParse(taskId);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  const { user, supabase } = await context();
+  const { error } = await supabase
+    .from("life_tasks")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .is("deleted_at", null);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  // Purge earlier deletes (past their Undo) after the response; a failure changes nothing.
+  after(async () => {
+    await supabase
+      .from("life_tasks")
+      .delete()
+      .eq("user_id", user.id)
+      .lt("deleted_at", new Date(Date.now() - PURGE_AFTER_MS).toISOString());
+  });
+
+  refresh();
+  return { ok: true };
+}
+
+const PURGE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** Undo for deleteTask. */
+export async function restoreTask(taskId: string): Promise<ActionResult> {
+  const id = taskIdSchema.safeParse(taskId);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  const { user, supabase } = await context();
+  const { error } = await supabase
+    .from("life_tasks")
+    .update({ deleted_at: null })
+    .eq("id", id.data)
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+  refresh();
+  return { ok: true };
+}
+
+const addTaskSchema = z.object({
+  title: titleSchema,
+  projectId: z.uuid().nullable(),
+  list: movableListSchema,
+});
+
+/** A new task straight into a list, e.g. "Add task to Car sale" (Next, in that project). */
+export async function addTask(input: {
+  title: string;
+  projectId: string | null;
+  list: string;
+}): Promise<ActionResult> {
+  const parsed = addTaskSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid." };
+  }
+  const { supabase } = await context();
+  const { error } = await supabase.from("life_tasks").insert({
+    title: parsed.data.title,
+    project_id: parsed.data.projectId,
+    list: parsed.data.list,
+  });
+  if (error) return { ok: false, error: SAVE_FAILED };
+  refresh();
+  return { ok: true };
+}
+
+const FOREIGN_KEY_VIOLATION = "23503";
+
+type OpenTaskPatch = {
+  starred?: boolean;
+  list?: "inbox" | "next" | "waiting" | "someday";
+  show_from?: null;
+  follow_up_date?: string | null;
+};
+
+async function updateOpenTask(
+  taskId: string,
+  patch: OpenTaskPatch,
+): Promise<ActionResult> {
+  const id = taskIdSchema.safeParse(taskId);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  const { user, supabase } = await context();
+  const { error } = await supabase
+    .from("life_tasks")
+    .update(patch)
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .is("completed_at", null);
+  if (error) return { ok: false, error: SAVE_FAILED };
   refresh();
   return { ok: true };
 }

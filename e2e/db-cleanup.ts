@@ -48,6 +48,20 @@ export async function deleteLifeTasks(prefix: string): Promise<void> {
   });
 }
 
+/** Deletes the e2e user's Life projects, notes and tags whose name starts with `prefix`. */
+export async function deleteLifeItems(prefix: string): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const results = await Promise.all([
+      supabase.from("life_projects").delete().like("name", `${prefix}%`),
+      supabase.from("life_notes").delete().like("title", `${prefix}%`),
+      supabase.from("life_tags").delete().ilike("name", `${prefix}%`),
+    ]);
+    const failed = results.find((result) => result.error);
+    if (failed?.error)
+      throw new Error(`E2E cleanup failed: ${failed.error.message}`);
+  });
+}
+
 /** Adds Life tasks for the e2e user straight through the local API (test setup). */
 export async function insertLifeTasks(
   tasks: {
@@ -55,6 +69,9 @@ export async function insertLifeTasks(
     list?: string;
     starred?: boolean;
     due_date?: string;
+    show_from?: string;
+    waiting_for?: string;
+    follow_up_date?: string;
   }[],
 ): Promise<void> {
   await asE2eUser(async (supabase) => {
