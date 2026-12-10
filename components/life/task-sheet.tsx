@@ -1,18 +1,24 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, StickyNote, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
+  type Ref,
   useContext,
   useId,
   useRef,
   useState,
   useTransition,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { deleteTask, restoreTask, updateTask } from "@/app/(app)/life/actions";
+import {
+  convertTaskToNote,
+  undoConvertToNote,
+} from "@/app/(app)/life/notes/actions";
 import { StarIcon } from "@/components/icons";
 import { inputClass } from "@/components/ui/field";
 import { showUndoToast } from "@/components/ui/undo-toast";
@@ -24,11 +30,18 @@ import {
   WAITING_FOR_MAX,
 } from "@/lib/life/constants";
 import type { LifeProject, LifeTag, LifeTask } from "@/lib/life/queries";
+import {
+  isScheduleDate,
+  SCHEDULE_DATE_ERROR,
+  scheduleDefault,
+} from "@/lib/life/schedule-date";
 import type { TaskEdit } from "@/lib/life/task-edit";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import { cn } from "@/lib/utils";
 
 import type { ReorderGroup } from "./reorder-group";
+import { openDatePicker } from "./open-date-picker";
 import { RepeatField } from "./repeat-field";
 import { TaskChecklist } from "./task-checklist";
 import { TagPicker } from "./tag-picker";
@@ -54,10 +67,13 @@ export function useTaskSheet(): TaskSheetContext | null {
 export function TaskSheetProvider({
   projects,
   tags,
+  today,
   children,
 }: {
   projects: ProjectOption[];
   tags: LifeTag[];
+  /** the user's today: Scheduled needs a later day */
+  today: IsoDate;
   children: ReactNode;
 }) {
   const [opened, setOpened] = useState<{
@@ -91,7 +107,11 @@ export function TaskSheetProvider({
             projects={projects}
             tags={tags}
             group={opened?.group ?? null}
+            today={today}
             onDone={close}
+            checklistSettled={() =>
+              Promise.allSettled(checklistSaves.current).then(() => undefined)
+            }
             onChecklistSave={(save) => checklistSaves.current.push(save)}
           />
         ) : null}
@@ -122,14 +142,19 @@ function TaskForm({
   projects,
   tags: initialTags,
   group,
+  today,
   onDone,
+  checklistSettled,
   onChecklistSave,
 }: {
   task: LifeTask;
   projects: ProjectOption[];
   tags: LifeTag[];
   group: ReorderGroup | null;
+  today: IsoDate;
   onDone: () => void;
+  /** resolves once the checklist changes made in the sheet are saved */
+  checklistSettled: () => Promise<void>;
   onChecklistSave: (save: Promise<unknown>) => void;
 }) {
   const [edit, setEdit] = useState<TaskEdit>(() => editFrom(task));
@@ -138,6 +163,61 @@ function TaskForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ids = useId();
+  const showFromInput = useRef<HTMLInputElement>(null);
+  // List and day before Scheduled was picked: a missing or past day puts them back.
+  const before = useRef<Pick<TaskEdit, "list" | "showFrom">>({
+    list: task.list,
+    showFrom: task.showFrom,
+  });
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  // The picker opens by itself only for a tap: arrow keys pass Scheduled on their way.
+  const viaPointer = useRef(false);
+
+  /**
+   * Scheduled opens the date picker at once (tomorrow unless a later day is set), in
+   * the same tap; other lists just change.
+   */
+  function pickList(list: TaskEdit["list"]) {
+    setScheduleError(null);
+    if (list !== "scheduled") {
+      set("list", list);
+      return;
+    }
+    before.current = { list: edit.list, showFrom: edit.showFrom };
+    flushSync(() =>
+      setEdit((current) => ({
+        ...current,
+        list: "scheduled",
+        showFrom: scheduleDefault(current.showFrom, today),
+      })),
+    );
+    if (viaPointer.current) openDatePicker(showFromInput.current);
+    viaPointer.current = false;
+  }
+
+  /** Scheduled with no later day: back to the list it had, with the message. */
+  function keepPreviousList() {
+    const { list, showFrom } = before.current;
+    setEdit((current) => ({ ...current, list, showFrom }));
+    setScheduleError(SCHEDULE_DATE_ERROR);
+  }
+
+  function pickShowFrom(value: string | null) {
+    setScheduleError(null);
+    if (edit.list === "scheduled" && !isScheduleDate(value, today)) {
+      keepPreviousList();
+      return;
+    }
+    set("showFrom", value);
+  }
+
+  /** Picked Scheduled, or changed a Scheduled task's day, in this sheet. */
+  const isChangingSchedule = (current: TaskEdit) =>
+    current.list === "scheduled" &&
+    (task.list !== "scheduled" || current.showFrom !== task.showFrom);
+  /** …without a later day. A task whose day has come still saves as it is. */
+  const badSchedule = (current: TaskEdit) =>
+    isChangingSchedule(current) && !isScheduleDate(current.showFrom, today);
 
   function set<K extends keyof TaskEdit>(key: K, value: TaskEdit[K]) {
     setEdit((current) => ({ ...current, [key]: value }));
@@ -145,10 +225,37 @@ function TaskForm({
 
   function save() {
     setError(null);
+    if (badSchedule(edit)) {
+      keepPreviousList();
+      return;
+    }
     startTransition(async () => {
       const result = await updateTask(task.id, edit);
       if (result.ok) onDone();
       else setError(result.error);
+    });
+  }
+
+  function convert() {
+    setError(null);
+    startTransition(async () => {
+      // The note takes the checklist as saved: let ticks made just now land first.
+      await checklistSettled();
+      const result = await convertTaskToNote(task.id, {
+        title: edit.title,
+        body: edit.notes ?? "",
+        projectId: edit.projectId,
+        tagIds: edit.tagIds,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onDone();
+      showUndoToast(
+        `Converted to note: ${edit.title.replace(/\s+/g, " ").trim()}`,
+        () => undoConvertToNote(task.id, result.noteId),
+      );
     });
   }
 
@@ -171,6 +278,8 @@ function TaskForm({
 
   return (
     <form
+      // The checks are ours (Scheduled's day, field errors): no native bubbles.
+      noValidate
       className="flex flex-col gap-3.5"
       onSubmit={(event) => {
         event.preventDefault();
@@ -226,8 +335,10 @@ function TaskForm({
           <select
             id={field("list")}
             value={edit.list}
+            onPointerDown={() => (viaPointer.current = true)}
+            onKeyDown={() => (viaPointer.current = false)}
             onChange={(event) =>
-              set("list", event.target.value as TaskEdit["list"])
+              pickList(event.target.value as TaskEdit["list"])
             }
             className={ROW_INPUT}
           >
@@ -265,7 +376,13 @@ function TaskForm({
             id={field("show")}
             value={edit.showFrom}
             emptyLabel="Now"
-            onChange={(value) => set("showFrom", value)}
+            min={
+              isChangingSchedule(edit)
+                ? scheduleDefault(null, today)
+                : undefined
+            }
+            inputRef={showFromInput}
+            onChange={pickShowFrom}
           />
         </Row>
         <RepeatField
@@ -298,6 +415,15 @@ function TaskForm({
         ) : null}
       </div>
 
+      {scheduleError ? (
+        <p
+          role="alert"
+          className="-mt-1.5 text-[13px] font-semibold text-destructive"
+        >
+          {scheduleError}
+        </p>
+      ) : null}
+
       <TagPicker
         tags={tags}
         selected={edit.tagIds}
@@ -319,6 +445,15 @@ function TaskForm({
         className="h-14 rounded-button bg-primary font-display text-xl font-bold tracking-[0.04em] text-primary-foreground uppercase disabled:opacity-60"
       >
         Done
+      </button>
+      <button
+        type="button"
+        onClick={convert}
+        disabled={pending}
+        className="flex h-12 items-center justify-center gap-2 rounded-button bg-muted text-[15px] font-semibold"
+      >
+        <StickyNote size={18} aria-hidden="true" />
+        Convert to note
       </button>
       <button
         type="button"
@@ -492,11 +627,15 @@ function DateInput({
   id,
   value,
   emptyLabel = "None",
+  min,
+  inputRef,
   onChange,
 }: {
   id: string;
   value: string | null;
   emptyLabel?: string;
+  min?: string;
+  inputRef?: Ref<HTMLInputElement>;
   onChange: (value: string | null) => void;
 }) {
   return (
@@ -511,9 +650,11 @@ function DateInput({
           </span>
         ) : null}
         <input
+          ref={inputRef}
           id={id}
           type="date"
           value={value ?? ""}
+          min={min}
           onChange={(event) => onChange(event.target.value || null)}
           className={cn(
             "min-h-11 bg-transparent text-right text-[15px] text-foreground outline-none",

@@ -52,7 +52,7 @@ export default async function ScheduledPage() {
         <ListTitle
           title="Scheduled"
           count={tasks.length}
-          subtitle="Hidden until their day, then they move to Next and Focus."
+          subtitle="Hidden until their date, then they show up in Next."
         />
         <WithTaskSheet userId={user.id}>
           {groups.length === 0 ? (

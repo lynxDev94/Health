@@ -2,6 +2,8 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { requireAppUser } from "@/lib/auth/session";
+import { userToday } from "@/lib/dates/user-today";
 import { getLifeProjects, getLifeTags } from "@/lib/life/queries";
 
 import { SearchLink } from "./search-link";
@@ -90,12 +92,14 @@ export async function WithTaskSheet({
   userId: string;
   children: ReactNode;
 }) {
-  const [projects, tags] = await Promise.all([
+  const [projects, tags, user] = await Promise.all([
     getLifeProjects(userId),
     getLifeTags(userId),
+    requireAppUser(),
   ]);
   return (
     <TaskSheetProvider
+      today={userToday(user)}
       projects={projects.map(({ id, name, status }) => ({ id, name, status }))}
       tags={tags}
     >
