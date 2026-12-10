@@ -36,6 +36,10 @@ const SCREENS = [
   "/coach",
   "/exercises/barbell-bench-press",
   "/train/follow-along",
+  "/life",
+  "/life/lists",
+  "/life/projects",
+  "/life/review",
 ] as const;
 
 const MD = 768;
@@ -195,13 +199,16 @@ test.describe("375 details", () => {
     for (const count of lines) expect(count).toBe(1);
   });
 
-  test("Today's header stays on one line", async ({ page }) => {
+  test("Today's date and week line stays on one line", async ({ page }) => {
     await page.goto("/");
     const header = visible(page.locator("main > header")).first();
     await expect(header).toContainText(/Week \d+/);
-    const box = await header.boundingBox();
-    // One row: the 44px settings button sets the height.
-    expect(box?.height ?? 0).toBeLessThanOrEqual(48);
+    // Under the space title: the date on the left, "Week n · x of y sessions" right.
+    const row = visible(
+      page.locator("main > header > div:has(> time)"),
+    ).first();
+    const box = await row.boundingBox();
+    expect(box?.height ?? 0).toBeLessThanOrEqual(32);
   });
 
   test("the swap list fits 375px with a verdict on every row", async ({

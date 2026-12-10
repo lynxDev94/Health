@@ -1237,6 +1237,203 @@ begin
 end $$;
 reset role;
 
+-- 19. Life (GTD): the partner (e5) has a project, a tag, a tagged task and a note; a1 must not
+--     see or change them, and can't link its own rows to them (composite foreign keys).
+insert into public.life_projects (id, user_id, name)
+values ('00000000-0000-4000-8000-0000000016a1', '00000000-0000-4000-8000-0000000000e5', 'Partner project');
+insert into public.life_tags (id, user_id, name)
+values ('00000000-0000-4000-8000-0000000016a2', '00000000-0000-4000-8000-0000000000e5', 'phone');
+insert into public.life_tasks (id, user_id, title, list, project_id)
+values ('00000000-0000-4000-8000-0000000016a3', '00000000-0000-4000-8000-0000000000e5', 'Partner task', 'next', '00000000-0000-4000-8000-0000000016a1');
+insert into public.life_task_tags (task_id, tag_id, user_id)
+values ('00000000-0000-4000-8000-0000000016a3', '00000000-0000-4000-8000-0000000016a2', '00000000-0000-4000-8000-0000000000e5');
+insert into public.life_notes (id, user_id, title, body)
+values ('00000000-0000-4000-8000-0000000016a4', '00000000-0000-4000-8000-0000000000e5', 'Partner note', 'private');
+insert into public.life_note_tags (note_id, tag_id, user_id)
+values ('00000000-0000-4000-8000-0000000016a4', '00000000-0000-4000-8000-0000000016a2', '00000000-0000-4000-8000-0000000000e5');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int; own_task uuid; own_tag uuid; own_note uuid;
+begin
+  select count(*) into n from public.life_projects;
+  if n <> 0 then raise exception 'FAIL: a1 sees % life projects of another user', n; end if;
+  select count(*) into n from public.life_tags;
+  if n <> 0 then raise exception 'FAIL: a1 sees % life tags of another user', n; end if;
+  select count(*) into n from public.life_tasks;
+  if n <> 0 then raise exception 'FAIL: a1 sees % life tasks of another user', n; end if;
+  select count(*) into n from public.life_task_tags;
+  if n <> 0 then raise exception 'FAIL: a1 sees % life task tags of another user', n; end if;
+  select count(*) into n from public.life_notes;
+  if n <> 0 then raise exception 'FAIL: a1 sees % life notes of another user', n; end if;
+  select count(*) into n from public.life_note_tags;
+  if n <> 0 then raise exception 'FAIL: a1 sees % life note tags of another user', n; end if;
+
+  update public.life_tasks set completed_at = now() where id = '00000000-0000-4000-8000-0000000016a3';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 completed the partner''s task'; end if;
+  update public.life_projects set name = 'mine' where id = '00000000-0000-4000-8000-0000000016a1';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 renamed the partner''s project'; end if;
+  update public.life_notes set body = 'mine' where id = '00000000-0000-4000-8000-0000000016a4';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 edited the partner''s note'; end if;
+  delete from public.life_task_tags where task_id = '00000000-0000-4000-8000-0000000016a3';
+  delete from public.life_note_tags where note_id = '00000000-0000-4000-8000-0000000016a4';
+  delete from public.life_tasks where id = '00000000-0000-4000-8000-0000000016a3';
+  delete from public.life_notes where id = '00000000-0000-4000-8000-0000000016a4';
+  delete from public.life_tags where id = '00000000-0000-4000-8000-0000000016a2';
+  delete from public.life_projects where id = '00000000-0000-4000-8000-0000000016a1';
+
+  -- a1's own rows work.
+  insert into public.life_tasks (title) values ('Own task') returning id into own_task;
+  insert into public.life_tags (name) values ('computer') returning id into own_tag;
+  insert into public.life_task_tags (task_id, tag_id) values (own_task, own_tag);
+  insert into public.life_notes (title) values ('Own note') returning id into own_note;
+  insert into public.life_note_tags (note_id, tag_id) values (own_note, own_tag);
+
+  -- Rows in the partner's name: refused by the column grant (user_id isn't insertable),
+  -- before the policy's user_id check would run.
+  begin
+    insert into public.life_tasks (user_id, title)
+    values ('00000000-0000-4000-8000-0000000000e5', 'planted');
+    raise exception 'FAIL: a1 created a task for the partner';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Links to the partner's project, tag, task or note.
+  begin
+    insert into public.life_tasks (title, project_id) values ('x', '00000000-0000-4000-8000-0000000016a1');
+    raise exception 'FAIL: a1 put a task in the partner''s project';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    update public.life_tasks set project_id = '00000000-0000-4000-8000-0000000016a1' where id = own_task;
+    raise exception 'FAIL: a1 moved a task into the partner''s project';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_notes (title, project_id) values ('x', '00000000-0000-4000-8000-0000000016a1');
+    raise exception 'FAIL: a1 put a note in the partner''s project';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_task_tags (task_id, tag_id) values (own_task, '00000000-0000-4000-8000-0000000016a2');
+    raise exception 'FAIL: a1 used the partner''s tag';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_task_tags (task_id, tag_id) values ('00000000-0000-4000-8000-0000000016a3', own_tag);
+    raise exception 'FAIL: a1 tagged the partner''s task';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_note_tags (note_id, tag_id) values ('00000000-0000-4000-8000-0000000016a4', own_tag);
+    raise exception 'FAIL: a1 tagged the partner''s note';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_note_tags (note_id, tag_id) values (own_note, '00000000-0000-4000-8000-0000000016a2');
+    raise exception 'FAIL: a1 put the partner''s tag on its note';
+  exception when foreign_key_violation then null;
+  end;
+
+  -- Columns only the database (or its functions) set.
+  begin
+    insert into public.life_tasks (title, source) values ('x', 'shortcut');
+    raise exception 'FAIL: a1 set a task''s source';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.life_tasks set repeated_from = own_task where id = own_task;
+    raise exception 'FAIL: a1 set repeated_from';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.life_tasks set created_at = now() - interval '1 year' where id = own_task;
+    raise exception 'FAIL: a1 rewrote a task''s created_at';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Field rules: scheduled needs a date; repeat fields match their kind; top 3 is per day.
+  begin
+    insert into public.life_tasks (title, list) values ('x', 'scheduled');
+    raise exception 'FAIL: a scheduled task without show_from was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.life_tasks (title, repeat_kind) values ('x', 'weekly');
+    raise exception 'FAIL: a weekly repeat without weekdays was accepted';
+  exception when check_violation then null;
+  end;
+  insert into public.life_tasks (title, list, top3_rank, top3_date) values ('Top one', 'next', 1, current_date);
+  begin
+    insert into public.life_tasks (title, list, top3_rank, top3_date) values ('Top two', 'next', 1, current_date);
+    raise exception 'FAIL: two open tasks share top 3 rank 1 on one day';
+  exception when unique_violation then null;
+  end;
+end $$;
+reset role;
+
+-- 19a. The partner's Life rows survived a1's updates and deletes.
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000016a3' and completed_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s task changed or disappeared'; end if;
+  select count(*) into n from public.life_projects where name = 'Partner project';
+  if n <> 1 then raise exception 'FAIL: the partner''s project changed or disappeared'; end if;
+  select count(*) into n from public.life_task_tags where task_id = '00000000-0000-4000-8000-0000000016a3';
+  if n <> 1 then raise exception 'FAIL: the partner''s task tag disappeared'; end if;
+  select count(*) into n from public.life_notes where body = 'private';
+  if n <> 1 then raise exception 'FAIL: the partner''s note changed or disappeared'; end if;
+  select count(*) into n from public.life_tags where id = '00000000-0000-4000-8000-0000000016a2';
+  if n <> 1 then raise exception 'FAIL: the partner''s tag disappeared'; end if;
+  select count(*) into n from public.life_note_tags where note_id = '00000000-0000-4000-8000-0000000016a4';
+  if n <> 1 then raise exception 'FAIL: the partner''s note tag disappeared'; end if;
+end $$;
+
+-- 20. Outsider and anon: no Life rows, no writes.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_tasks;
+  if n <> 0 then raise exception 'FAIL: outsider sees % life tasks', n; end if;
+  select count(*) into n from public.life_notes;
+  if n <> 0 then raise exception 'FAIL: outsider sees % life notes', n; end if;
+  begin
+    insert into public.life_tasks (title) values ('x');
+    raise exception 'FAIL: outsider created a task';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.life_projects (name) values ('x');
+    raise exception 'FAIL: outsider created a project';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.life_tasks;
+    raise exception 'FAIL: anon can query life_tasks';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.life_notes;
+    raise exception 'FAIL: anon can query life_notes';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

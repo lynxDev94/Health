@@ -37,6 +37,32 @@ export async function deleteMealsWithItem(prefix: string): Promise<void> {
   });
 }
 
+/** Deletes the e2e user's Life tasks whose title starts with `prefix`. */
+export async function deleteLifeTasks(prefix: string): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { error } = await supabase
+      .from("life_tasks")
+      .delete()
+      .like("title", `${prefix}%`);
+    if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+  });
+}
+
+/** Adds Life tasks for the e2e user straight through the local API (test setup). */
+export async function insertLifeTasks(
+  tasks: {
+    title: string;
+    list?: string;
+    starred?: boolean;
+    due_date?: string;
+  }[],
+): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const { error } = await supabase.from("life_tasks").insert(tasks);
+    if (error) throw new Error(`E2E setup failed: ${error.message}`);
+  });
+}
+
 async function asE2eUser(
   run: (supabase: SupabaseClient) => Promise<void>,
 ): Promise<void> {

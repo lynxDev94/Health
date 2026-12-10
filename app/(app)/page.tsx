@@ -10,6 +10,7 @@ import {
   TodaySession,
   TodaySessionSkeleton,
 } from "@/components/today/session-card";
+import { TodayFocus } from "@/components/today/focus-card";
 import { TodayFood } from "@/components/today/today-food";
 import {
   TodayHabits,
@@ -63,6 +64,10 @@ export default async function TodayPage() {
           </Suspense>
           <Suspense fallback={null}>
             <WeighInTile userId={user.id} today={today} />
+          </Suspense>
+          {/* Last on the page: it streams in without pushing the session or habits down. */}
+          <Suspense fallback={null}>
+            <TodayFocus userId={user.id} today={today} />
           </Suspense>
         </Column>
       </Columns>

@@ -3,21 +3,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { CameraIcon } from "@/components/icons";
+import { CameraIcon, PlusIcon } from "@/components/icons";
+import { openCaptureSheet } from "@/components/life/capture-sheet";
+import { spaceOfPath } from "@/lib/spaces/spaces";
 import { cn } from "@/lib/utils";
 
 import {
-  CALENDAR,
-  COACH,
-  FOOD_LOG,
-  HABITS,
+  HEALTH_SIDEBAR,
   isActivePath,
+  LIFE_SIDEBAR,
   type NavItem,
-  TODAY,
-  TRAIN,
 } from "./nav-items";
 
-const ITEMS: NavItem[] = [TODAY, TRAIN, CALENDAR, FOOD_LOG, HABITS, COACH];
+const SECTIONS: { label: string; items: NavItem[] }[] = [
+  { label: "Health", items: HEALTH_SIDEBAR },
+  { label: "Life", items: LIFE_SIDEBAR },
+];
+
+const PRIMARY_CLASS =
+  "flex size-13 items-center justify-center gap-2 rounded-button bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90 lg:h-13 lg:w-full";
 
 type SidebarProps = {
   /** first letter of the name; null while the session loads */
@@ -39,7 +43,9 @@ export function SidebarView({
   pathname,
 }: SidebarProps & { pathname: string | null }) {
   const settingsActive =
-    isActivePath("/settings", pathname) || isActivePath("/body", pathname);
+    isActivePath({ href: "/settings" }, pathname) ||
+    isActivePath({ href: "/body" }, pathname);
+  const life = pathname !== null && spaceOfPath(pathname) === "life";
 
   return (
     <nav
@@ -47,25 +53,47 @@ export function SidebarView({
       className="fixed inset-y-0 left-0 z-10 hidden w-[calc(5rem+env(safe-area-inset-left))] flex-col gap-6 border-r border-border bg-surface pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:flex lg:w-[calc(15rem+env(safe-area-inset-left))]"
     >
       <div className="flex justify-center px-3 lg:px-4">
-        <Link
-          href="/food/new"
-          title="Add food"
-          className="flex size-13 items-center justify-center gap-2 rounded-button bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90 lg:h-13 lg:w-full"
-        >
-          <CameraIcon size={22} strokeWidth={2.2} />
-          <span className="sr-only lg:not-sr-only">Add food</span>
-        </Link>
+        {/* The primary action follows the space on screen. */}
+        {life ? (
+          <button
+            type="button"
+            onClick={openCaptureSheet}
+            title="Capture"
+            className={PRIMARY_CLASS}
+          >
+            <PlusIcon size={22} strokeWidth={2.2} />
+            <span className="sr-only lg:not-sr-only">Capture</span>
+          </button>
+        ) : (
+          <Link href="/food/new" title="Add food" className={PRIMARY_CLASS}>
+            <CameraIcon size={22} strokeWidth={2.2} />
+            <span className="sr-only lg:not-sr-only">Add food</span>
+          </Link>
+        )}
       </div>
 
-      <ul className="flex flex-1 flex-col gap-1 px-3 lg:px-4">
-        {ITEMS.map((item) => (
-          <SidebarLink
-            key={item.href}
-            item={item}
-            active={isActivePath(item.href, pathname)}
-          />
+      <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 lg:px-4">
+        {SECTIONS.map((section) => (
+          <section
+            key={section.label}
+            aria-label={section.label}
+            className="flex flex-col gap-1 border-t border-border pt-3 first:border-t-0 first:pt-0"
+          >
+            <h2 className="sr-only px-3 text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase lg:not-sr-only lg:pb-1">
+              {section.label}
+            </h2>
+            <ul className="flex flex-col gap-1">
+              {section.items.map((item) => (
+                <SidebarLink
+                  key={item.href}
+                  item={item}
+                  active={isActivePath(item, pathname)}
+                />
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
 
       <div className="px-3 lg:px-4">
         <Link

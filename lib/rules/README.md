@@ -36,3 +36,6 @@ Business rules as pure TypeScript functions. Numbers the app shows (targets, str
   - `milestones.ts`: 5 kg marks and goal progress.
   - `adjustment.ts`: the 4-week calorie check-in.
   - `weigh-in-due.ts`: when the weigh-in tile shows.
+- `gtd/`:
+  - `effective-list.ts`: a scheduled task counts as Next from its show-from day.
+  - `focus.ts`: today's top 3 and the rest of Focus, and the Today card preview.

@@ -5,16 +5,27 @@ import {
   CalendarIcon,
   ChatIcon,
   DumbbellIcon,
+  FolderIcon,
   HomeIcon,
+  ListIcon,
+  ReviewIcon,
+  StarIcon,
 } from "@/components/icons";
 
 export type NavItem = {
   href: string;
   label: string;
   Icon: ComponentType<{ size?: number }>;
+  /** active only on this exact path (a space's start page), not on pages under it */
+  exact?: boolean;
 };
 
-export const TODAY: NavItem = { href: "/", label: "Today", Icon: HomeIcon };
+export const TODAY: NavItem = {
+  href: "/",
+  label: "Today",
+  Icon: HomeIcon,
+  exact: true,
+};
 export const TRAIN: NavItem = {
   href: "/train",
   label: "Train",
@@ -41,9 +52,50 @@ export const HABITS: NavItem = {
   Icon: ListChecks,
 };
 
+export const LIFE_FOCUS: NavItem = {
+  href: "/life",
+  label: "Focus",
+  Icon: StarIcon,
+  exact: true,
+};
+export const LIFE_LISTS: NavItem = {
+  href: "/life/lists",
+  label: "Lists",
+  Icon: ListIcon,
+};
+export const LIFE_PROJECTS: NavItem = {
+  href: "/life/projects",
+  label: "Projects",
+  Icon: FolderIcon,
+};
+export const LIFE_REVIEW: NavItem = {
+  href: "/life/review",
+  label: "Review",
+  Icon: ReviewIcon,
+};
+
+/** Sidebar sections (md up), one per space. */
+export const HEALTH_SIDEBAR: NavItem[] = [
+  TODAY,
+  TRAIN,
+  CALENDAR,
+  FOOD_LOG,
+  HABITS,
+  COACH,
+];
+export const LIFE_SIDEBAR: NavItem[] = [
+  LIFE_FOCUS,
+  LIFE_LISTS,
+  LIFE_PROJECTS,
+  LIFE_REVIEW,
+];
+
 /** `pathname` is null while it streams in (dynamic routes), so nothing is active yet. */
-export function isActivePath(href: string, pathname: string | null): boolean {
+export function isActivePath(
+  item: Pick<NavItem, "href" | "exact">,
+  pathname: string | null,
+): boolean {
   if (pathname === null) return false;
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  if (item.exact || item.href === "/") return pathname === item.href;
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
