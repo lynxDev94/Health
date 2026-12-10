@@ -40,21 +40,32 @@ export function warmUpScanner(): void {
   void accessToken();
 }
 
-/** Sends a resized photo (JPEG body) to the Python API. */
+/** Longest "Fix with a hint" the API takes. */
+export const HINT_MAX = 200;
+
+/**
+ * Sends a resized photo (JPEG body) to the Python API. A hint ("it's chicken") goes in a
+ * percent-encoded header, never in the URL (URLs end up in request logs).
+ */
 export function scanImage(
   image: Blob,
   kind: Exclude<ScanKind, "text">,
   signal?: AbortSignal,
+  hint?: string,
 ): Promise<ScanOutcome> {
   const url = `/api/py/food/scan/image?kind=${kind}`;
-  return post(url, image, "image/jpeg", signal);
+  const headers: Record<string, string> = hint
+    ? { "X-Scan-Hint": encodeURIComponent(hint.toWellFormed()) }
+    : {};
+  return post(url, image, "image/jpeg", signal, headers);
 }
 
 export function scanText(
   text: string,
   signal?: AbortSignal,
+  hint?: string,
 ): Promise<ScanOutcome> {
-  const body = JSON.stringify({ text });
+  const body = JSON.stringify(hint ? { text, hint } : { text });
   return post("/api/py/food/scan/text", body, "application/json", signal);
 }
 
@@ -63,6 +74,7 @@ async function post(
   body: Blob | string,
   contentType: string,
   signal?: AbortSignal,
+  headers: Record<string, string> = {},
 ): Promise<ScanOutcome> {
   let response = await send(
     url,
@@ -70,6 +82,7 @@ async function post(
     contentType,
     await accessToken(),
     signal,
+    headers,
   );
   if (response instanceof Response && response.status === 401) {
     response = await send(
@@ -78,6 +91,7 @@ async function post(
       contentType,
       await accessToken(true),
       signal,
+      headers,
     );
   }
   if (!(response instanceof Response)) return response;
@@ -104,6 +118,7 @@ async function send(
   contentType: string,
   bearer: string | null,
   signal?: AbortSignal,
+  headers: Record<string, string> = {},
 ): Promise<Response | ScanOutcome> {
   if (!bearer)
     return failure(
@@ -116,6 +131,7 @@ async function send(
       method: "POST",
       body,
       headers: {
+        ...headers,
         Authorization: `Bearer ${bearer}`,
         "Content-Type": contentType,
       },

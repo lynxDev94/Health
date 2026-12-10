@@ -63,6 +63,7 @@ export default async function AddFoodPage({
             proteinLeft={targets ? targets.proteinG - eaten.protein : null}
           />
           <AddFood
+            userId={user.id}
             date={date}
             today={today}
             yesterday={addDays(today, -1)}

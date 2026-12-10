@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, Info, Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useAction } from "@/components/calendar/use-action";
 import { Column, Columns } from "@/components/layout/columns";
@@ -9,6 +9,7 @@ import { Chip } from "@/components/ui/chip";
 import { inputClass } from "@/components/ui/field";
 import {
   type DraftItem,
+  ITEM_NAME_MAX,
   linkedScanId,
   type LoggableSource,
   MAX_ITEMS,
@@ -25,8 +26,9 @@ import { logMeal } from "@/app/(app)/food/actions";
 
 import { GramsStepper } from "./grams-stepper";
 import { type FormItem, ItemForm } from "./item-form";
+import { useEstimate } from "./use-estimate";
 
-type EditorItem = FormItem & { editing: boolean };
+type EditorItem = FormItem & { editing: boolean; renaming?: boolean };
 
 type MealEditorProps = {
   date: string;
@@ -41,6 +43,12 @@ type MealEditorProps = {
   savedName: string | null;
   /** the AI scan the items came from; stored with the meal */
   foodScanId?: string | null;
+  /** AI scan results: each item offers "Rename" with a fresh estimate at the same grams */
+  allowRename?: boolean;
+  /** every change to the items or the meal (the scan keeps a draft for "Resume") */
+  onChange?: (items: FormItem[], mealType: MealType) => void;
+  /** Save to log was tapped (the scan drops its draft; a failed save brings it back) */
+  onSubmit?: () => void;
 };
 
 let nextKey = 0;
@@ -58,6 +66,26 @@ export function MealEditor(props: MealEditorProps) {
   const [saveName, setSaveName] = useState(props.savedName ?? "");
   const { pending, error, run } = useAction();
 
+  // Reported after each change, and again after a failed save (onSubmit dropped it).
+  // Not while saving or after a save went through (the page is leaving).
+  const [submitted, setSubmitted] = useState(false);
+  const { onChange } = props;
+  useEffect(() => {
+    if (submitted && !error) return;
+    onChange?.(
+      items.map((item): FormItem => ({
+        key: item.key,
+        name: item.name,
+        grams: item.grams,
+        per100: item.per100,
+        barcode: item.barcode,
+        confidence: item.confidence,
+        scanId: item.scanId,
+      })),
+      mealType,
+    );
+  }, [items, mealType, error, submitted, onChange]);
+
   const totals = items.reduce<Macros>((sum, item) => {
     const t = scalePer100(item.per100, item.grams);
     return {
@@ -67,7 +95,7 @@ export function MealEditor(props: MealEditorProps) {
       fat: sum.fat + t.fat,
     };
   }, EMPTY);
-  const editing = items.some((item) => item.editing);
+  const editing = items.some((item) => item.editing || item.renaming);
   const canSave =
     items.length > 0 && !editing && (!save || saveName.trim() !== "");
   const foodScanId = linkedScanId(
@@ -83,7 +111,9 @@ export function MealEditor(props: MealEditorProps) {
   const remove = (key: string) =>
     setItems((list) => list.filter((item) => item.key !== key));
 
-  const submit = () =>
+  const submit = () => {
+    setSubmitted(true);
+    props.onSubmit?.();
     run(() =>
       logMeal({
         date: props.date,
@@ -99,6 +129,7 @@ export function MealEditor(props: MealEditorProps) {
         foodScanId,
       }),
     );
+  };
 
   // lg up: totals and items on the left, meal type and Save on the right.
   return (
@@ -121,7 +152,16 @@ export function MealEditor(props: MealEditorProps) {
           {items.length > 0 ? (
             <ul className="rounded-[18px] bg-surface px-3.5 py-0.5">
               {items.map((item) =>
-                item.editing ? (
+                item.renaming ? (
+                  <RenameRow
+                    key={item.key}
+                    item={item}
+                    onDone={(change) =>
+                      update(item.key, { ...change, renaming: false })
+                    }
+                    onCancel={() => update(item.key, { renaming: false })}
+                  />
+                ) : item.editing ? (
                   <ItemForm
                     key={item.key}
                     item={item}
@@ -141,6 +181,11 @@ export function MealEditor(props: MealEditorProps) {
                     item={item}
                     onGrams={(grams) => update(item.key, { grams })}
                     onEdit={() => update(item.key, { editing: true })}
+                    onRename={
+                      props.allowRename
+                        ? () => update(item.key, { renaming: true })
+                        : undefined
+                    }
                     onRemove={() => remove(item.key)}
                   />
                 ),
@@ -281,11 +326,13 @@ function ItemRow({
   item,
   onGrams,
   onEdit,
+  onRename,
   onRemove,
 }: {
   item: EditorItem;
   onGrams: (grams: number) => void;
   onEdit: () => void;
+  onRename?: () => void;
   onRemove: () => void;
 }) {
   const totals = scalePer100(item.per100, item.grams);
@@ -308,6 +355,16 @@ function ItemRow({
       <div className="flex items-center gap-1 md:contents">
         <GramsStepper name={item.name} grams={item.grams} onChange={onGrams} />
         <div className="ml-auto flex md:ml-0">
+          {onRename ? (
+            <button
+              type="button"
+              onClick={onRename}
+              aria-label={`Rename: ${item.name}`}
+              className="min-h-11 px-2 text-xs font-semibold text-primary-text"
+            >
+              Rename
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onEdit}
@@ -324,6 +381,103 @@ function ItemRow({
           </button>
         </div>
       </div>
+    </li>
+  );
+}
+
+/**
+ * "Rename" on a scanned item (the AI got the food wrong): a new name and a fresh text
+ * estimate at the same grams, e.g. pork schnitzel → chicken schnitzel. Counts as a scan.
+ * "Just rename" keeps the numbers.
+ */
+function RenameRow({
+  item,
+  onDone,
+  onCancel,
+}: {
+  item: EditorItem;
+  onDone: (change: Partial<EditorItem>) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [name, setName] = useState(item.name);
+  const estimate = useEstimate();
+  const trimmed = name.trim();
+
+  const reEstimate = async () => {
+    if (!trimmed) return;
+    const result = await estimate.run(trimmed, item.grams);
+    if (!result) return;
+    onDone({
+      name: trimmed,
+      per100: result.per100,
+      confidence: result.confidence,
+      scanId: result.scanId,
+    });
+  };
+
+  return (
+    <li className="border-b border-border py-3 last:border-b-0">
+      <fieldset
+        disabled={estimate.pending}
+        className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
+      >
+        <label
+          htmlFor={`${id}-name`}
+          className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+        >
+          RENAME ({formatNumber(item.grams)} G)
+        </label>
+        <input
+          id={`${id}-name`}
+          value={name}
+          maxLength={ITEM_NAME_MAX}
+          autoComplete="off"
+          autoFocus
+          onChange={(event) => {
+            estimate.clearError();
+            setName(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void reEstimate();
+          }}
+          className={inputClass}
+        />
+        <p aria-live="polite" className="min-h-4 text-xs">
+          {estimate.pending ? (
+            <span className="text-foreground-soft">Estimating…</span>
+          ) : estimate.error ? (
+            <span className="text-destructive">{estimate.error}</span>
+          ) : null}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void reEstimate()}
+            disabled={!trimmed}
+            className="h-11 flex-1 rounded-xl bg-inverse text-sm font-bold text-inverse-foreground disabled:opacity-60"
+          >
+            Rename &amp; re-estimate
+          </button>
+          <button
+            type="button"
+            onClick={() => trimmed && onDone({ name: trimmed })}
+            disabled={!trimmed}
+            className="h-11 rounded-xl border border-track px-3 text-sm font-semibold disabled:opacity-60"
+          >
+            Just rename
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-11 px-2 text-sm text-muted-foreground"
+          >
+            Cancel
+          </button>
+        </div>
+      </fieldset>
     </li>
   );
 }

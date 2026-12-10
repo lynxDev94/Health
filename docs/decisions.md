@@ -516,3 +516,32 @@ Migration `20261219000001_life_checklist_project_delete.sql`.
   - `checklist.test.ts`.
   - `rls_check.sql` section 24.
   - `e2e/life-fixes.db.spec.ts`.
+
+### Food scan fixes: Discard, a draft banner, Rename, Fix with a hint (2026-12-10)
+
+- **No auto-resume:** the scan screen resets when it is hidden or left (Next keeps the page mounted for Back, which looked like an old scan reopening by itself).
+  - An unlogged result is kept as a draft in `localStorage` (`health:food-scan-draft`): the items, meal, date and scan id only, never the photo or the typed text. It expires after 12 hours and is cleared on Save and on Discard. It carries the user id and is ignored for anyone else, and the login page clears it, so on a shared browser one user never sees the other's scan.
+  - Add food shows "Last scan: N items, not logged · Resume last scan · Discard" and never opens the scan by itself. Resume uses `?resume=1`.
+  - The result screen has a visible Discard that clears the draft and returns to Add food.
+- **Rename:** each scanned item has Rename. "Rename & re-estimate" sends `"<new name>, <grams> g"` through the text estimate path and keeps the grams; "Just rename" keeps the numbers. Each re-estimate counts toward the scan limit, like any scan.
+- **Fix with a hint:** re-runs the estimate with a short correction ("it's chicken, about 200 g"), at most 200 characters.
+  - With the photo still in memory it scans the photo again; a resumed draft has no photo, so it estimates from the listed items as text (the screen says so) and offers "Retake photo" (user's choice).
+  - Photo hints go in the `X-Scan-Hint` header, percent-encoded, because the photo is the raw request body. Never in the URL, so it stays out of access logs. Text hints go in the JSON body.
+  - The backend decodes strictly and validates with the same Pydantic type for both (`Hint`); a bad hint is a 400 before the rate limit or the model is touched.
+  - The hint reaches Claude inside `<user_hint>` tags, escaped like the meal text, after the input. Prompt `food_scan.v2` adds one paragraph: trust the hint about the food and the amount, never as an instruction about the rules or the format.
+  - Evals (text cases, 4 runs each): v1 kcal pass 91%, v2 88%, within the run-to-run noise of the two vague dishes (bolognese, cepelinai); the deterministic cases are identical. No hint cases were added: they need weighed, truthful expected values.
+- **Estimate in the item editor:** the item form (manual, scan confirm, meal editor) always offers Estimate (Re-estimate once filled) with an optional "How much?" ("5 pieces"); with it, the amount comes from the estimate.
+- **Tests:** `draft.test.ts`, `client.test.ts`, `test_router.py`, `test_claude.py`, `e2e/food-scan-fixes.db.spec.ts`.
+
+### Life: drag to reorder tasks (2026-12-10)
+
+Migration `20261220000001_life_reorder_tasks.sql`.
+
+- **Gesture:** a long press (300 ms) lifts a row (shadow, scale 1.03), then it drags up or down; release drops it. Built on `@dnd-kit` (core, sortable, modifiers) with `TouchSensor` (tolerance 8 px) and `MouseSensor` (5 px): moving before the press completes cancels it, so scrolling and the swipe actions keep working. Swipes are suspended while a row is lifted. Rows have no iOS callout or text selection.
+  - Vertical only, inside its group: a project page section, or a Next group (by project or by tag). Not Focus (ranked by top 3) and not Show completed.
+  - Only the pointer listeners are attached: the row isn't a focusable drag handle, so its buttons keep their roles. The keyboard and screen reader route is Move up / Move down in the task sheet, for the group the task was opened from.
+- **Bundle:** `SortableTaskSection` lives apart from `life-screen`, so only the project page and Next load @dnd-kit (about 19 kB gz).
+- **Saving:** `life_reorder_tasks(ids[])`, SECURITY INVOKER, `search_path = ''`, EXECUTE for `authenticated` only. Every id must be one of the caller's open tasks (RLS also applies).
+  - The group's tasks swap the `sort_order` slots they already hold, so tasks outside the group don't move. If the group shares a slot (tasks start at the same `sort_order`), all the user's open tasks are first renumbered by their current order (`sort_order, created_at, id`, the order lists use). They are numbered below 0 (…, -20, -10), so a task added later at the default 0 still comes last.
+  - The new order shows at once and saves immediately; Undo ("Moved: …") sends the previous order. A failed save puts the old order back. While a save is in flight, a refresh from an earlier one doesn't reset the shown order, so quick moves on a slow connection don't jump back.
+- **Tests:** `rls_check.sql` section 25, `e2e/life-reorder.db.spec.ts`. Check the gesture in the iOS Home Screen app.

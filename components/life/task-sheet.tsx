@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -28,13 +28,17 @@ import type { TaskEdit } from "@/lib/life/task-edit";
 import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import { cn } from "@/lib/utils";
 
+import type { ReorderGroup } from "./reorder-group";
 import { RepeatField } from "./repeat-field";
 import { TaskChecklist } from "./task-checklist";
 import { TagPicker } from "./tag-picker";
 
 type ProjectOption = Pick<LifeProject, "id" | "name" | "status">;
 
-type TaskSheetContext = { open: (task: LifeTask) => void };
+type TaskSheetContext = {
+  /** `group`: the reorderable group the row sits in, for Move up / Move down */
+  open: (task: LifeTask, group?: ReorderGroup | null) => void;
+};
 
 const Context = createContext<TaskSheetContext | null>(null);
 
@@ -56,14 +60,18 @@ export function TaskSheetProvider({
   tags: LifeTag[];
   children: ReactNode;
 }) {
-  const [task, setTask] = useState<LifeTask | null>(null);
+  const [opened, setOpened] = useState<{
+    task: LifeTask;
+    group: ReorderGroup | null;
+  } | null>(null);
+  const task = opened?.task ?? null;
   const router = useRouter();
   // Checklist saves made while the sheet was open: the page refreshes once they settle,
   // after the sheet closes (rows show the new "2/5").
   const checklistSaves = useRef<Promise<unknown>[]>([]);
 
   function close() {
-    setTask(null);
+    setOpened(null);
     const saves = checklistSaves.current;
     if (saves.length === 0) return;
     checklistSaves.current = [];
@@ -71,7 +79,9 @@ export function TaskSheetProvider({
   }
 
   return (
-    <Context.Provider value={{ open: setTask }}>
+    <Context.Provider
+      value={{ open: (task, group = null) => setOpened({ task, group }) }}
+    >
       {children}
       <Sheet open={task !== null} onClose={close} title="Task">
         {task ? (
@@ -80,6 +90,7 @@ export function TaskSheetProvider({
             task={task}
             projects={projects}
             tags={tags}
+            group={opened?.group ?? null}
             onDone={close}
             onChecklistSave={(save) => checklistSaves.current.push(save)}
           />
@@ -110,12 +121,14 @@ function TaskForm({
   task,
   projects,
   tags: initialTags,
+  group,
   onDone,
   onChecklistSave,
 }: {
   task: LifeTask;
   projects: ProjectOption[];
   tags: LifeTag[];
+  group: ReorderGroup | null;
   onDone: () => void;
   onChecklistSave: (save: Promise<unknown>) => void;
 }) {
@@ -292,6 +305,8 @@ function TaskForm({
         onCreated={(tag) => setTags((current) => [...current, tag])}
       />
 
+      {group ? <MoveInGroup taskId={task.id} group={group} /> : null}
+
       <p
         aria-live="polite"
         className="min-h-5 text-[13px] font-semibold text-destructive"
@@ -315,6 +330,100 @@ function TaskForm({
         Delete task
       </button>
     </form>
+  );
+}
+
+/**
+ * Move up / Move down within the group the task was opened from: the same as dragging
+ * the row, for keyboards and screen readers. Each move saves at once with Undo.
+ */
+function MoveInGroup({
+  taskId,
+  group,
+}: {
+  taskId: string;
+  group: ReorderGroup;
+}) {
+  const [position, setPosition] = useState(() => group.position(taskId));
+  const [moved, setMoved] = useState("");
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!position || position.count < 2) return null;
+
+  function move(delta: -1 | 1) {
+    setFailed(null);
+    const saving = group.move(taskId, delta);
+    // Nothing to move (the list changed meanwhile): show where the task is now.
+    if (!saving) {
+      setPosition(group.position(taskId));
+      return;
+    }
+    const now = group.position(taskId);
+    setPosition(now);
+    setMoved(
+      now ? `Moved to ${now.index + 1} of ${now.count} in ${group.label}.` : "",
+    );
+    void saving.then((result) => {
+      if (result.ok) return;
+      setPosition(group.position(taskId));
+      setMoved("");
+      setFailed(result.error);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-[13px] font-semibold text-muted-foreground">
+          {position.index + 1} of {position.count} in {group.label}
+        </span>
+        <MoveButton
+          onClick={() => move(-1)}
+          disabled={position.index === 0}
+          icon={<ArrowUp size={18} aria-hidden="true" />}
+        >
+          Move up
+        </MoveButton>
+        <MoveButton
+          onClick={() => move(1)}
+          disabled={position.index === position.count - 1}
+          icon={<ArrowDown size={18} aria-hidden="true" />}
+        >
+          Move down
+        </MoveButton>
+      </div>
+      <p role="status" className="sr-only">
+        {moved}
+      </p>
+      {failed ? (
+        <p role="alert" className="text-[13px] font-semibold text-destructive">
+          {failed}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function MoveButton({
+  onClick,
+  disabled,
+  icon,
+  children,
+}: {
+  onClick: () => void;
+  disabled: boolean;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex min-h-11 items-center gap-1 rounded-button bg-muted px-3 text-[13px] font-semibold disabled:opacity-40"
+    >
+      {icon}
+      {children}
+    </button>
   );
 }
 

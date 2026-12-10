@@ -55,6 +55,44 @@ describe("scan client", () => {
     expect(init.body).toBe(JSON.stringify({ text: "2 eggs" }));
   });
 
+  it("sends a photo's hint percent-encoded in a header, not in the URL", async () => {
+    getScanToken.mockResolvedValue("token-1");
+    fetchMock.mockResolvedValue(json(200, fixture));
+    const { scanImage } = await loadClient();
+
+    await scanImage(new Blob(["x"]), "photo", undefined, "it’s chicken, 200 g");
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("/api/py/food/scan/image?kind=photo");
+    expect(new Headers(init!.headers).get("X-Scan-Hint")).toBe(
+      encodeURIComponent("it’s chicken, 200 g"),
+    );
+  });
+
+  it("sends no hint header without a hint", async () => {
+    getScanToken.mockResolvedValue("token-1");
+    fetchMock.mockResolvedValue(json(200, fixture));
+    const { scanImage } = await loadClient();
+
+    await scanImage(new Blob(["x"]), "label");
+
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect(new Headers(init.headers).has("X-Scan-Hint")).toBe(false);
+  });
+
+  it("sends a text scan's hint in the body", async () => {
+    getScanToken.mockResolvedValue("token-1");
+    fetchMock.mockResolvedValue(json(200, fixture));
+    const { scanText } = await loadClient();
+
+    await scanText("schnitzel, 180 g", undefined, "it's chicken");
+
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect(init.body).toBe(
+      JSON.stringify({ text: "schnitzel, 180 g", hint: "it's chicken" }),
+    );
+  });
+
   it("retries once with a fresh token after a 401", async () => {
     getScanToken.mockResolvedValueOnce("stale").mockResolvedValueOnce("fresh");
     fetchMock

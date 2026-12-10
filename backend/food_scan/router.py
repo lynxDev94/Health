@@ -3,8 +3,10 @@ import logging
 import time
 from dataclasses import asdict
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
+from pydantic import TypeAdapter, ValidationError
 
 from backend.auth import UserContext, current_user
 from backend.clients import get_scan_store, get_scanner
@@ -16,7 +18,13 @@ from backend.food_scan.claude import (
     ScanInput,
     TokenUsage,
 )
-from backend.food_scan.models import ErrorResponse, ResponseItem, ScanResponse, TextScanRequest
+from backend.food_scan.models import (
+    ErrorResponse,
+    Hint,
+    ResponseItem,
+    ScanResponse,
+    TextScanRequest,
+)
 from backend.food_scan.prompt import Prompt, load_prompt
 from backend.food_scan.rules import to_response_item
 from backend.settings import Settings, get_settings
@@ -66,6 +74,20 @@ async def read_image_body(request: Request) -> bytes:
     return bytes(data)
 
 
+HINT = TypeAdapter(Hint)
+
+
+def read_hint(header: str | None) -> str | None:
+    """The photo's hint comes in a header (the body is the image), percent-encoded so any
+    language fits; never in the URL, which ends up in request logs."""
+    if header is None or not header.strip():
+        return None
+    try:
+        return HINT.validate_python(unquote(header, errors="strict"))
+    except (UnicodeDecodeError, ValidationError) as error:
+        raise bad_input("Keep the hint under 200 characters.") from error
+
+
 @router.post("/food/scan/image", responses=ERROR_RESPONSES, openapi_extra=IMAGE_BODY)
 async def scan_image(
     request: Request,
@@ -74,12 +96,14 @@ async def scan_image(
     scanner: Annotated[FoodScanner, Depends(get_scanner)],
     store: Annotated[ScanStore, Depends(get_scan_store)],
     settings: Annotated[Settings, Depends(get_settings)],
+    x_scan_hint: Annotated[str | None, Header()] = None,
 ) -> ScanResponse:
+    hint = read_hint(x_scan_hint)
     image = await read_image_body(request)
     media_type = sniff_image_type(image)
     if media_type is None:
         raise bad_input("That file isn't a photo we can read (JPEG, PNG or WebP).")
-    scan_input = ScanInput(kind=kind, image=image, media_type=media_type)
+    scan_input = ScanInput(kind=kind, image=image, media_type=media_type, hint=hint)
     return await run_scan(scan_input, user, scanner, store, settings)
 
 
@@ -91,7 +115,8 @@ async def scan_text(
     store: Annotated[ScanStore, Depends(get_scan_store)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ScanResponse:
-    return await run_scan(ScanInput(kind="text", text=body.text), user, scanner, store, settings)
+    scan_input = ScanInput(kind="text", text=body.text, hint=body.hint)
+    return await run_scan(scan_input, user, scanner, store, settings)
 
 
 async def run_scan(

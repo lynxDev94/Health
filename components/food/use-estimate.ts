@@ -30,8 +30,9 @@ export function warmUpEstimate(): void {
 export type EstimateResult = MergedEstimate & { scanId: string };
 
 /**
- * "Estimate" in the item form: the name (and amount, if given) goes to the AI text scan,
- * the same endpoint and daily limit as "Describe what you ate".
+ * "Estimate" in the item form: the name and an amount go to the AI text scan, the same
+ * endpoint and daily limit as "Describe what you ate". The amount is either grams the
+ * user entered (kept as they are) or words like "5 pieces" (the estimate picks the grams).
  */
 export function useEstimate() {
   const [pending, setPending] = useState(false);
@@ -42,13 +43,19 @@ export function useEstimate() {
   const run = async (
     name: string,
     grams: number | null,
+    portion = "",
   ): Promise<EstimateResult | null> => {
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
     setPending(true);
     setError(null);
-    const text = grams === null ? name : `${name}, ${grams} g`;
+    const amount = portion.trim();
+    const text = amount
+      ? `${name}, ${amount}`
+      : grams === null
+        ? name
+        : `${name}, ${grams} g`;
     // Whatever happens, pending ends: the form is locked while it is set.
     try {
       const { scanText } = await loadScanClient();
@@ -58,7 +65,10 @@ export function useEstimate() {
         setError(outcome.message);
         return null;
       }
-      const merged = mergeEstimate(outcome.response.items, grams ?? undefined);
+      const merged = mergeEstimate(
+        outcome.response.items,
+        amount ? undefined : (grams ?? undefined),
+      );
       if (!merged) {
         setError("Couldn't recognise that food. Enter the numbers yourself.");
         return null;

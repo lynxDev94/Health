@@ -27,6 +27,7 @@ import { repeatLabel } from "@/lib/life/repeat-label";
 import { cn } from "@/lib/utils";
 
 import { CompleteTaskButton } from "./complete-task-button";
+import { useReorderGroup } from "./reorder-group";
 import { closeSwipeRows, SWIPE_ACTION_WIDTH, SwipeRow } from "./swipe-row";
 import { useTaskSheet } from "./task-sheet";
 
@@ -40,6 +41,8 @@ type TaskItemProps = {
   trailing?: ReactNode;
   /** something on the left instead of nothing (Waiting's initial, Scheduled's date) */
   leading?: ReactNode;
+  /** inside SortableTasks, which renders the list item itself */
+  bare?: boolean;
 };
 
 /**
@@ -53,8 +56,10 @@ export function TaskItem({
   star,
   trailing,
   leading,
+  bare = false,
 }: TaskItemProps) {
   const sheet = useTaskSheet();
+  const group = useReorderGroup();
   const metaId = useId();
   const done = task.completedAt !== null;
   // Hidden after a swipe action until the row's state changes (done, reopened) or Undo.
@@ -116,84 +121,84 @@ export function TaskItem({
 
   if (gone) return null;
 
-  return (
-    <li className="border-b border-border last:border-b-0">
-      <SwipeRow
-        count={done ? 1 : 2}
-        actions={
-          <>
-            {done ? null : (
-              <SwipeAction
-                label="Done"
-                onClick={swipeDone}
-                className="bg-primary text-primary-foreground"
-              >
-                <Check size={20} strokeWidth={3} aria-hidden="true" />
-              </SwipeAction>
-            )}
+  const row = (
+    <SwipeRow
+      count={done ? 1 : 2}
+      actions={
+        <>
+          {done ? null : (
             <SwipeAction
-              label="Delete"
-              onClick={swipeDelete}
-              className="bg-destructive text-destructive-foreground"
+              label="Done"
+              onClick={swipeDone}
+              className="bg-primary text-primary-foreground"
             >
-              <Trash2 size={20} aria-hidden="true" />
+              <Check size={20} strokeWidth={3} aria-hidden="true" />
             </SwipeAction>
-          </>
-        }
-      >
-        <div className="flex min-h-14 w-full items-center gap-1">
-          {leading}
-          {done ? (
-            <ReopenButton task={task} />
-          ) : (
-            <CompleteTaskButton
-              taskId={task.id}
-              title={task.title}
-              className="-ml-2.5"
-            />
           )}
-          <div className="min-w-0 flex-1 py-2">
-            {sheet && !done ? (
-              <button
-                type="button"
-                onClick={() => sheet.open(task)}
-                aria-label={`Open: ${task.title}`}
-                aria-describedby={
-                  line || task.checklist.length > 0 ? metaId : undefined
-                }
-                className="block min-h-11 w-full text-left"
-              >
-                <TitleAndMeta
-                  title={task.title}
-                  meta={line}
-                  metaId={metaId}
-                  checklist={task.checklist}
-                />
-              </button>
-            ) : (
+          <SwipeAction
+            label="Delete"
+            onClick={swipeDelete}
+            className="bg-destructive text-destructive-foreground"
+          >
+            <Trash2 size={20} aria-hidden="true" />
+          </SwipeAction>
+        </>
+      }
+    >
+      <div className="flex min-h-14 w-full items-center gap-1">
+        {leading}
+        {done ? (
+          <ReopenButton task={task} />
+        ) : (
+          <CompleteTaskButton
+            taskId={task.id}
+            title={task.title}
+            className="-ml-2.5"
+          />
+        )}
+        <div className="min-w-0 flex-1 py-2">
+          {sheet && !done ? (
+            <button
+              type="button"
+              onClick={() => sheet.open(task, group)}
+              aria-label={`Open: ${task.title}`}
+              aria-describedby={
+                line || task.checklist.length > 0 ? metaId : undefined
+              }
+              className="block min-h-11 w-full text-left"
+            >
               <TitleAndMeta
                 title={task.title}
                 meta={line}
                 metaId={metaId}
                 checklist={task.checklist}
-                done={done}
               />
-            )}
-            {failed ? (
-              <span
-                role="alert"
-                className="block text-xs font-semibold text-destructive"
-              >
-                {failed}
-              </span>
-            ) : null}
-          </div>
-          {trailing}
-          {star && !done ? <StarButton task={task} /> : null}
+            </button>
+          ) : (
+            <TitleAndMeta
+              title={task.title}
+              meta={line}
+              metaId={metaId}
+              checklist={task.checklist}
+              done={done}
+            />
+          )}
+          {failed ? (
+            <span
+              role="alert"
+              className="block text-xs font-semibold text-destructive"
+            >
+              {failed}
+            </span>
+          ) : null}
         </div>
-      </SwipeRow>
-    </li>
+        {trailing}
+        {star && !done ? <StarButton task={task} /> : null}
+      </div>
+    </SwipeRow>
   );
+  if (bare) return row;
+  return <li className="border-b border-border last:border-b-0">{row}</li>;
 }
 
 function SwipeAction({

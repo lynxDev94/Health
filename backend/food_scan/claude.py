@@ -32,6 +32,8 @@ class ScanInput:
     text: str | None = None
     image: bytes | None = None
     media_type: ImageMediaType | None = None
+    # The user's correction ("it's chicken, about 200 g"), sent with a repeat scan.
+    hint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -86,9 +88,17 @@ class MessagesApi(Protocol):
     async def create(self, **kwargs: object) -> Message: ...
 
 
+def tagged(tag: str, text: str) -> TextBlockParam:
+    """User text as a data block. Escaped, so it can never close its tag and step outside."""
+    escaped = text.replace("<", "&lt;").replace(">", "&gt;")
+    return {"type": "text", "text": f"<{tag}>\n{escaped}\n</{tag}>"}
+
+
 def user_content(scan_input: ScanInput) -> list[TextBlockParam | ImageBlockParam]:
-    """The user turn: the input kind, then the image or the typed text as tagged data."""
+    """The user turn: the input kind, then the image or the typed text as tagged data, then
+    the user's hint (if any) as tagged data too."""
     instruction: TextBlockParam = {"type": "text", "text": f"Input: {scan_input.kind}"}
+    hint = [tagged("user_hint", scan_input.hint)] if scan_input.hint else []
     if scan_input.image is not None and scan_input.media_type is not None:
         image: ImageBlockParam = {
             "type": "image",
@@ -98,13 +108,8 @@ def user_content(scan_input: ScanInput) -> list[TextBlockParam | ImageBlockParam
                 "data": base64.standard_b64encode(scan_input.image).decode("ascii"),
             },
         }
-        return [image, instruction]
-    # Escaped, so typed text can never close the tag and step outside the data block.
-    text = (scan_input.text or "").replace("<", "&lt;").replace(">", "&gt;")
-    return [
-        instruction,
-        {"type": "text", "text": f"<meal_description>\n{text}\n</meal_description>"},
-    ]
+        return [image, instruction, *hint]
+    return [instruction, tagged("meal_description", scan_input.text or ""), *hint]
 
 
 def response_text(message: Message) -> str:

@@ -31,6 +31,7 @@ export default async function ScanPage({
     ? requestedMeal.data
     : defaultMealType(hourInZone(user.timezone), user.dayStartHour);
   const kind: ScanKind = SCAN_KINDS.find((k) => k === params.kind) ?? "photo";
+  const resume = params.resume === "1";
 
   const [{ targets }, eaten] = await Promise.all([
     getUserTargets(user.id, today),
@@ -44,8 +45,10 @@ export default async function ScanPage({
         href={`/food/new?date=${date}&meal=${mealType}`}
       />
       <ScanFlow
-        key={kind}
+        key={`${kind}-${resume}`}
+        userId={user.id}
         kind={kind}
+        resume={resume}
         date={date}
         mealType={mealType}
         kcalLeft={targets ? targets.kcal - eaten.kcal : null}

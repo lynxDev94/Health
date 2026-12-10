@@ -87,6 +87,8 @@ export function ItemForm({
       ? { scanId: item.scanId, confidence: null, per100: item.per100 }
       : null,
   );
+  // Words like "5 pieces" for Estimate; the estimate turns them into grams.
+  const [portion, setPortion] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const estimate = useEstimate();
   const amountInput = useRef<HTMLInputElement>(null);
@@ -118,11 +120,13 @@ export function ItemForm({
 
   const fillFromEstimate = async () => {
     edited();
-    const amount = amountGiven ? parseAmount(grams) : null;
-    if (amountGiven && amount === null)
+    const words = portion.trim();
+    const amount = !words && amountGiven ? parseAmount(grams) : null;
+    if (!words && amountGiven && amount === null)
       return setProblem("Enter the amount in grams (0.1–5000).");
-    const result = await estimate.run(name.trim(), amount);
+    const result = await estimate.run(name.trim(), amount, words);
     if (!result) return;
+    setPortion("");
     setGrams(String(result.grams));
     setAmountGiven(true);
     setValues(portionValues(result.per100, result.grams));
@@ -150,9 +154,12 @@ export function ItemForm({
     });
   };
 
-  // A 0 kcal food shows an empty field, so an estimated item never offers it again.
-  const canEstimate =
-    !estimated && name.trim() !== "" && values.kcal.trim() === "";
+  // Offered whenever there's a name: a filled-in item (a scan, an earlier estimate) can be
+  // estimated again, e.g. after a rename.
+  const canEstimate = name.trim() !== "";
+  const hasValues =
+    estimated !== null ||
+    Object.values(values).some((value) => value.trim() !== "");
   const status = estimate.pending
     ? { tone: "quiet", text: "Estimating…" }
     : problem || estimate.error
@@ -193,6 +200,26 @@ export function ItemForm({
             className={inputClass}
           />
         </div>
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={`${id}-portion`}
+            className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground"
+          >
+            HOW MUCH? (OPTIONAL, FOR ESTIMATE)
+          </label>
+          <input
+            id={`${id}-portion`}
+            value={portion}
+            maxLength={60}
+            placeholder="e.g. 5 pieces, 1 bowl"
+            autoComplete="off"
+            onChange={(event) => {
+              edited();
+              setPortion(event.target.value);
+            }}
+            className={inputClass}
+          />
+        </div>
         <div className="grid grid-cols-[1fr_2fr] items-end gap-2">
           <NumberField
             id={`${id}-grams`}
@@ -223,9 +250,11 @@ export function ItemForm({
             className="flex h-11 items-center justify-center gap-2 rounded-xl border border-track text-sm font-semibold text-primary-text disabled:opacity-60"
           >
             <Sparkles size={16} aria-hidden="true" />
-            {amountGiven
-              ? "Estimate kcal and protein"
-              : "Estimate amount, kcal and protein"}
+            {hasValues
+              ? "Re-estimate"
+              : portion.trim() || !amountGiven
+                ? "Estimate amount, kcal and protein"
+                : "Estimate kcal and protein"}
           </button>
         ) : null}
         <p aria-live="polite" className="min-h-4 text-xs">

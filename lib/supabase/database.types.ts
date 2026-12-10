@@ -1545,6 +1545,10 @@ export type Database = {
         Args: { p_item_ids: string[]; p_task_id: string };
         Returns: undefined;
       };
+      life_reorder_tasks: {
+        Args: { p_task_ids: string[] };
+        Returns: undefined;
+      };
       life_restore_project: {
         Args: { p_project_id: string };
         Returns: boolean;
