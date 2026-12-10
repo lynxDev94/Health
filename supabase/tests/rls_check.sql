@@ -2077,6 +2077,319 @@ begin
   if n <> 0 then raise exception 'FAIL: the outsider has a review'; end if;
 end $$;
 
-do $$ begin raise notice 'RLS check passed'; end $$;
+-- 24. Life fixes: checklists (own items on own tasks only, up to 50, reordered in one go,
+--     copied unticked to a repeating task's next copy) and deleting a project with Undo
+--     (only through the functions, own projects only).
+insert into public.life_task_checklist (id, task_id, user_id, text)
+values ('00000000-0000-4000-8000-0000000019a1', '00000000-0000-4000-8000-0000000016a3',
+        '00000000-0000-4000-8000-0000000000e5', 'Partner item');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $
+declare
+  t uuid; r uuid; copy uuid; a uuid; b uuid; c uuid; n int;
+  partner_task constant uuid := '00000000-0000-4000-8000-0000000016a3';
+  partner_item constant uuid := '00000000-0000-4000-8000-0000000019a1';
+begin
+  -- The partner's items are invisible and can't be changed or removed.
+  select count(*) into n from public.life_task_checklist;
+  if n <> 0 then raise exception 'FAIL: a1 sees % checklist items of another user', n; end if;
+  update public.life_task_checklist set done = true where id = partner_item;
+  delete from public.life_task_checklist where id = partner_item;
+
+  -- No item on the partner's task (the composite foreign key).
+  begin
+    insert into public.life_task_checklist (task_id, text) values (partner_task, 'x');
+    raise exception 'FAIL: a1 added an item to the partner''s task';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.life_task_checklist (task_id, user_id, text)
+    values (partner_task, '00000000-0000-4000-8000-0000000000e5', 'x');
+    raise exception 'FAIL: a1 added an item as the partner';
+  exception when insufficient_privilege then null;
+  end;
+
+  insert into public.life_tasks (title) values ('Checklist task') returning id into t;
+  insert into public.life_task_checklist (task_id, text, position) values (t, 'A', 0)
+  returning id into a;
+  insert into public.life_task_checklist (task_id, text, position) values (t, 'B', 1)
+  returning id into b;
+  insert into public.life_task_checklist (task_id, text, position) values (t, 'C', 2)
+  returning id into c;
+  update public.life_task_checklist set done = true, text = 'A2' where id = a;
+
+  -- An item never moves to another task; text can't be blank.
+  begin
+    update public.life_task_checklist set task_id = partner_task where id = a;
+    raise exception 'FAIL: an item moved to another task';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.life_task_checklist (task_id, text) values (t, '  ');
+    raise exception 'FAIL: a blank item';
+  exception when check_violation then null;
+  end;
+
+  -- Reorder: every item once, or nothing.
+  perform public.life_reorder_checklist(t, array[c, a, b]);
+  select count(*) into n from public.life_task_checklist
+  where (id = c and position = 0) or (id = a and position = 1) or (id = b and position = 2);
+  if n <> 3 then raise exception 'FAIL: reorder did not save the order'; end if;
+  begin
+    perform public.life_reorder_checklist(t, array[c, a]);
+    raise exception 'FAIL: reorder with an item missing';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_reorder_checklist(t, array[c, a, a]);
+    raise exception 'FAIL: reorder with an item twice';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_reorder_checklist(t, array[c, a, partner_item]);
+    raise exception 'FAIL: reorder with the partner''s item';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_reorder_checklist(partner_task, array[partner_item]);
+    raise exception 'FAIL: reorder of the partner''s task';
+  exception when invalid_parameter_value then null;
+  end;
+
+  -- Up to 50 items per task.
+  insert into public.life_task_checklist (task_id, text, position)
+  select t, 'Item ' || i, i from generate_series(3, 49) as i;
+  begin
+    insert into public.life_task_checklist (task_id, text) values (t, 'One too many');
+    raise exception 'FAIL: a 51st item';
+  exception when check_violation then null;
+  end;
+
+  -- Deleting the task removes its items.
+  delete from public.life_tasks where id = t;
+  select count(*) into n from public.life_task_checklist where task_id = t;
+  if n <> 0 then raise exception 'FAIL: % items outlived their task', n; end if;
+
+  -- A repeating task's next copy gets the checklist, unticked, in order.
+  insert into public.life_tasks (title, list, repeat_kind) values ('Repeat list', 'next', 'daily')
+  returning id into r;
+  insert into public.life_task_checklist (task_id, text, done, position)
+  values (r, 'First', true, 0), (r, 'Second', false, 1);
+  select x.next_id into copy from public.life_complete_task(r, null, current_date + 1) x;
+  select count(*) into n from public.life_task_checklist
+  where task_id = copy and not done
+    and ((text = 'First' and position = 0) or (text = 'Second' and position = 1));
+  if n <> 2 then raise exception 'FAIL: the next copy''s checklist is not as expected'; end if;
+  select count(*) into n from public.life_task_checklist where task_id = r and done;
+  if n <> 1 then raise exception 'FAIL: completing changed the done task''s checklist'; end if;
+  -- Undo removes the copy and its items.
+  perform public.life_reopen_task(r, true);
+  select count(*) into n from public.life_task_checklist where task_id = copy;
+  if n <> 0 then raise exception 'FAIL: Undo left the copy''s checklist'; end if;
+end $;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $
+declare
+  p uuid; inbox uuid; sched uuid; waiting uuid; done_task uuid; ranked uuid; other uuid;
+  n int;
+  partner_project constant uuid := '00000000-0000-4000-8000-0000000016a1';
+begin
+  -- Keep tasks: open Inbox and Scheduled go to Next, the rest keep their list; all lose
+  -- the project. Undo puts them back.
+  insert into public.life_projects (name) values ('Keep project') returning id into p;
+  insert into public.life_tasks (title, list, project_id) values ('K inbox', 'inbox', p)
+  returning id into inbox;
+  insert into public.life_tasks (title, list, show_from, project_id)
+  values ('K scheduled', 'scheduled', current_date + 30, p) returning id into sched;
+  insert into public.life_tasks (title, list, waiting_for, project_id)
+  values ('K waiting', 'waiting', 'Ana', p) returning id into waiting;
+  insert into public.life_tasks (title, list, project_id, completed_at)
+  values ('K done', 'inbox', p, now()) returning id into done_task;
+
+  if not public.life_delete_project(p, false) then
+    raise exception 'FAIL: delete (keep tasks) did nothing';
+  end if;
+  select count(*) into n from public.life_projects
+  where id = p and deleted_at is not null and deleted_moves is not null;
+  if n <> 1 then raise exception 'FAIL: the project is not soft-deleted'; end if;
+  select count(*) into n from public.life_tasks
+  where project_id is null and deleted_at is null and (
+    (id = inbox and list = 'next')
+    or (id = sched and list = 'next' and show_from is null)
+    or (id = waiting and list = 'waiting')
+    or (id = done_task and list = 'inbox'));
+  if n <> 4 then raise exception 'FAIL: kept tasks are not as expected (% of 4)', n; end if;
+
+  -- Only the functions set the delete columns; a deleted project can't be deleted again.
+  begin
+    update public.life_projects set deleted_at = null where id = p;
+    raise exception 'FAIL: a1 restored a project directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.life_projects set deleted_moves = '[]' where id = p;
+    raise exception 'FAIL: a1 wrote deleted_moves';
+  exception when insufficient_privilege then null;
+  end;
+  if public.life_delete_project(p, true) then
+    raise exception 'FAIL: a deleted project was deleted again';
+  end if;
+
+  -- Moved by hand before Undo: that task stays where it was put.
+  update public.life_tasks set list = 'someday' where id = inbox;
+  if not public.life_restore_project(p) then raise exception 'FAIL: restore did nothing'; end if;
+  select count(*) into n from public.life_tasks
+  where project_id = p and deleted_at is null and (
+    (id = sched and list = 'scheduled' and show_from = current_date + 30)
+    or (id = waiting and list = 'waiting')
+    or (id = done_task and list = 'inbox'));
+  if n <> 3 then raise exception 'FAIL: restore did not put tasks back (% of 3)', n; end if;
+  select count(*) into n from public.life_tasks
+  where id = inbox and project_id is null and list = 'someday';
+  if n <> 1 then raise exception 'FAIL: restore overrode a task moved since'; end if;
+  select count(*) into n from public.life_projects
+  where id = p and deleted_at is null and deleted_moves is null;
+  if n <> 1 then raise exception 'FAIL: the project is not restored'; end if;
+  if public.life_restore_project(p) then
+    raise exception 'FAIL: restored a project that is not deleted';
+  end if;
+
+  -- Delete tasks too: they go with it (same moment); Undo brings back exactly those,
+  -- dropping a top 3 rank another task took meanwhile (a day no other check uses).
+  update public.life_tasks set top3_rank = 1, top3_date = date '2000-01-03', list = 'next'
+  where id = sched returning id into ranked;
+  update public.life_tasks set deleted_at = now() - interval '1 hour' where id = waiting;
+  if not public.life_delete_project(p, true) then
+    raise exception 'FAIL: delete (with tasks) did nothing';
+  end if;
+  select count(*) into n from public.life_tasks
+  where project_id = p and deleted_at is null;
+  if n <> 0 then raise exception 'FAIL: % tasks outlived their deleted project', n; end if;
+  insert into public.life_tasks (title, list, top3_rank, top3_date)
+  values ('Took rank 1', 'next', 1, date '2000-01-03') returning id into other;
+  if not public.life_restore_project(p) then raise exception 'FAIL: restore did nothing'; end if;
+  select count(*) into n from public.life_tasks
+  where project_id = p and deleted_at is null;
+  if n <> 2 then raise exception 'FAIL: restore brought back % tasks, expected 2', n; end if;
+  select count(*) into n from public.life_tasks
+  where id = ranked and top3_rank is null and top3_date is null;
+  if n <> 1 then raise exception 'FAIL: a taken top 3 rank was not dropped'; end if;
+  select count(*) into n from public.life_tasks where id = waiting and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: restore brought back a task deleted before'; end if;
+
+  -- The partner's project: no delete, no restore; a missing choice is refused.
+  if public.life_delete_project(partner_project, true) then
+    raise exception 'FAIL: a1 deleted the partner''s project';
+  end if;
+  if public.life_restore_project(partner_project) then
+    raise exception 'FAIL: a1 restored the partner''s project';
+  end if;
+  begin
+    perform public.life_delete_project(p, null);
+    raise exception 'FAIL: delete without a choice';
+  exception when invalid_parameter_value then null;
+  end;
+end $;
+reset role;
+
+do $
+declare n int;
+begin
+  select count(*) into n from public.life_projects
+  where id = '00000000-0000-4000-8000-0000000016a1' and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s project changed'; end if;
+  select count(*) into n from public.life_task_checklist
+  where id = '00000000-0000-4000-8000-0000000019a1' and not done;
+  if n <> 1 then raise exception 'FAIL: the partner''s checklist item changed'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000016a3' and project_id is not null;
+  if n <> 1 then raise exception 'FAIL: the partner''s task lost its project'; end if;
+end $;
+
+-- An outsider and the unconfirmed spoofer: refused, and no items visible.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $
+declare n int;
+begin
+  begin
+    perform public.life_delete_project('00000000-0000-4000-8000-0000000016a1', false);
+    raise exception 'FAIL: an outsider called life_delete_project';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_restore_project('00000000-0000-4000-8000-0000000016a1');
+    raise exception 'FAIL: an outsider called life_restore_project';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.life_task_checklist;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % checklist items', n; end if;
+end $;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
+do $
+declare n int;
+begin
+  begin
+    perform public.life_delete_project('00000000-0000-4000-8000-0000000016a1', false);
+    raise exception 'FAIL: the spoofer called life_delete_project';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.life_task_checklist;
+  if n <> 0 then raise exception 'FAIL: the spoofer sees % checklist items', n; end if;
+end $;
+reset role;
+
+set local role anon;
+do $
+begin
+  begin
+    perform 1 from public.life_task_checklist;
+    raise exception 'FAIL: anon can read life_task_checklist';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_reorder_checklist('00000000-0000-4000-8000-0000000016a3', array[]::uuid[]);
+    raise exception 'FAIL: anon can call life_reorder_checklist';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_delete_project('00000000-0000-4000-8000-0000000016a1', false);
+    raise exception 'FAIL: anon can call life_delete_project';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_restore_project('00000000-0000-4000-8000-0000000016a1');
+    raise exception 'FAIL: anon can call life_restore_project';
+  exception when insufficient_privilege then null;
+  end;
+end $;
+reset role;
+
+-- service_role (EXECUTE revoked on purpose) can't delete or restore projects.
+set local role service_role;
+do $
+begin
+  begin
+    perform public.life_delete_project('00000000-0000-4000-8000-0000000016a1', false);
+    raise exception 'FAIL: service_role can call life_delete_project';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.life_restore_project('00000000-0000-4000-8000-0000000016a1');
+    raise exception 'FAIL: service_role can call life_restore_project';
+  exception when insufficient_privilege then null;
+  end;
+end $;
+reset role;
+
+do $ begin raise notice 'RLS check passed'; end $;
 
 rollback;

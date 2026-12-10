@@ -108,12 +108,29 @@ export async function insertLifeTasks(
     show_from?: string;
     waiting_for?: string;
     follow_up_date?: string;
+    repeat_kind?: string;
+    project_id?: string;
   }[],
 ): Promise<void> {
   await asE2eUser(async (supabase) => {
     const { error } = await supabase.from("life_tasks").insert(tasks);
     if (error) throw new Error(`E2E setup failed: ${error.message}`);
   });
+}
+
+/** Adds a Life project for the e2e user (test setup); returns its id. */
+export async function insertLifeProject(name: string): Promise<string> {
+  let id = "";
+  await asE2eUser(async (supabase) => {
+    const { data, error } = await supabase
+      .from("life_projects")
+      .insert({ name })
+      .select("id")
+      .single();
+    if (error) throw new Error(`E2E setup failed: ${error.message}`);
+    id = data.id as string;
+  });
+  return id;
 }
 
 /**

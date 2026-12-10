@@ -27,6 +27,7 @@ import { LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
 import { cn } from "@/lib/utils";
 
 import { RepeatField } from "./repeat-field";
+import { TaskChecklist } from "./task-checklist";
 import { TagPicker } from "./tag-picker";
 
 type ProjectOption = Pick<LifeProject, "id" | "name" | "status">;
@@ -159,6 +160,7 @@ function TaskForm({
         maxLength={TASK_NOTES_MAX}
         onChange={(value) => set("notes", value)}
       />
+      <TaskChecklist taskId={task.id} items={task.checklist} />
 
       <div className="flex min-h-14 items-center gap-3 rounded-[14px] bg-muted px-3.5">
         <StarIcon size={20} className="shrink-0 text-primary-text" />

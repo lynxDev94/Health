@@ -19,13 +19,13 @@ type ProjectFormProps = {
     state: ProjectFormState,
     formData: FormData,
   ) => Promise<ProjectFormState>;
-  /** present when editing */
+  /** present when editing (Project options): notes are edited on the project page */
   project?: LifeProject;
   /** Delete, under Save when editing */
   children?: ReactNode;
 };
 
-/** New project and Project options: name, notes, status and an aim date. */
+/** New project (name, notes, status, aim date) and Project options (the same without notes). */
 export function ProjectForm({ action, project, children }: ProjectFormProps) {
   const [state, formAction, pending] = useActionState(action, {});
   const id = useId();
@@ -56,18 +56,20 @@ export function ProjectForm({ action, project, children }: ProjectFormProps) {
           className={inputClass}
         />
       </Field>
-      <Field label="NOTES" htmlFor={`${id}-notes`} error={errors.notes}>
-        <textarea
-          id={`${id}-notes`}
-          name="notes"
-          rows={4}
-          maxLength={PROJECT_NOTES_MAX}
-          defaultValue={initial.notes}
-          placeholder="What done looks like, links, ideas"
-          aria-invalid={errors.notes ? true : undefined}
-          className={cn(inputClass, "h-auto py-3 leading-snug")}
-        />
-      </Field>
+      {project ? null : (
+        <Field label="NOTES" htmlFor={`${id}-notes`} error={errors.notes}>
+          <textarea
+            id={`${id}-notes`}
+            name="notes"
+            rows={4}
+            maxLength={PROJECT_NOTES_MAX}
+            defaultValue={initial.notes}
+            placeholder="What done looks like, links, ideas"
+            aria-invalid={errors.notes ? true : undefined}
+            className={cn(inputClass, "h-auto py-3 leading-snug")}
+          />
+        </Field>
+      )}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
           STATUS

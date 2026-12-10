@@ -32,7 +32,19 @@ export type LifeTask = FocusTask & {
   source: "app" | "shortcut";
   /** null when it doesn't repeat */
   repeat: RepeatRule | null;
+  /** checklist items in order */
+  checklist: ChecklistItem[];
 };
+
+export type ChecklistItem = { id: string; text: string; done: boolean };
+
+/** A linked project's name; a deleted project (still restorable) counts as none. */
+const projectNameSchema = z
+  .object({ name: z.string(), deleted_at: z.string().nullable() })
+  .nullable()
+  .transform((project) =>
+    project && project.deleted_at === null ? { name: project.name } : null,
+  );
 
 const taskRowSchema = z.object({
   id: z.string(),
@@ -57,16 +69,24 @@ const taskRowSchema = z.object({
   repeat_every_days: z.number().int().nullable(),
   created_at: z.string(),
   project_id: z.string().nullable(),
-  project: z.object({ name: z.string() }).nullable(),
+  project: projectNameSchema,
   tags: z.array(
     z.object({
       tag: z.object({ id: z.string(), name: z.string() }).nullable(),
     }),
   ),
+  checklist: z.array(
+    z.object({
+      id: z.string(),
+      text: z.string(),
+      done: z.boolean(),
+      position: z.number().int(),
+    }),
+  ),
 });
 
 const TASK_COLUMNS =
-  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days, created_at, project_id, project:life_projects(name), tags:life_task_tags(tag:life_tags(id, name))";
+  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days, created_at, project_id, project:life_projects(name, deleted_at), tags:life_task_tags(tag:life_tags(id, name)), checklist:life_task_checklist(id, text, done, position)";
 
 function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
   const tags = row.tags
@@ -98,6 +118,9 @@ function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
     projectName: row.project?.name ?? null,
     tags: tags.map((tag) => tag.name),
     tagIds: tags.map((tag) => tag.id),
+    checklist: row.checklist
+      .toSorted((a, b) => a.position - b.position)
+      .map(({ id, text, done }) => ({ id, text, done })),
   };
 }
 
@@ -187,6 +210,7 @@ export const getLifeProjects = cache(
       .from("life_projects")
       .select("id, name, notes, status, target_date")
       .eq("user_id", userId)
+      .is("deleted_at", null)
       .order("sort_order")
       .order("name");
     if (error) throw new Error("Could not load projects.");
@@ -211,7 +235,7 @@ const noteRowSchema = z.object({
   body: z.string(),
   project_id: z.string().nullable(),
   updated_at: z.string(),
-  project: z.object({ name: z.string() }).nullable(),
+  project: projectNameSchema,
   tags: z.array(
     z.object({
       tag: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -220,7 +244,7 @@ const noteRowSchema = z.object({
 });
 
 const NOTE_COLUMNS =
-  "id, title, body, project_id, updated_at, project:life_projects(name), tags:life_note_tags(tag:life_tags(id, name))";
+  "id, title, body, project_id, updated_at, project:life_projects(name, deleted_at), tags:life_note_tags(tag:life_tags(id, name))";
 
 function toNote(row: z.infer<typeof noteRowSchema>): LifeNote {
   const tags = row.tags
@@ -343,6 +367,7 @@ export async function searchLife(
       .from("life_projects")
       .select("id, name, notes, status, target_date")
       .eq("user_id", userId)
+      .is("deleted_at", null)
       .or(`name.ilike.${pattern},notes.ilike.${pattern}`)
       .limit(20),
     getLifeNotes(userId, query, 30),
