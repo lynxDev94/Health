@@ -12,6 +12,7 @@ import {
   WithTaskSheet,
 } from "@/components/life/life-screen";
 import { TagFilter } from "@/components/life/tag-filter";
+import { SortableTaskSection } from "@/components/life/sortable-task-section";
 import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
@@ -95,20 +96,24 @@ export default async function NextPage({
             </EmptyState>
           ) : (
             groups.map((group, index) => (
-              <TaskSection
+              <SortableTaskSection
                 key={group.key}
                 id={`next-group-${index}`}
                 label={group.label}
-              >
-                {group.items.map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    meta={rowMeta(task, query, today)}
-                    star
-                  />
-                ))}
-              </TaskSection>
+                groupLabel={group.label}
+                items={group.items.map((task) => ({
+                  id: task.id,
+                  title: task.title,
+                  node: (
+                    <TaskItem
+                      bare
+                      task={task}
+                      meta={rowMeta(task, query, today)}
+                      star
+                    />
+                  ),
+                }))}
+              />
             ))
           )}
           {done.length > 0 ? (

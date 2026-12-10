@@ -24,6 +24,15 @@ function setOpenRow(id: string | null) {
   for (const listener of listeners) listener();
 }
 
+// True while a task row is being dragged to a new place: rows don't swipe meanwhile.
+let suspended = false;
+
+/** Called by SortableTasks when a drag starts and ends. */
+export function suspendSwipeRows(value: boolean) {
+  suspended = value;
+  if (value) setOpenRow(null);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -98,6 +107,11 @@ export function SwipeRow({
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
+    if (suspended) {
+      drag.current = null;
+      setDragOffset(null);
+      return;
+    }
     const dx = event.clientX - current.startX;
     const dy = event.clientY - current.startY;
     if (current.mode === "pending") {

@@ -18,7 +18,10 @@ import { handOffScanText } from "@/lib/food/scan/handoff";
 import { formatNumber } from "@/lib/format-number";
 import { logSavedMeal } from "@/app/(app)/food/actions";
 
+import { ScanDraftBanner } from "./scan-draft-banner";
+
 type AddFoodProps = {
+  userId: string;
   date: string;
   today: string;
   yesterday: string;
@@ -28,6 +31,7 @@ type AddFoodProps = {
 };
 
 export function AddFood({
+  userId,
   date,
   today,
   yesterday,
@@ -54,6 +58,7 @@ export function AddFood({
 
   return (
     <>
+      <ScanDraftBanner userId={userId} />
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">Day</legend>
         <div className="grid grid-cols-3 gap-1.5">

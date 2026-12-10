@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from backend.errors import ErrorCode
 
@@ -36,10 +36,22 @@ class ScanResult(BaseModel):
 # --- The API's own request and response bodies. ---
 
 
+# "Fix with a hint": the user's correction to an estimate ("it's chicken, about 200 g").
+HINT_MAX = 200
+Hint = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=HINT_MAX)]
+
+
 class TextScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    hint: Hint | None = None
+
+    @field_validator("hint", mode="before")
+    @classmethod
+    def blank_hint_is_none(cls, value: object) -> object:
+        # Like the photo endpoint's header: an empty hint is no hint.
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 class Per100(BaseModel):

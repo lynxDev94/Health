@@ -343,6 +343,25 @@ export async function updateTask(
   return { ok: true };
 }
 
+/**
+ * Saves a group's new order (drag to reorder, Move up/down): the tasks swap the positions
+ * they hold (life_reorder_tasks). Its own Undo sends the previous order.
+ */
+export async function reorderTasks(taskIds: string[]): Promise<ActionResult> {
+  const ids = z.array(taskIdSchema).min(1).max(200).safeParse(taskIds);
+  if (!ids.success || new Set(ids.data).size !== ids.data.length)
+    return { ok: false, error: "Invalid request." };
+  const { supabase } = await context();
+  const { error } = await supabase.rpc("life_reorder_tasks", {
+    p_task_ids: ids.data,
+  });
+  if (error?.code === NO_DATA_FOUND)
+    return { ok: false, error: "A task changed meanwhile. Try again." };
+  if (error) return { ok: false, error: SAVE_FAILED };
+  refresh();
+  return { ok: true };
+}
+
 /** Deletes a task with Undo (restoreTask). Tasks deleted over a day ago go for good. */
 export async function deleteTask(taskId: string): Promise<ActionResult> {
   const id = taskIdSchema.safeParse(taskId);

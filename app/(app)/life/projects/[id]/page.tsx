@@ -10,12 +10,12 @@ import {
   ListTitle,
   preloadTaskSheet,
   SearchLink,
-  TaskSection,
   WithTaskSheet,
 } from "@/components/life/life-screen";
 import { MarkdownBody } from "@/components/life/markdown-body";
 import { ProjectLine } from "@/components/life/project-line";
 import { ProjectNotes } from "@/components/life/project-notes";
+import { SortableTaskSection } from "@/components/life/sortable-task-section";
 import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
@@ -94,20 +94,24 @@ export default async function ProjectPage({
         </div>
         <WithTaskSheet userId={user.id}>
           {byList.map(({ list, tasks: listTasks }) => (
-            <TaskSection
+            <SortableTaskSection
               key={list}
               id={`project-${list}`}
               label={`${LIST_LABELS[list]} · ${listTasks.length}`}
-            >
-              {listTasks.map((task) => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  meta={projectTaskMeta(task, today)}
-                  star={list === "next"}
-                />
-              ))}
-            </TaskSection>
+              groupLabel={LIST_LABELS[list]}
+              items={listTasks.map((task) => ({
+                id: task.id,
+                title: task.title,
+                node: (
+                  <TaskItem
+                    bare
+                    task={task}
+                    meta={projectTaskMeta(task, today)}
+                    star={list === "next"}
+                  />
+                ),
+              }))}
+            />
           ))}
         </WithTaskSheet>
         <AddTaskForm projectId={project.id} projectName={project.name} />

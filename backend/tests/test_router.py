@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from backend.errors import AppError, daily_limit_reached, invalid_output
 from backend.food_scan.claude import ScanFailed, TokenUsage
 from backend.food_scan.models import ScanResponse, ScanResult
+from backend.food_scan.prompt import CURRENT_VERSION
 from backend.food_scan.router import MAX_IMAGE_BYTES, sniff_image_type
 from backend.tests.helpers import USER_ID, FakeScanner, FakeStore, auth_header
 
@@ -42,7 +43,7 @@ def test_photo_scan_returns_items_and_records_the_scan(
     assert scanner.calls[0].image == JPEG
     assert scanner.calls[0].media_type == "image/jpeg"
     assert store.started == [
-        {"user_id": USER_ID, "kind": "photo", "version": "food_scan.v1", "limit": 30}
+        {"user_id": USER_ID, "kind": "photo", "version": CURRENT_VERSION, "limit": 30}
     ]
     assert store.finished[0].status == "ok"
     assert store.finished[0].input_tokens == 1200
@@ -56,6 +57,71 @@ def test_text_scan(client: TestClient, scanner: FakeScanner) -> None:
     assert response.status_code == 200
     assert scanner.calls[0].text == "2 eggs"
     assert scanner.calls[0].kind == "text"
+
+
+def test_photo_hint_comes_percent_encoded_in_a_header(
+    client: TestClient, scanner: FakeScanner
+) -> None:
+    response = client.post(
+        "/api/py/food/scan/image?kind=photo",
+        content=JPEG,
+        headers={
+            **auth_header(),
+            "Content-Type": "image/jpeg",
+            "X-Scan-Hint": "it%E2%80%99s%20chicken%2C%20about%20200%20g",
+        },
+    )
+    assert response.status_code == 200
+    assert scanner.calls[0].hint == "it\u2019s chicken, about 200 g"
+
+
+def test_photo_without_a_hint_has_none(client: TestClient, scanner: FakeScanner) -> None:
+    assert post_image(client, JPEG).status_code == 200
+    assert scanner.calls[0].hint is None
+
+
+@pytest.mark.parametrize("hint", ["x" * 201, "%E2%28%A1"])
+def test_a_bad_photo_hint_is_refused_before_scanning(
+    client: TestClient, scanner: FakeScanner, store: FakeStore, hint: str
+) -> None:
+    response = client.post(
+        "/api/py/food/scan/image?kind=photo",
+        content=JPEG,
+        headers={**auth_header(), "Content-Type": "image/jpeg", "X-Scan-Hint": hint},
+    )
+    assert response.status_code == 400
+    assert scanner.calls == []
+    assert store.started == []
+
+
+def test_text_scan_takes_a_hint(client: TestClient, scanner: FakeScanner) -> None:
+    response = client.post(
+        "/api/py/food/scan/text",
+        json={"text": "schnitzel, 180 g", "hint": "  it's chicken  "},
+        headers=auth_header(),
+    )
+    assert response.status_code == 200
+    assert scanner.calls[0].hint == "it's chicken"
+
+
+def test_a_blank_text_hint_is_no_hint(client: TestClient, scanner: FakeScanner) -> None:
+    response = client.post(
+        "/api/py/food/scan/text",
+        json={"text": "schnitzel", "hint": "   "},
+        headers=auth_header(),
+    )
+    assert response.status_code == 200
+    assert scanner.calls[0].hint is None
+
+
+def test_text_hint_is_capped(client: TestClient, scanner: FakeScanner) -> None:
+    response = client.post(
+        "/api/py/food/scan/text",
+        json={"text": "schnitzel", "hint": "x" * 201},
+        headers=auth_header(),
+    )
+    assert response.status_code == 400
+    assert scanner.calls == []
 
 
 @pytest.mark.parametrize("text", ["", "   ", "x" * 501])

@@ -2392,6 +2392,110 @@ begin
 end $$;
 reset role;
 
+-- 25. Reordering tasks: only the caller's own open tasks, each once; the group swaps the
+--     positions it holds (ties are numbered first), other tasks keep theirs.
+insert into public.life_tasks (id, user_id, title, list)
+values ('00000000-0000-4000-8000-0000000020a1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner order', 'next');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  a uuid; b uuid; c uuid; other uuid; done_task uuid; n int; other_before int;
+  partner constant uuid := '00000000-0000-4000-8000-0000000020a1';
+begin
+  -- New tasks all start at sort_order 0: the first reorder numbers them, then orders.
+  insert into public.life_tasks (title, list) values ('Order A', 'next') returning id into a;
+  insert into public.life_tasks (title, list) values ('Order B', 'next') returning id into b;
+  insert into public.life_tasks (title, list) values ('Order C', 'next') returning id into c;
+  insert into public.life_tasks (title, list) values ('Order other', 'someday')
+  returning id into other;
+
+  perform public.life_reorder_tasks(array[c, a, b]);
+  select count(*) into n from (
+    select id, row_number() over (order by sort_order, created_at, id) as r
+    from public.life_tasks where id in (a, b, c)
+  ) x where (id = c and r = 1) or (id = a and r = 2) or (id = b and r = 3);
+  if n <> 3 then raise exception 'FAIL: reorder did not save C, A, B'; end if;
+  select count(distinct sort_order) into n from public.life_tasks where id in (a, b, c);
+  if n <> 3 then raise exception 'FAIL: reordered tasks still share positions'; end if;
+
+  -- Distinct positions: only the group's tasks change, and only among their own slots.
+  select sort_order into other_before from public.life_tasks where id = other;
+  perform public.life_reorder_tasks(array[b, c]);
+  select count(*) into n from (
+    select id, row_number() over (order by sort_order) as r
+    from public.life_tasks where id in (a, b, c)
+  ) x where (id = b and r = 1) or (id = a and r = 2) or (id = c and r = 3);
+  if n <> 3 then raise exception 'FAIL: reordering two moved the third'; end if;
+  select count(*) into n from public.life_tasks where id = other and sort_order = other_before;
+  if n <> 1 then raise exception 'FAIL: a task outside the group moved'; end if;
+
+  -- Numbered below 0: a task added afterwards (at 0) still comes last.
+  insert into public.life_tasks (title, list) values ('Order D', 'next');
+  select count(*) into n from public.life_tasks
+  where id in (a, b, c, other) and sort_order >= 0;
+  if n <> 0 then raise exception 'FAIL: renumbered tasks are not below new ones'; end if;
+
+  -- Refused: the partner's task, a done task, a repeat, nothing, a null.
+  begin
+    perform public.life_reorder_tasks(array[a, partner]);
+    raise exception 'FAIL: reordered the partner''s task';
+  exception when no_data_found then null;
+  end;
+  insert into public.life_tasks (title, completed_at) values ('Order done', now())
+  returning id into done_task;
+  begin
+    perform public.life_reorder_tasks(array[a, done_task]);
+    raise exception 'FAIL: reordered a done task';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.life_reorder_tasks(array[a, a]);
+    raise exception 'FAIL: the same task twice';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_reorder_tasks(array[]::uuid[]);
+    raise exception 'FAIL: an empty reorder';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.life_reorder_tasks(array[a, null]);
+    raise exception 'FAIL: a null task';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000020a1' and sort_order = 0;
+  if n <> 1 then raise exception 'FAIL: the partner''s task order changed'; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.life_reorder_tasks(array['00000000-0000-4000-8000-0000000020a1'::uuid]);
+  raise exception 'FAIL: an outsider reordered a task';
+exception when no_data_found then null;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  perform public.life_reorder_tasks(array['00000000-0000-4000-8000-0000000020a1'::uuid]);
+  raise exception 'FAIL: anon can call life_reorder_tasks';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

@@ -142,7 +142,8 @@ export const getOpenLifeTasks = cache(
       .is("completed_at", null)
       .is("deleted_at", null)
       .order("sort_order")
-      .order("created_at");
+      .order("created_at")
+      .order("id");
     if (error) throw new Error("Could not load tasks.");
     return parseTasks(data);
   },

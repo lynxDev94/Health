@@ -3,7 +3,7 @@ from functools import cache
 from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
-CURRENT_VERSION = "food_scan.v1"
+CURRENT_VERSION = "food_scan.v2"
 
 
 @dataclass(frozen=True)

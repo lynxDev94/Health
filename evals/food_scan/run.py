@@ -58,7 +58,7 @@ def relative_error(actual: float, expected: float) -> float:
 
 def scan_input(case: dict[str, Any]) -> ScanInput | None:
     if case["kind"] == "text":
-        return ScanInput(kind="text", text=case["text"])
+        return ScanInput(kind="text", text=case["text"], hint=case.get("hint"))
     path = HERE / "images" / case["image"]
     if not path.exists():
         return None
@@ -66,7 +66,7 @@ def scan_input(case: dict[str, Any]) -> ScanInput | None:
     media_type = sniff_image_type(data)
     if media_type is None:
         raise ValueError(f"{path.name} is not a JPEG, PNG or WebP")
-    return ScanInput(kind=case["kind"], image=data, media_type=media_type)
+    return ScanInput(kind=case["kind"], image=data, media_type=media_type, hint=case.get("hint"))
 
 
 async def run_case(scanner: FoodScanner, case: dict[str, Any], version: str) -> CaseResult | None:
