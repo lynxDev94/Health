@@ -8,7 +8,7 @@
     "median_protein_error": 0.009,
     "kcal_pass_rate": 1.0,
     "input_tokens": 23569,
-    "output_tokens": 2599
+    "output_tokens": 2674
   },
   "results": [
     {
@@ -24,7 +24,7 @@
       "kcal_range": null,
       "error_code": null,
       "input_tokens": 2954,
-      "output_tokens": 261
+      "output_tokens": 266
     },
     {
       "id": "text-oats-milk-banana",
@@ -39,7 +39,7 @@
       "kcal_range": null,
       "error_code": null,
       "input_tokens": 2957,
-      "output_tokens": 526
+      "output_tokens": 656
     },
     {
       "id": "text-chicken-rice-oil",
@@ -76,10 +76,10 @@
       "kind": "text",
       "expected_kcal": 495,
       "expected_protein_g": 23,
-      "kcal": 679.2,
-      "protein_g": 30.5,
-      "kcal_error": 0.372,
-      "protein_error": 0.326,
+      "kcal": 634.2,
+      "protein_g": 26.5,
+      "kcal_error": 0.281,
+      "protein_error": 0.152,
       "tolerance": 0.2,
       "kcal_range": [
         450,
@@ -87,7 +87,7 @@
       ],
       "error_code": null,
       "input_tokens": 2933,
-      "output_tokens": 266
+      "output_tokens": 278
     },
     {
       "id": "text-vague-handful-nuts",
@@ -105,22 +105,25 @@
       ],
       "error_code": null,
       "input_tokens": 2927,
-      "output_tokens": 119
+      "output_tokens": 115
     },
     {
       "id": "text-restaurant-cepelinai",
       "kind": "text",
       "expected_kcal": 785,
       "expected_protein_g": 25,
-      "kcal": 650.0,
-      "protein_g": 19.1,
-      "kcal_error": 0.172,
-      "protein_error": 0.235,
-      "tolerance": 0.25,
-      "kcal_range": null,
+      "kcal": 766.4,
+      "protein_g": 23.1,
+      "kcal_error": 0.024,
+      "protein_error": 0.075,
+      "tolerance": 0.2,
+      "kcal_range": [
+        550,
+        980
+      ],
       "error_code": null,
       "input_tokens": 2931,
-      "output_tokens": 746
+      "output_tokens": 683
     },
     {
       "id": "text-mixed-snack",
@@ -135,7 +138,7 @@
       "kcal_range": null,
       "error_code": null,
       "input_tokens": 2959,
-      "output_tokens": 273
+      "output_tokens": 268
     }
   ]
 }

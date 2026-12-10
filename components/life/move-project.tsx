@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { reorderProjects } from "@/app/(app)/life/projects/actions";
 import { showUndoToast } from "@/components/ui/undo-toast";
-import { NO_AREA, useAreaFilter } from "@/lib/life/area-filter";
+import { type AreaFilter, NO_AREA } from "@/lib/life/area-filter";
 import {
   PROJECT_STATUS_LABELS,
   type ProjectStatus,
@@ -26,14 +26,16 @@ export function MoveProject({
   projectName,
   projects,
   areas,
+  filter: stored,
 }: {
   projectId: string;
   projectName: string;
   /** every project, in their order */
   projects: Sibling[];
   areas: { id: string; name: string }[];
+  /** this device's Projects area filter (cookie) */
+  filter: AreaFilter;
 }) {
-  const stored = useAreaFilter();
   const project = projects.find((p) => p.id === projectId);
   const area =
     project && stored !== null && inArea(project, stored) ? stored : null;
