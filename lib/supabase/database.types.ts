@@ -403,6 +403,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      life_reviews: {
+        Row: {
+          completed_at: string | null;
+          created_at: string;
+          steps: string[];
+          user_id: string;
+          week_start: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          completed_at?: string | null;
+          created_at?: string;
+          steps?: string[];
+          user_id?: string;
+          week_start: string;
+        };
+        Update: {
+          completed_at?: string | null;
+          created_at?: string;
+          steps?: string[];
+          user_id?: string;
+          week_start?: string;
+        };
+        Relationships: [];
+      };
       life_tags: {
         Row: {
           created_at: string;
@@ -1465,6 +1490,10 @@ export type Database = {
       };
       life_reopen_task: {
         Args: { p_remove_next?: boolean; p_task_id: string };
+        Returns: boolean;
+      };
+      life_review_set_step: {
+        Args: { p_done: boolean; p_step: string; p_week_start: string };
         Returns: boolean;
       };
       life_set_top3: {

@@ -1,7 +1,9 @@
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 
+import { ReviewIcon } from "@/components/icons";
 import { CompleteTaskButton } from "@/components/life/complete-task-button";
 import { LifeHeader, LifeTitle } from "@/components/life/life-header";
 import { preloadTaskSheet, WithTaskSheet } from "@/components/life/life-screen";
@@ -14,12 +16,17 @@ import { TOP3_ASKED_COOKIE, type Top3Candidate } from "@/lib/life/top3";
 import { focusDetail, taskMeta } from "@/lib/life/format";
 import {
   countDoneTop3,
+  getLifeReview,
   getOpenLifeTasks,
   type LifeTask,
 } from "@/lib/life/queries";
 import { focusReason, focusView, top3Candidates } from "@/lib/rules/gtd/focus";
+import { reviewWeekStart, showReviewCard } from "@/lib/rules/gtd/review";
+import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
 
 export const metadata: Metadata = { title: "Focus · Life" };
+
+const NO_REVIEW_CARD = { steps: [], done: true } as const;
 
 /** "Also starred" shows this many rows, then "Show n more". */
 const ALSO_SHOWN = 5;
@@ -32,9 +39,13 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
   const user = await requireAppUser();
   const today = userToday(user);
   preloadTaskSheet(user.id);
-  const [openTasks, doneTop3, cookieStore, params] = await Promise.all([
+  const [openTasks, doneTop3, review, cookieStore, params] = await Promise.all([
     getOpenLifeTasks(user.id),
     countDoneTop3(user.id, today),
+    // The card only shows on Sunday and Monday; other days skip the query.
+    showReviewCard(today, false)
+      ? getLifeReview(user.id, reviewWeekStart(today))
+      : NO_REVIEW_CARD,
     cookies(),
     searchParams,
   ]);
@@ -69,6 +80,9 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
   return (
     <>
       <LifeHeader user={user} />
+      {showReviewCard(today, review.done) ? (
+        <ReviewCard stepsDone={review.steps.length} />
+      ) : null}
       <div className="flex flex-col gap-3.5 md:max-w-2xl">
         <div className="flex items-start justify-between gap-3">
           <LifeTitle
@@ -147,6 +161,33 @@ export default async function FocusPage({ searchParams }: PageProps<"/life">) {
         today={today}
       />
     </>
+  );
+}
+
+/** Sunday and Monday until it's done: the way into the weekly review. */
+function ReviewCard({ stepsDone }: { stepsDone: number }) {
+  return (
+    <Link
+      href="/life/review"
+      className="flex min-h-15 items-center gap-3.5 rounded-[20px] bg-surface px-4 py-3 md:max-w-2xl"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+        <ReviewIcon size={20} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-bold">Weekly review</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {stepsDone === 0
+            ? "About 20 min · 7 steps"
+            : `${stepsDone} of ${REVIEW_STEPS.length} steps · pick up where you left off`}
+        </span>
+      </span>
+      <ChevronRight
+        size={16}
+        aria-hidden="true"
+        className="shrink-0 text-border-strong"
+      />
+    </Link>
   );
 }
 
