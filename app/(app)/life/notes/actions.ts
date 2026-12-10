@@ -219,7 +219,8 @@ export async function convertTaskToNote(
     p_task_id: id.data,
     p_title: note.title,
     p_body: note.body,
-    p_project_id: parsed.data.projectId,
+    // No project is null: the function takes it; generated RPC types never allow null.
+    p_project_id: parsed.data.projectId as string,
     p_tag_ids: parsed.data.tagIds,
   });
   if (error?.code === NO_DATA_FOUND)

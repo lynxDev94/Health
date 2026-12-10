@@ -259,6 +259,40 @@ export type Database = {
         };
         Relationships: [];
       };
+      life_areas: {
+        Row: {
+          color: string;
+          created_at: string;
+          deleted_at: string | null;
+          deleted_projects: string[] | null;
+          id: string;
+          name: string;
+          sort_order: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          color: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          deleted_projects?: string[] | null;
+          id?: string;
+          name: string;
+          sort_order?: number;
+          user_id?: string;
+        };
+        Update: {
+          color?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          deleted_projects?: string[] | null;
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       life_capture_tokens: {
         Row: {
           created_at: string;
@@ -366,40 +400,6 @@ export type Database = {
           },
         ];
       };
-      life_areas: {
-        Row: {
-          color: string;
-          created_at: string;
-          deleted_at: string | null;
-          deleted_projects: string[] | null;
-          id: string;
-          name: string;
-          sort_order: number;
-          user_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          color: string;
-          created_at?: string;
-          deleted_at?: string | null;
-          deleted_projects?: string[] | null;
-          id?: string;
-          name: string;
-          sort_order?: number;
-          user_id?: string;
-        };
-        Update: {
-          color?: string;
-          created_at?: string;
-          deleted_at?: string | null;
-          deleted_projects?: string[] | null;
-          id?: string;
-          name?: string;
-          sort_order?: number;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       life_projects: {
         Row: {
           area_id: string | null;
@@ -444,7 +444,15 @@ export type Database = {
           updated_at?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "life_projects_area_fk";
+            columns: ["area_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_areas";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
       };
       life_reviews: {
         Row: {
@@ -1570,6 +1578,17 @@ export type Database = {
           next_id: string;
         }[];
       };
+      life_convert_task_to_note: {
+        Args: {
+          p_body: string;
+          p_project_id: string;
+          p_tag_ids: string[];
+          p_task_id: string;
+          p_title: string;
+        };
+        Returns: string;
+      };
+      life_delete_area: { Args: { p_area_id: string }; Returns: boolean };
       life_delete_project: {
         Args: { p_delete_tasks: boolean; p_project_id: string };
         Returns: boolean;
@@ -1578,44 +1597,23 @@ export type Database = {
         Args: { p_remove_next?: boolean; p_task_id: string };
         Returns: boolean;
       };
-      life_reorder_checklist: {
-        Args: { p_item_ids: string[]; p_task_id: string };
+      life_reorder_areas: {
+        Args: { p_area_ids: string[] };
         Returns: undefined;
       };
-      life_reorder_tasks: {
-        Args: { p_task_ids: string[] };
+      life_reorder_checklist: {
+        Args: { p_item_ids: string[]; p_task_id: string };
         Returns: undefined;
       };
       life_reorder_projects: {
         Args: { p_project_ids: string[] };
         Returns: undefined;
       };
-      life_reorder_areas: {
-        Args: { p_area_ids: string[] };
+      life_reorder_tasks: {
+        Args: { p_task_ids: string[] };
         Returns: undefined;
       };
-      life_delete_area: {
-        Args: { p_area_id: string };
-        Returns: boolean;
-      };
-      life_restore_area: {
-        Args: { p_area_id: string };
-        Returns: boolean;
-      };
-      life_convert_task_to_note: {
-        Args: {
-          p_task_id: string;
-          p_title: string;
-          p_body: string;
-          p_project_id: string | null;
-          p_tag_ids: string[];
-        };
-        Returns: string;
-      };
-      life_undo_convert_to_note: {
-        Args: { p_task_id: string; p_note_id: string };
-        Returns: undefined;
-      };
+      life_restore_area: { Args: { p_area_id: string }; Returns: boolean };
       life_restore_project: {
         Args: { p_project_id: string };
         Returns: boolean;
@@ -1626,6 +1624,10 @@ export type Database = {
       };
       life_set_top3: {
         Args: { p_date: string; p_task_ids: string[] };
+        Returns: undefined;
+      };
+      life_undo_convert_to_note: {
+        Args: { p_note_id: string; p_task_id: string };
         Returns: undefined;
       };
       log_meal: {
