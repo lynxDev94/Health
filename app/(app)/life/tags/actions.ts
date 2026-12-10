@@ -97,3 +97,16 @@ export async function deleteTag(
   refresh();
   return { ok: true };
 }
+
+/** The user's tags, for the capture sheet's tag picker (it lives in the layout). */
+export async function listTags(): Promise<{ id: string; name: string }[]> {
+  const user = await requireAppUser();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("life_tags")
+    .select("id, name")
+    .eq("user_id", user.id)
+    .order("name")
+    .limit(200);
+  return error ? [] : data;
+}

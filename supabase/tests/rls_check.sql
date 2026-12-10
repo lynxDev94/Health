@@ -1434,6 +1434,161 @@ begin
 end $$;
 reset role;
 
+-- 21. Life capture tokens (L3): own tokens only, the hash is never readable, revoking is
+--     one-way; life_capture_with_token runs only as anon, caps sizes and answers generically.
+insert into public.life_capture_tokens (id, user_id, name, token_hash)
+values
+  ('00000000-0000-4000-8000-0000000017a1', '00000000-0000-4000-8000-0000000000a1', 'a1 phone',
+   encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex')),
+  ('00000000-0000-4000-8000-0000000017a2', '00000000-0000-4000-8000-0000000000e5', 'partner phone',
+   encode(sha256(convert_to('e5-token-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'UTF8')), 'hex')),
+  ('00000000-0000-4000-8000-0000000017a3', '00000000-0000-4000-8000-0000000000b2', 'outsider phone',
+   encode(sha256(convert_to('b2-token-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'UTF8')), 'hex'));
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int; t uuid; r text;
+begin
+  select count(*) into n from public.life_capture_tokens;
+  if n <> 1 then raise exception 'FAIL: a1 sees % capture tokens, expected its own 1', n; end if;
+  begin
+    perform token_hash from public.life_capture_tokens;
+    raise exception 'FAIL: a1 can read token hashes';
+  exception when insufficient_privilege then null;
+  end;
+
+  update public.life_capture_tokens set revoked_at = now()
+  where id = '00000000-0000-4000-8000-0000000017a2';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 revoked the partner''s token'; end if;
+
+  insert into public.life_capture_tokens (name, token_hash)
+  values ('second', repeat('a', 64)) returning id into t;
+  begin
+    update public.life_capture_tokens set name = 'renamed' where id = t;
+    raise exception 'FAIL: a1 renamed a token';
+  exception when insufficient_privilege then null;
+  end;
+  update public.life_capture_tokens set revoked_at = now() where id = t;
+  -- A revoked token is out of reach of the update policy: no change, no error.
+  update public.life_capture_tokens set revoked_at = null where id = t;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 un-revoked a token'; end if;
+  update public.life_capture_tokens set revoked_at = now() - interval '1 day' where id = t;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 changed a revoked token'; end if;
+
+  -- At most 5 active tokens (a1 has 1 active now).
+  insert into public.life_capture_tokens (name, token_hash)
+  select 'extra ' || g, repeat(to_hex(g), 64 / char_length(to_hex(g)))
+  from generate_series(11, 14) g;
+  begin
+    insert into public.life_capture_tokens (name, token_hash) values ('sixth', repeat('f', 64));
+    raise exception 'FAIL: a1 made a sixth active token';
+  exception when check_violation then null;
+  end;
+
+  begin
+    r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x');
+    raise exception 'FAIL: authenticated can call life_capture_with_token';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Waiting's start is kept by the database.
+  insert into public.life_tasks (title, list) values ('Wait for it', 'waiting') returning id into t;
+  select count(*) into n from public.life_tasks where id = t and waiting_since is not null;
+  if n <> 1 then raise exception 'FAIL: waiting_since not set on a new Waiting task'; end if;
+  update public.life_tasks set list = 'next' where id = t;
+  select count(*) into n from public.life_tasks where id = t and waiting_since is null;
+  if n <> 1 then raise exception 'FAIL: waiting_since kept after leaving Waiting'; end if;
+  begin
+    update public.life_tasks set waiting_since = now() where id = t;
+    raise exception 'FAIL: a1 set waiting_since';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role service_role;
+do $$
+declare r text;
+begin
+  begin
+    r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x');
+    raise exception 'FAIL: service_role can call life_capture_with_token';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.life_capture_tokens;
+    raise exception 'FAIL: anon can query life_capture_tokens';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- The partner's token, revoked (as the table owner, outside the role checks).
+update public.life_capture_tokens set revoked_at = now()
+where id = '00000000-0000-4000-8000-0000000017a2';
+
+-- The route calls the function as anon (publishable key); so can anyone holding that key.
+set local role anon;
+do $$
+declare r text; i int;
+begin
+  r := public.life_capture_with_token(encode(sha256(convert_to('not-a-token-zzzzzzzzzzzzzzzzzzzzzzzzzzzz', 'UTF8')), 'hex'), 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: unknown token gave %', r; end if;
+  r := public.life_capture_with_token('not-a-hash', 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: a malformed hash gave %', r; end if;
+  r := public.life_capture_with_token(encode(sha256(convert_to('b2-token-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'UTF8')), 'hex'), 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: outsider''s token gave %', r; end if;
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), '   ');
+  if r <> 'invalid' then raise exception 'FAIL: empty title gave %', r; end if;
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), repeat('x', 201));
+  if r <> 'invalid' then raise exception 'FAIL: long title gave %', r; end if;
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x', repeat('x', 4001));
+  if r <> 'invalid' then raise exception 'FAIL: notes over 4,000 characters gave %', r; end if;
+  -- 2,100 characters but 4,200 bytes: over the 4 KB notes cap.
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'x', repeat(chr(233), 2100));
+  if r <> 'invalid' then raise exception 'FAIL: notes over 4 KB gave %', r; end if;
+
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), ' Call mechanic ', 'about the brakes');
+  if r <> 'ok' then raise exception 'FAIL: a valid capture gave %', r; end if;
+
+  for i in 2..10 loop
+    r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'item ' || i);
+    if r <> 'ok' then raise exception 'FAIL: capture % gave %', i, r; end if;
+  end loop;
+  r := public.life_capture_with_token(encode(sha256(convert_to('a1-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'UTF8')), 'hex'), 'one too many');
+  if r <> 'rate_limited' then raise exception 'FAIL: the 11th capture in a minute gave %', r; end if;
+
+  r := public.life_capture_with_token(encode(sha256(convert_to('e5-token-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'UTF8')), 'hex'), 'x');
+  if r <> 'unauthorized' then raise exception 'FAIL: revoked token gave %', r; end if;
+end $$;
+reset role;
+
+-- What the anon calls wrote, checked as the table owner (anon can't read these tables).
+do $$
+declare n int;
+begin
+  select count(*) into n from public.life_tasks
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and title = 'Call mechanic'
+    and notes = 'about the brakes' and list = 'inbox' and source = 'shortcut';
+  if n <> 1 then raise exception 'FAIL: the capture did not land in a1''s inbox'; end if;
+  select count(*) into n from public.life_tasks
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and source = 'shortcut';
+  if n <> 10 then raise exception 'FAIL: % shortcut captures saved, expected 10', n; end if;
+  select count(*) into n from public.life_capture_tokens
+  where id = '00000000-0000-4000-8000-0000000017a1' and last_used_at is not null;
+  if n <> 1 then raise exception 'FAIL: last_used_at not set'; end if;
+end $$;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

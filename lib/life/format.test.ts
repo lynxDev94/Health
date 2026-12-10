@@ -9,6 +9,7 @@ import {
   followUpLabel,
   monthLabel,
   taskMeta,
+  waitingAge,
 } from "./format";
 
 // Thursday
@@ -106,5 +107,13 @@ describe("dayLabel", () => {
     expect(dayLabel("2026-12-09", TODAY)).toBe("yesterday");
     expect(dayLabel("2026-12-08", TODAY)).toBe("Tue");
     expect(dayLabel("2026-11-28", TODAY)).toBe("28 Nov");
+  });
+});
+
+describe("waitingAge", () => {
+  it("counts whole days", () => {
+    expect(waitingAge(TODAY, TODAY)).toBe("today");
+    expect(waitingAge("2026-12-09", TODAY)).toBe("1 day");
+    expect(waitingAge("2026-12-05", TODAY)).toBe("5 days");
   });
 });

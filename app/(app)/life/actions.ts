@@ -89,16 +89,47 @@ export async function reopenTask(taskId: string): Promise<ActionResult> {
 const UNIQUE_VIOLATION = "23505";
 
 /** Quick capture: a new item in the inbox. */
-export async function captureTask(title: string): Promise<ActionResult> {
+const captureOptionsSchema = z.object({
+  starred: z.boolean().default(false),
+  tagId: z.uuid().nullable().default(null),
+  dueDate: isoDateSchema.nullable().default(null),
+});
+
+export type CaptureOptions = z.input<typeof captureOptionsSchema>;
+
+/** The capture sheet (19a): a title into the Inbox, optionally starred, tagged and dated. */
+export async function captureTask(
+  title: string,
+  options: CaptureOptions = {},
+): Promise<ActionResult> {
   const parsed = titleSchema.safeParse(title);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid." };
   }
-  const { supabase } = await context();
-  const { error } = await supabase
+  const extra = captureOptionsSchema.safeParse(options);
+  if (!extra.success) return { ok: false, error: "Invalid request." };
+  const { user, supabase } = await context();
+  const { data, error } = await supabase
     .from("life_tasks")
-    .insert({ title: parsed.data, list: "inbox" });
+    .insert({
+      title: parsed.data,
+      list: "inbox",
+      starred: extra.data.starred,
+      due_date: extra.data.dueDate,
+    })
+    .select("id")
+    .single();
   if (error) return { ok: false, error: SAVE_FAILED };
+  if (extra.data.tagId) {
+    // The composite foreign key refuses another user's tag; the item is saved either way.
+    await setTagLinks(
+      supabase,
+      { table: "life_task_tags", column: "task_id" },
+      user.id,
+      data.id,
+      [extra.data.tagId],
+    );
+  }
 
   refresh();
   return { ok: true };
@@ -169,6 +200,8 @@ export type TaskEditResult =
 export async function updateTask(
   taskId: string,
   edit: unknown,
+  /** Inbox processing's "Do it now": edit and complete in one update. */
+  options: { complete?: boolean } = {},
 ): Promise<TaskEditResult> {
   const id = taskIdSchema.safeParse(taskId);
   const parsed = taskEditSchema.safeParse(edit);
@@ -196,6 +229,9 @@ export async function updateTask(
       show_from: task.showFrom,
       waiting_for: task.waitingFor,
       follow_up_date: task.followUpDate,
+      ...(options.complete === true
+        ? { completed_at: new Date().toISOString() }
+        : {}),
     })
     .eq("id", id.data)
     .eq("user_id", user.id)

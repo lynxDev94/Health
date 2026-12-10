@@ -34,8 +34,9 @@ function reopenLastSpace(
 
 export const config = {
   matcher: [
-    // Everything except the Python API (it checks the token itself), Next.js internals and
-    // static files.
-    "/((?!api/py/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|wasm|webmanifest)$).*)",
+    // Everything except the Python API and /hooks (they check their own tokens), Next.js
+    // internals and static files. /hooks may only hold token-checked route handlers: no
+    // pages, since the proxy (session refresh, sign-in redirect) never runs there.
+    "/((?!api/py/|hooks/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|wasm|webmanifest)$).*)",
   ],
 };

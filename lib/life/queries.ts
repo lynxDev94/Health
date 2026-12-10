@@ -24,6 +24,10 @@ export type LifeTask = FocusTask & {
   waitingFor: string | null;
   followUpDate: IsoDate | null;
   completedAt: string | null;
+  /** when it went into Waiting (set by the database) */
+  waitingSince: string | null;
+  /** "shortcut" for items captured with Siri */
+  source: "app" | "shortcut";
 };
 
 const taskRowSchema = z.object({
@@ -39,6 +43,8 @@ const taskRowSchema = z.object({
   waiting_for: z.string().nullable(),
   follow_up_date: z.string().nullable(),
   completed_at: z.string().nullable(),
+  waiting_since: z.string().nullable(),
+  source: z.enum(["app", "shortcut"]).catch("app"),
   created_at: z.string(),
   project_id: z.string().nullable(),
   project: z.object({ name: z.string() }).nullable(),
@@ -50,7 +56,7 @@ const taskRowSchema = z.object({
 });
 
 const TASK_COLUMNS =
-  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, created_at, project_id, project:life_projects(name), tags:life_task_tags(tag:life_tags(id, name))";
+  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, created_at, project_id, project:life_projects(name), tags:life_task_tags(tag:life_tags(id, name))";
 
 function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
   const tags = row.tags
@@ -69,6 +75,8 @@ function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
     waitingFor: row.waiting_for,
     followUpDate: row.follow_up_date,
     completedAt: row.completed_at,
+    waitingSince: row.waiting_since,
+    source: row.source,
     createdAt: row.created_at,
     projectId: row.project_id,
     projectName: row.project?.name ?? null,

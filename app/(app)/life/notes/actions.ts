@@ -6,7 +6,12 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { NOTE_BODY_MAX, NOTE_TITLE_MAX } from "@/lib/life/constants";
+import {
+  NOTE_BODY_MAX,
+  NOTE_TITLE_MAX,
+  TASK_TITLE_MAX,
+} from "@/lib/life/constants";
+import { noteFromTask } from "@/lib/life/note-from-task";
 import { setTagLinks } from "@/lib/life/tag-links";
 import { createClient } from "@/lib/supabase/server";
 
@@ -163,6 +168,71 @@ export async function restoreNote(
     .eq("id", id.data)
     .eq("user_id", user.id);
   if (error) return { ok: false, error: SAVE_FAILED };
+  refresh();
+  return { ok: true };
+}
+
+const convertSchema = z.object({
+  // A task title may be longer than a note title (200 vs 120): the full text goes
+  // into the body instead, see noteFromTask.
+  title: z.string().trim().min(1).max(TASK_TITLE_MAX),
+  body: z.string().max(NOTE_BODY_MAX - TASK_TITLE_MAX - 2),
+  projectId: z.uuid().nullable(),
+  tagIds: z.array(z.uuid()).max(20),
+});
+
+/** Inbox processing's "Note · not a task": the item becomes a note and the task goes. */
+export async function convertTaskToNote(
+  taskId: string,
+  input: {
+    title: string;
+    body: string;
+    projectId: string | null;
+    tagIds: string[];
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAppUser();
+  const id = z.uuid().safeParse(taskId);
+  const parsed = convertSchema.safeParse(input);
+  if (!id.success || !parsed.success)
+    return { ok: false, error: "Check the item and try again." };
+  const supabase = await createClient();
+
+  // Soft-delete the task first: a retry after a failure can't make a second note, and a
+  // task that is already gone makes none. Purged with the other deletes after a day.
+  const { data: removed, error: deleteError } = await supabase
+    .from("life_tasks")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .select("id");
+  if (deleteError) return { ok: false, error: SAVE_FAILED };
+  if (removed.length === 0)
+    return { ok: false, error: "That item is already gone." };
+
+  const note = noteFromTask(parsed.data.title, parsed.data.body);
+  const { data, error } = await supabase
+    .from("life_notes")
+    .insert({ ...note, project_id: parsed.data.projectId })
+    .select("id")
+    .single();
+  if (error) {
+    await supabase
+      .from("life_tasks")
+      .update({ deleted_at: null })
+      .eq("id", id.data)
+      .eq("user_id", user.id);
+    return { ok: false, error: SAVE_FAILED };
+  }
+  // The note exists; a failed tag link only loses tags, like captureTask.
+  await setTagLinks(
+    supabase,
+    { table: "life_note_tags", column: "note_id" },
+    user.id,
+    data.id,
+    parsed.data.tagIds,
+  );
   refresh();
   return { ok: true };
 }

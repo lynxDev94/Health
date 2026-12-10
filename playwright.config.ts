@@ -37,7 +37,10 @@ export default defineConfig({
   workers: withSupabase ? 1 : undefined,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  reporter: isCI ? "github" : "list",
+  // Stop and report before the CI job's own timeout kills the step (and its log).
+  globalTimeout: isCI ? 14 * 60_000 : undefined,
+  // "list" too on CI: one line per test, so a hang shows where it stopped.
+  reporter: isCI ? [["github"], ["list"]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",

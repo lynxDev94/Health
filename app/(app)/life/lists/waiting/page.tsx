@@ -14,7 +14,7 @@ import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
-import { followUpLabel } from "@/lib/life/format";
+import { followUpLabel, waitingAge } from "@/lib/life/format";
 import { getOpenLifeTasks, type LifeTask } from "@/lib/life/queries";
 import { effectiveList } from "@/lib/rules/gtd/effective-list";
 import { followUpState } from "@/lib/rules/gtd/lists";
@@ -32,6 +32,10 @@ export default async function WaitingPage() {
   const due = tasks.filter(
     (task) => followUpState(task.followUpDate, today) === "due",
   );
+  const ageOf = (task: LifeTask) =>
+    task.waitingSince
+      ? waitingAge(userToday(user, new Date(task.waitingSince)), today)
+      : null;
   const later = tasks.filter(
     (task) => followUpState(task.followUpDate, today) !== "due",
   );
@@ -55,14 +59,25 @@ export default async function WaitingPage() {
           {due.length > 0 ? (
             <TaskSection id="waiting-due" label="Follow up today">
               {due.map((task) => (
-                <WaitingItem key={task.id} task={task} today={today} due />
+                <WaitingItem
+                  key={task.id}
+                  task={task}
+                  today={today}
+                  age={ageOf(task)}
+                  due
+                />
               ))}
             </TaskSection>
           ) : null}
           {later.length > 0 ? (
             <TaskSection id="waiting-later" label="Later">
               {later.map((task) => (
-                <WaitingItem key={task.id} task={task} today={today} />
+                <WaitingItem
+                  key={task.id}
+                  task={task}
+                  today={today}
+                  age={ageOf(task)}
+                />
               ))}
             </TaskSection>
           ) : null}
@@ -82,14 +97,18 @@ function byFollowUp(a: LifeTask, b: LifeTask): number {
 function WaitingItem({
   task,
   today,
+  age,
   due = false,
 }: {
   task: LifeTask;
   today: IsoDate;
+  /** "5 days" since it went into Waiting */
+  age: string | null;
   due?: boolean;
 }) {
   const meta = [
     task.waitingFor,
+    age,
     task.projectName,
     task.followUpDate ? followUpLabel(task.followUpDate, today) : null,
   ]

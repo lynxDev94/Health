@@ -43,6 +43,15 @@ export default async function SettingsPage() {
       }
       after={
         <>
+          <SettingsGroup id="life-title" title="LIFE">
+            <SettingsCard>
+              <SettingsLink
+                href="/settings/capture"
+                label="iPhone capture"
+                summary="Add to the inbox with Siri"
+              />
+            </SettingsCard>
+          </SettingsGroup>
           <SettingsGroup id="time-title" title="TIME">
             <SettingsCard>
               <TimeZoneSetting
