@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -268,6 +268,8 @@ export async function restorePeriod(periodId: string): Promise<ActionResult> {
     return { ok: false, error: "Too late to undo." };
   if (error) return { ok: false, error: SAVE_FAILED };
   refreshMoney();
+  // Undo runs from the toast, often on another screen: redraw the one on show.
+  refresh();
   return { ok: true };
 }
 

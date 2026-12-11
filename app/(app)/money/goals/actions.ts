@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
@@ -186,6 +186,7 @@ export async function restoreGoal(goalId: string): Promise<ActionResult> {
     return { ok: false, error: `You can have up to ${MAX_GOALS} goals.` };
   if (error || !data.length) return { ok: false, error: SAVE_FAILED };
   refreshGoals();
+  refresh();
   return { ok: true };
 }
 
@@ -251,5 +252,6 @@ export async function removeGoalMoney(entryId: string): Promise<ActionResult> {
     .select("id");
   if (error || !data.length) return { ok: false, error: SAVE_FAILED };
   refreshGoals();
+  refresh();
   return { ok: true };
 }

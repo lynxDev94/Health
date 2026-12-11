@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
@@ -184,5 +184,6 @@ export async function restoreAccount(accountId: string): Promise<ActionResult> {
     return { ok: false, error: `You can have up to ${MAX_ACCOUNTS} accounts.` };
   if (error || !data.length) return { ok: false, error: SAVE_FAILED };
   refreshAccounts();
+  refresh();
   return { ok: true };
 }
