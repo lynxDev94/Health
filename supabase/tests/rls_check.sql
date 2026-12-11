@@ -3153,6 +3153,133 @@ begin
 end $$;
 reset role;
 
+-- 28. Money: editing a salary (money_update_period). The day stays between the previous
+--     and next salary of the same user (another user's periods don't count), only on own
+--     periods; start_date is not a client column; only authenticated may execute.
+insert into public.money_periods (id, user_id, start_date, salary_cents, savings_cents)
+values ('00000000-0000-4000-8000-0000000028a1', '00000000-0000-4000-8000-0000000000e5',
+        current_date - 355, 300000, 50000);
+do $$
+begin
+  if has_function_privilege('anon', 'public.money_update_period(uuid, date, integer, integer)', 'execute')
+     or has_function_privilege('public', 'public.money_update_period(uuid, date, integer, integer)', 'execute') then
+    raise exception 'FAIL: anon or public can execute money_update_period';
+  end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  first_p uuid; middle uuid; last_p uuid; v_start date; v_salary int; n int;
+  partner_period constant uuid := '00000000-0000-4000-8000-0000000027a1';
+begin
+  insert into public.money_periods (start_date, salary_cents, savings_cents)
+  values (current_date - 400, 200000, 0) returning id into first_p;
+  insert into public.money_periods (start_date, salary_cents, savings_cents)
+  values (current_date - 370, 200000, 0) returning id into middle;
+  insert into public.money_periods (start_date, salary_cents, savings_cents)
+  values (current_date - 340, 200000, 0) returning id into last_p;
+
+  perform public.money_update_period(middle, current_date - 365, 210000, 30000);
+  select start_date, salary_cents into v_start, v_salary
+  from public.money_periods where id = middle;
+  if v_start <> current_date - 365 or v_salary <> 210000 then
+    raise exception 'FAIL: money_update_period did not save (% / %)', v_start, v_salary;
+  end if;
+
+  begin
+    perform public.money_update_period(middle, current_date - 340, 210000, 0);
+    raise exception 'FAIL: a salary moved onto the next one';
+  exception when sqlstate 'MP001' then null;
+  end;
+  begin
+    perform public.money_update_period(middle, current_date - 330, 210000, 0);
+    raise exception 'FAIL: a salary moved past the next one';
+  exception when sqlstate 'MP001' then null;
+  end;
+  begin
+    perform public.money_update_period(middle, current_date - 400, 210000, 0);
+    raise exception 'FAIL: a salary moved onto the previous one';
+  exception when sqlstate 'MP001' then null;
+  end;
+  begin
+    perform public.money_update_period(middle, current_date - 365, 1000, 2000);
+    raise exception 'FAIL: savings above the salary';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.money_update_period(middle, null, 210000, 0);
+    raise exception 'FAIL: a salary without a day';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.money_update_period(last_p, current_date + 5, 210000, 0);
+    raise exception 'FAIL: a salary moved into the future';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.money_update_period(gen_random_uuid(), current_date - 365, 210000, 0);
+    raise exception 'FAIL: an unknown period was edited';
+  exception when no_data_found then null;
+  end;
+  -- The partner's salary on -355 is not a neighbour of a1's.
+  perform public.money_update_period(middle, current_date - 355, 210000, 0);
+  -- The first salary has no lower neighbour.
+  perform public.money_update_period(first_p, current_date - 500, 200000, 0);
+
+  begin
+    perform public.money_update_period(partner_period, current_date - 6, 1, 0);
+    raise exception 'FAIL: a1 edited the partner''s salary';
+  exception when no_data_found then null;
+  end;
+  begin
+    update public.money_periods set start_date = current_date - 360 where id = middle;
+    raise exception 'FAIL: start_date is a client column';
+  exception when insufficient_privilege then null;
+  end;
+  delete from public.money_periods where id in (first_p, middle, last_p);
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.money_periods
+  where id = '00000000-0000-4000-8000-0000000027a1'
+    and start_date = current_date - 5 and salary_cents = 300000;
+  if n <> 1 then raise exception 'FAIL: the partner''s salary changed'; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.money_update_period('00000000-0000-4000-8000-0000000027a1', current_date, 1, 0);
+  raise exception 'FAIL: a spoofed email called money_update_period';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.money_update_period('00000000-0000-4000-8000-0000000027a1', current_date, 1, 0);
+  raise exception 'FAIL: an outsider called money_update_period';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  perform public.money_update_period(gen_random_uuid(), current_date, 1, 0);
+  raise exception 'FAIL: anon can call money_update_period';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

@@ -1809,6 +1809,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      money_update_period: {
+        Args: {
+          p_period_id: string;
+          p_salary_cents: number;
+          p_savings_cents: number;
+          p_start_date: string;
+        };
+        Returns: undefined;
+      };
       move_missed_to_today: {
         Args: {
           p_displace_to?: string;

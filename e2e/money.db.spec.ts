@@ -180,6 +180,48 @@ test("History: edit an expense, delete it with Undo", async ({ page }) => {
   await expect(edited).toBeVisible();
 });
 
+test("History: edit a salary, delete it with Undo", async ({ page }) => {
+  await page.goto("/money/history");
+  const salary = page.getByRole("link", { name: /^Salary.*\+€2,600/ });
+
+  // Tap → the Salary arrived form for this salary: €50 more savings.
+  await salary.click();
+  await expect(page).toHaveURL(/\/money\/salary\/[0-9a-f-]+$/);
+  await expect(visible(page.getByLabel("AMOUNT"))).toHaveValue("2600");
+  await page.getByRole("button", { name: "More savings" }).click();
+  await expect(
+    page.getByRole("status", { name: "Planned to spend" }),
+  ).toHaveText("€2,150");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/money\/history$/);
+
+  // Planned €2,150 − spent €85 (25 + 10 + 50).
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "€2,065 LEFT",
+  );
+
+  // Back to €400 savings for the tests after this one.
+  await page.goto("/money/history");
+  await salary.click();
+  await page.getByRole("button", { name: "Less savings" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/money\/history$/);
+
+  // Swipe left → Delete; Undo puts the same salary back.
+  const deleted = savedAction(page);
+  await swipeLeft(page, salary);
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await deleted;
+  await expect(visible(page.getByText("Deleted: Salary"))).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(salary).toBeVisible();
+  await page.goto("/money");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "€2,115 LEFT",
+  );
+});
+
 test("Categories: create, reorder, delete moving its expenses", async ({
   page,
 }) => {

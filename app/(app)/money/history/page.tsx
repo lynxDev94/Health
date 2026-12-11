@@ -3,8 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { HistoryRow, RowBody } from "@/components/money/history-row";
-import type { HistoryRowView } from "@/components/money/history-row";
+import {
+  HistoryRow,
+  type HistoryRowView,
+  type HistoryTarget,
+} from "@/components/money/history-row";
 import { HistorySearch } from "@/components/money/history-search";
 import {
   MoneyColumn,
@@ -38,7 +41,7 @@ const paramsSchema = z.object({
   earlier: z.coerce.number().int().min(0).max(60).catch(0),
 });
 
-type Item = HistoryItem & { view: HistoryRowView; editable: boolean };
+type Item = HistoryItem & { view: HistoryRowView; target: HistoryTarget };
 type Section = { title: string; spentCents: number | null; items: Item[] };
 
 /**
@@ -202,18 +205,13 @@ function HistorySection({
                 : ""}
             </MoneyLabel>
             <ul className="flex flex-col">
-              {group.items.map((item) =>
-                item.editable ? (
-                  <HistoryRow key={item.id} id={item.id} view={item.view} />
-                ) : (
-                  <li
-                    key={item.id}
-                    className="flex min-h-14 items-center gap-3 border-b border-border py-1 last:border-b-0"
-                  >
-                    <RowBody view={item.view} />
-                  </li>
-                ),
-              )}
+              {group.items.map((item) => (
+                <HistoryRow
+                  key={item.id}
+                  target={item.target}
+                  view={item.view}
+                />
+              ))}
             </ul>
           </div>
         ))
@@ -262,7 +260,7 @@ function salaryItem(period: MoneyPeriod): Item {
     id: `salary-${period.id}`,
     amountCents: period.salaryCents,
     occurredOn: period.startDate,
-    editable: false,
+    target: { kind: "salary", periodId: period.id },
     view: {
       title: "Salary",
       detail: "Income · New period started",
@@ -308,7 +306,7 @@ function transactionItem(
     amountCents: row.amountCents,
     occurredOn: row.occurredOn,
     createdAt: row.createdAt,
-    editable: true,
+    target: { kind: "transaction", id: row.id },
     view: {
       title: row.note ?? label,
       detail: time ? `${label} · ${time}` : label,

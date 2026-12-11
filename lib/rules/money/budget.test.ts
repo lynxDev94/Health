@@ -6,6 +6,7 @@ import {
   daysUntilPayday,
   type Expense,
   expectedPayday,
+  salaryDateBounds,
   finishedPeriodCount,
   leftCents,
   paydayOnOrAfter,
@@ -145,6 +146,50 @@ describe("expected payday", () => {
     expect(expectedPayday(["2026-11-10", "2026-11-25"], 25, "2026-12-01")).toBe(
       "2026-12-25",
     );
+  });
+});
+
+describe("salary date bounds", () => {
+  const periods = [
+    { startDate: "2026-10-24" },
+    { startDate: "2026-11-25" },
+    { startDate: "2026-12-05" },
+  ];
+
+  it("keeps a salary between its neighbours", () => {
+    expect(salaryDateBounds(periods, 1, "2026-12-11")).toEqual({
+      min: "2026-10-25",
+      max: "2026-12-04",
+    });
+  });
+
+  it("a single salary: anything up to today", () => {
+    expect(
+      salaryDateBounds([{ startDate: "2026-12-01" }], 0, "2026-12-11"),
+    ).toEqual({
+      min: null,
+      max: "2026-12-11",
+    });
+  });
+
+  it("next salary today: up to yesterday; previous yesterday: from today", () => {
+    const tight = [{ startDate: "2026-12-10" }, { startDate: "2026-12-11" }];
+    expect(salaryDateBounds(tight, 0, "2026-12-11").max).toBe("2026-12-10");
+    expect(salaryDateBounds(tight, 1, "2026-12-11")).toEqual({
+      min: "2026-12-11",
+      max: "2026-12-11",
+    });
+  });
+
+  it("the first has no lower bound; the latest stops at today", () => {
+    expect(salaryDateBounds(periods, 0, "2026-12-11")).toEqual({
+      min: null,
+      max: "2026-11-24",
+    });
+    expect(salaryDateBounds(periods, 2, "2026-12-11")).toEqual({
+      min: "2026-11-26",
+      max: "2026-12-11",
+    });
   });
 });
 

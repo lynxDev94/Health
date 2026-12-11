@@ -170,6 +170,24 @@ export function expectedPayday(
     : next;
 }
 
+/**
+ * The days a salary (period `index`, oldest first) may move to: after the previous
+ * salary, before the next one, and not after today. min is null for the first salary.
+ */
+export function salaryDateBounds(
+  periods: readonly Pick<Period, "startDate">[],
+  index: number,
+  today: IsoDate,
+): { min: IsoDate | null; max: IsoDate } {
+  const previous = periods[index - 1];
+  const next = periods[index + 1];
+  const beforeNext = next ? addDays(next.startDate, -1) : today;
+  return {
+    min: previous ? addDays(previous.startDate, 1) : null,
+    max: beforeNext < today ? beforeNext : today,
+  };
+}
+
 /** Days left until the expected payday, at least 1 (today counts when it's due or late). */
 export function daysUntilPayday(today: IsoDate, payday: IsoDate): number {
   return Math.max(1, daysBetween(today, payday));
