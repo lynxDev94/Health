@@ -115,7 +115,7 @@ create table public.money_bills (
   next_due date not null,
   -- the task deleted in Life, linked again if it is restored (Undo)
   released_task_id uuid,
-  -- the task of the last payment: it can't be reopened while a newer task is open
+  -- the task of the last payment (what Undo may reopen)
   last_paid_task_id uuid,
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
@@ -157,6 +157,25 @@ alter table public.money_bills enable row level security;
 create policy "money_bills: read own" on public.money_bills for select to authenticated
   using (user_id = (select auth.uid()) and (select public.is_allowed()));
 
+-- The Life tasks a bill payment (or skip) completed: they can't be reopened while their
+-- bill has another open task (MB002). Written only by money_pay_bill / money_unpay_bill.
+create table public.money_bill_paid_tasks (
+  task_id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  bill_id uuid not null,
+  created_at timestamptz not null default now(),
+  foreign key (task_id, user_id) references public.life_tasks (id, user_id) on delete cascade,
+  foreign key (bill_id, user_id) references public.money_bills (id, user_id)
+);
+
+revoke all on table public.money_bill_paid_tasks from anon, authenticated;
+grant select on table public.money_bill_paid_tasks to authenticated;
+
+alter table public.money_bill_paid_tasks enable row level security;
+create policy "money_bill_paid_tasks: read own" on public.money_bill_paid_tasks
+  for select to authenticated
+  using (user_id = (select auth.uid()) and (select public.is_allowed()));
+
 -- The next due day after `p_due`: one, two or twelve months on, on `p_due_day` (or the
 -- month's last day when it is shorter). Mirrored by billNextDue in lib/rules/money.
 create function public.money_bill_next_due(p_due date, p_due_day integer, p_repeat text)
@@ -185,7 +204,8 @@ $$;
 --   "How much?");
 --   reopening its last paid task while a newer one is open is refused (MB002: Undo the
 --   payment instead, or the bill would have two open tasks);
---   deleting the open task lets go of the bill, and restoring it (Undo) links it again.
+--   deleting the open task lets go of the bill, and restoring it (Undo) links it again
+--   (or keeps it deleted if the bill has made a new task meanwhile).
 -- money_pay_bill / money_unpay_bill set money.paying_bill to the task they change.
 create function public.money_bill_task_guard()
 returns trigger
@@ -195,6 +215,7 @@ set search_path = ''
 as $$
 declare
   v_paying text := coalesce(current_setting('money.paying_bill', true), '');
+  v_bill public.money_bills%rowtype;
 begin
   if old.completed_at is null and new.completed_at is not null
     and v_paying <> new.id::text
@@ -207,9 +228,10 @@ begin
   if old.completed_at is not null and new.completed_at is null
     and v_paying <> new.id::text
     and exists (
-      select 1 from public.money_bills
-      where last_paid_task_id = new.id and user_id = new.user_id and deleted_at is null
-        and life_task_id is distinct from new.id
+      select 1 from public.money_bill_paid_tasks p
+      join public.money_bills b on b.id = p.bill_id
+      where p.task_id = new.id and b.user_id = new.user_id and b.deleted_at is null
+        and b.life_task_id is distinct from new.id
     ) then
     raise exception 'a paid bill task is reopened by undoing the payment' using errcode = 'MB002';
   end if;
@@ -217,9 +239,18 @@ begin
     update public.money_bills set life_task_id = null, released_task_id = new.id
     where life_task_id = new.id and user_id = new.user_id and deleted_at is null;
   elsif old.deleted_at is not null and new.deleted_at is null then
-    update public.money_bills set life_task_id = new.id, released_task_id = null
-    where released_task_id = new.id and user_id = new.user_id and deleted_at is null
-      and life_task_id is null;
+    select * into v_bill from public.money_bills
+    where released_task_id = new.id and user_id = new.user_id and deleted_at is null;
+    if found then
+      if v_bill.life_task_id is null then
+        update public.money_bills set life_task_id = new.id, released_task_id = null
+        where id = v_bill.id;
+      else
+        -- The bill made a new task meanwhile: the old one stays deleted (no second
+        -- "Pay …" task that would tick without paying).
+        new.deleted_at := old.deleted_at;
+      end if;
+    end if;
   end if;
   return new;
 end;
@@ -330,7 +361,7 @@ begin
   update public.money_bills
   set name = v_name, category_id = p_category_id, due_day = p_due_day, repeat = p_repeat,
       amount_varies = p_amount_varies, usual_amount_cents = p_usual_amount_cents,
-      life_task_id = v_task_id, next_due = p_next_due, released_task_id = null
+      life_task_id = v_task_id, next_due = p_next_due
   where id = p_bill_id;
   return p_bill_id;
 end;
@@ -372,6 +403,7 @@ $$;
 -- several cycles late asks once per cycle. Returns what Undo (money_unpay_bill) needs.
 create function public.money_pay_bill(
   p_bill_id uuid,
+  p_due date,
   p_amount_cents integer,
   p_paid_on date
 )
@@ -399,6 +431,10 @@ begin
   for update;
   if not found then
     raise exception 'bill not found' using errcode = 'no_data_found';
+  end if;
+  -- The cycle the app showed: a retry or a second device can't pay the next one.
+  if v_bill.next_due is distinct from p_due then
+    raise exception 'already paid' using errcode = 'no_data_found';
   end if;
   select * into v_task from public.life_tasks
   where id = v_bill.life_task_id and user_id = v_user_id
@@ -431,6 +467,8 @@ begin
   update public.money_bills
   set life_task_id = v_next_task_id, next_due = v_next, last_paid_task_id = v_task.id
   where id = v_bill.id;
+  insert into public.money_bill_paid_tasks (task_id, user_id, bill_id)
+  values (v_task.id, v_user_id, v_bill.id);
   return query select v_expense_id, v_task.id, v_next_task_id, v_bill.next_due;
 end;
 $$;
@@ -497,6 +535,8 @@ begin
   update public.money_bills
   set life_task_id = p_paid_task_id, next_due = p_paid_due, last_paid_task_id = null
   where id = p_bill_id;
+  delete from public.money_bill_paid_tasks
+  where task_id = p_paid_task_id and user_id = v_user_id;
   if p_expense_id is not null then
     delete from public.money_transactions
     where id = p_expense_id and user_id = v_user_id and bill_id = p_bill_id;
@@ -568,22 +608,23 @@ grant execute on function public.money_save_bill(
 revoke execute on function public.money_delete_bill(uuid, boolean)
   from public, anon, authenticated, service_role;
 grant execute on function public.money_delete_bill(uuid, boolean) to authenticated;
-revoke execute on function public.money_pay_bill(uuid, integer, date)
+revoke execute on function public.money_pay_bill(uuid, date, integer, date)
   from public, anon, authenticated, service_role;
-grant execute on function public.money_pay_bill(uuid, integer, date) to authenticated;
+grant execute on function public.money_pay_bill(uuid, date, integer, date) to authenticated;
 revoke execute on function public.money_unpay_bill(uuid, uuid, uuid, uuid, date)
   from public, anon, authenticated, service_role;
 grant execute on function public.money_unpay_bill(uuid, uuid, uuid, uuid, date) to authenticated;
 
 -- Migrations roll forward only. To undo while building:
 --   drop function public.money_unpay_bill(uuid, uuid, uuid, uuid, date);
---   drop function public.money_pay_bill(uuid, integer, date);
+--   drop function public.money_pay_bill(uuid, date, integer, date);
 --   drop function public.money_delete_bill(uuid, boolean);
 --   drop function public.money_save_bill(uuid, text, uuid, integer, text, boolean, integer, date, uuid);
 --   drop trigger money_bill_task_guard on public.life_tasks;
 --   drop function public.money_bill_task_guard();
 --   drop function public.money_bill_next_due(date, integer, text);
 --   alter table public.money_transactions drop column bill_id;
+--   drop table public.money_bill_paid_tasks;
 --   drop table public.money_bills;
 --   drop function public.money_period_notes(date);
 --   drop function public.money_category_usage(uuid);

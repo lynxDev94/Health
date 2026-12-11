@@ -135,6 +135,8 @@ export const billSchema = z.object({
 /** "How much?" when paying a bill: an amount, or null for "Skip this time". */
 export const billPaymentSchema = z.object({
   billId: z.uuid(),
+  /** the cycle being paid (a retry can't pay the next one) */
+  due: isoDateSchema,
   amount: typedAmountSchema.nullable(),
   paidOn: isoDateSchema,
 });

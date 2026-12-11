@@ -50,6 +50,7 @@ export default async function NewBillPage({
       <BillForm
         taskId={task?.id ?? null}
         categories={categories}
+        today={userToday(user)}
         initial={{
           name,
           categoryId: null,

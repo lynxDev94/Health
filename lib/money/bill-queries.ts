@@ -31,6 +31,8 @@ export type BillPrompt = {
   billId: string;
   name: string;
   prefillCents: number | null;
+  /** the cycle being paid (the bill's next due day) */
+  due: IsoDate;
   /** the user's today, for the day chips */
   today: IsoDate;
 };
@@ -136,7 +138,7 @@ export async function getBillPromptForTask(
   const supabase = await createClient();
   const { data: bill, error } = await supabase
     .from("money_bills")
-    .select("id, name, usual_amount_cents")
+    .select("id, name, usual_amount_cents, next_due")
     .eq("user_id", userId)
     .eq("life_task_id", taskId)
     .is("deleted_at", null)
@@ -155,6 +157,7 @@ export async function getBillPromptForTask(
   return {
     billId: bill.id,
     name: bill.name,
+    due: bill.next_due,
     prefillCents: billPrefillCents(
       last?.amount_cents ?? null,
       bill.usual_amount_cents,

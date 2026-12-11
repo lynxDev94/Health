@@ -13,6 +13,7 @@ import {
   BILL_REPEAT_LABELS,
   BILL_REPEATS,
   type BillRepeat,
+  billNextDue,
   billScheduleLabel,
   ordinalDay,
   withDueDay,
@@ -56,15 +57,43 @@ type BillFormProps = {
   taskId?: string | null;
   initial: BillFormValues;
   categories: readonly MoneyCategory[];
+  /** the user's today */
+  today: IsoDate;
   /** where Save and Delete go; null: back to where the form was opened from */
   doneHref: string | null;
 };
+
+/**
+ * A new due day moves the next due day within its month, on to the next cycle if that
+ * would put a bill that wasn't overdue into the past.
+ */
+function movedDueDay(
+  current: BillFormValues,
+  day: number,
+  today: IsoDate,
+): IsoDate {
+  const moved = withDueDay(current.nextDue, day);
+  return moved < today && current.nextDue >= today
+    ? billNextDue(moved, day, current.repeat)
+    : moved;
+}
+
+/**
+ * Picking a next due day picks the due day too, except a month's last day standing in
+ * for a later one (Feb 28 for the 31st keeps the 31st).
+ */
+function pickedDueDay(date: IsoDate, dueDay: number): number {
+  const day = Number(date.slice(8, 10));
+  const lastOfMonth = withDueDay(date, 31) === date;
+  return lastOfMonth && dueDay > day ? dueDay : day;
+}
 
 function BillFormFields({
   billId = null,
   taskId = null,
   initial,
   categories,
+  today,
   doneHref,
 }: BillFormProps) {
   const id = useId();
@@ -169,11 +198,10 @@ function BillFormFields({
               value={values.dueDay}
               onChange={(event) => {
                 const day = Number(event.target.value);
-                // The next due day moves to the new day within its month.
                 setValues((current) => ({
                   ...current,
                   dueDay: day,
-                  nextDue: withDueDay(current.nextDue, day),
+                  nextDue: movedDueDay(current, day, today),
                 }));
               }}
               className={inputClass}
@@ -216,11 +244,10 @@ function BillFormFields({
             onChange={(event) => {
               const date = event.target.value;
               if (!date) return;
-              // Picking a day picks the due day too.
               setValues((current) => ({
                 ...current,
                 nextDue: date,
-                dueDay: Number(date.slice(8, 10)),
+                dueDay: pickedDueDay(date, current.dueDay),
               }));
             }}
             aria-invalid={fieldError("nextDue") ? true : undefined}

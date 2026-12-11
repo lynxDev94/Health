@@ -110,6 +110,7 @@ export default async function MoneyHomePage({
               payday: current.payday,
               today,
             })}
+            cycles={new Map(bills.map((bill) => [bill.id, bill.nextDue]))}
             hasBills={bills.length > 0}
             today={today}
           />

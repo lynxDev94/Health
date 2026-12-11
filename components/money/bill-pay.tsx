@@ -85,6 +85,7 @@ function BillPayForm({ bill }: { bill: BillPrompt }) {
     startTransition(async () => {
       const result = await payBill({
         billId: bill.billId,
+        due: bill.due,
         amount: skip ? null : amount,
         paidOn,
       });

@@ -66,8 +66,10 @@ export async function saveBill(input: {
   }
   const bill = parsed.data;
   const today = userToday(user);
+  // An edit may keep an older cycle (a bill left unpaid); a new one can't start there.
   if (
-    bill.nextDue < addDays(today, -NEXT_DUE_PAST_DAYS) ||
+    (ids.data.billId === null &&
+      bill.nextDue < addDays(today, -NEXT_DUE_PAST_DAYS)) ||
     bill.nextDue > addDays(today, NEXT_DUE_AHEAD_DAYS)
   )
     return {
@@ -139,6 +141,7 @@ export type PayBillResult =
  */
 export async function payBill(input: {
   billId: string;
+  due: string;
   amount: string | null;
   paidOn: string;
 }): Promise<PayBillResult> {
@@ -156,6 +159,7 @@ export async function payBill(input: {
   const { data, error } = await supabase
     .rpc("money_pay_bill", {
       p_bill_id: parsed.data.billId,
+      p_due: parsed.data.due,
       p_amount_cents: parsed.data.amount,
       p_paid_on: parsed.data.paidOn,
     })

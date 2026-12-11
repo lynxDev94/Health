@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BillForm } from "@/components/money/bill-form";
 import { FlowHeader, MoneyColumn } from "@/components/money/money-header";
 import { requireAppUser } from "@/lib/auth/session";
+import { userToday } from "@/lib/dates/user-today";
 import { amountInputValue } from "@/lib/money/amount";
 import { getMoneyBill } from "@/lib/money/bill-queries";
 import { getMoneyCategories } from "@/lib/money/queries";
@@ -29,6 +30,7 @@ export default async function EditBillPage({
       <BillForm
         billId={bill.id}
         categories={categories}
+        today={userToday(user)}
         initial={{
           name: bill.name,
           categoryId: bill.categoryId,

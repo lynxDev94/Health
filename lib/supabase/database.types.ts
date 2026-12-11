@@ -785,6 +785,27 @@ export type Database = {
           },
         ];
       };
+      money_bill_paid_tasks: {
+        Row: {
+          bill_id: string;
+          created_at: string;
+          task_id: string;
+          user_id: string;
+        };
+        Insert: {
+          bill_id: string;
+          created_at?: string;
+          task_id: string;
+          user_id?: string;
+        };
+        Update: {
+          bill_id?: string;
+          created_at?: string;
+          task_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       money_bills: {
         Row: {
           amount_varies: boolean;
@@ -1864,6 +1885,7 @@ export type Database = {
         Args: {
           p_amount_cents: number | null;
           p_bill_id: string;
+          p_due: string;
           p_paid_on: string;
         };
         Returns: {

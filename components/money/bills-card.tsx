@@ -12,10 +12,13 @@ import { MoneyLabel } from "./money-header";
 /** Home's "Bills this period" (22a): paid with the amount, then due with an estimate. */
 export function BillsCard({
   rows,
+  cycles,
   hasBills,
   today,
 }: {
   rows: readonly BillRow[];
+  /** each bill's next due day: the cycle Pay pays */
+  cycles: ReadonlyMap<string, IsoDate>;
   hasBills: boolean;
   today: IsoDate;
 }) {
@@ -84,6 +87,7 @@ export function BillsCard({
                   bill={{
                     billId: row.billId,
                     name: row.name,
+                    due: cycles.get(row.billId) ?? row.due,
                     prefillCents: row.estimate?.cents ?? null,
                     today,
                   }}

@@ -3308,7 +3308,7 @@ begin
     'public.money_bill_next_due(date, integer, text)',
     'public.money_save_bill(uuid, text, uuid, integer, text, boolean, integer, date, uuid)',
     'public.money_delete_bill(uuid, boolean)',
-    'public.money_pay_bill(uuid, integer, date)',
+    'public.money_pay_bill(uuid, date, integer, date)',
     'public.money_unpay_bill(uuid, uuid, uuid, uuid, date)'
   ] loop
     if has_function_privilege('anon', f, 'execute')
@@ -3316,8 +3316,13 @@ begin
       raise exception 'FAIL: anon or public can execute %', f;
     end if;
   end loop;
-  if has_table_privilege('anon', 'public.money_bills', 'select') then
-    raise exception 'FAIL: anon can read money_bills';
+  if has_table_privilege('anon', 'public.money_bills', 'select')
+     or has_table_privilege('anon', 'public.money_bill_paid_tasks', 'select') then
+    raise exception 'FAIL: anon can read bills';
+  end if;
+  if has_table_privilege('authenticated', 'public.money_bill_paid_tasks', 'insert')
+     or has_table_privilege('authenticated', 'public.money_bill_paid_tasks', 'delete') then
+    raise exception 'FAIL: clients can write money_bill_paid_tasks';
   end if;
   if has_function_privilege('authenticated', 'public.money_bill_task_guard()', 'execute') then
     raise exception 'FAIL: clients can execute money_bill_task_guard';
@@ -3334,7 +3339,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","e
 do $$
 declare
   n int; cat uuid; bill uuid; task uuid; next_task uuid; expense uuid; plain uuid;
-  r record; v_due date; v_done timestamptz;
+  r record; r2 record; v_due date; v_done timestamptz;
   partner_bill constant uuid := '00000000-0000-4000-8000-0000000029e1';
   partner_task constant uuid := '00000000-0000-4000-8000-0000000029d1';
   partner_food constant uuid := '00000000-0000-4000-8000-0000000027b1';
@@ -3385,6 +3390,8 @@ begin
   end;
   -- The partner's bill task: invisible to a1, so no MB001 either.
   update public.life_tasks set completed_at = now() where id = partner_task;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 completed the partner''s task'; end if;
   begin
     perform public.money_save_bill(null, 'Power', partner_food, 15, 'monthly', true, null, current_date + 3);
     raise exception 'FAIL: a bill in the partner''s category';
@@ -3401,7 +3408,7 @@ begin
   exception when no_data_found then null;
   end;
   begin
-    perform public.money_pay_bill(partner_bill, 100, current_date);
+    perform public.money_pay_bill(partner_bill, current_date, 100, current_date);
     raise exception 'FAIL: a1 paid the partner''s bill';
   exception when no_data_found then null;
   end;
@@ -3441,19 +3448,25 @@ begin
   exception when sqlstate 'MB001' then null;
   end;
   begin
-    perform public.money_pay_bill(bill, 0, current_date);
+    perform public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), 0, current_date);
     raise exception 'FAIL: a bill paid with €0';
   exception when check_violation then null;
   end;
   begin
-    perform public.money_pay_bill(bill, 100, current_date + 10);
+    perform public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), 100, current_date + 10);
     raise exception 'FAIL: a bill paid in the future';
   exception when invalid_parameter_value then null;
   end;
 
   -- Paying: the expense (linked), the task done, the next one a month on.
-  select * into r from public.money_pay_bill(bill, 5120, current_date);
+  select * into r from public.money_pay_bill(bill, current_date + 3, 5120, current_date);
   if r.paid_due <> current_date + 3 then raise exception 'FAIL: pay returned cycle %', r.paid_due; end if;
+  -- A retry (or a second device) with the cycle it showed doesn't pay the next one.
+  begin
+    perform public.money_pay_bill(bill, current_date + 3, 5120, current_date);
+    raise exception 'FAIL: the same cycle paid twice';
+  exception when no_data_found then null;
+  end;
   expense := r.expense_id; next_task := r.next_task_id;
   if r.paid_task_id <> task then raise exception 'FAIL: pay returned another task'; end if;
   select count(*) into n from public.money_transactions
@@ -3507,9 +3520,17 @@ begin
   -- A task moved in Life (snoozed) doesn't move the cycle: the next one is a cycle on
   -- from the bill's due day, not from the moved day.
   update public.life_tasks set due_date = current_date + 50 where id = task;
-  select * into r from public.money_pay_bill(bill, null, current_date);
+  select * into r from public.money_pay_bill(bill, current_date + 3, null, current_date);
   if r.expense_id is not null then raise exception 'FAIL: skipping logged an expense'; end if;
   next_task := r.next_task_id;
+  -- An older paid task can't be reopened either (only Undo of the last payment can).
+  select * into r2 from public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), null, current_date);
+  begin
+    update public.life_tasks set completed_at = null where id = task;
+    raise exception 'FAIL: an older paid bill task reopened';
+  exception when sqlstate 'MB002' then null;
+  end;
+  perform public.money_unpay_bill(bill, null, next_task, r2.next_task_id, r2.paid_due);
   select due_date into v_due from public.life_tasks where id = next_task;
   if v_due is distinct from public.money_bill_next_due(current_date + 3, 15, 'monthly') then
     raise exception 'FAIL: a snoozed task moved the bill''s cycle (next due %)', v_due;
@@ -3535,9 +3556,10 @@ begin
   if task is null or task = next_task then
     raise exception 'FAIL: saving didn''t make the bill a new task';
   end if;
-  -- The old task restored now stays a plain task (the bill has a new one).
+  -- Restoring the old task now keeps it deleted: the bill has a new one.
   update public.life_tasks set deleted_at = null where id = next_task;
-  update public.life_tasks set completed_at = now() where id = next_task;
+  select count(*) into n from public.life_tasks where id = next_task and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: a second "Pay" task came back beside the new one'; end if;
 
   -- Deleting the bill but keeping the task: a plain task that ticks as usual.
   perform public.money_delete_bill(bill, false);
@@ -3599,7 +3621,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    perform public.money_pay_bill('00000000-0000-4000-8000-0000000029e1', 100, current_date);
+    perform public.money_pay_bill('00000000-0000-4000-8000-0000000029e1', current_date, 100, current_date);
     raise exception 'FAIL: an outsider called money_pay_bill';
   exception when insufficient_privilege then null;
   end;
