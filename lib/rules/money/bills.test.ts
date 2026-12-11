@@ -4,7 +4,9 @@ import {
   billFirstDue,
   billNextDue,
   billPrefillCents,
+  billScheduleLabel,
   billsThisPeriod,
+  ordinalDay,
 } from "./bills";
 
 describe("bill due days", () => {
@@ -139,5 +141,29 @@ describe("How much? prefill", () => {
     expect(billPrefillCents(4800, 5000)).toBe(4800);
     expect(billPrefillCents(null, 5000)).toBe(5000);
     expect(billPrefillCents(null, null)).toBeNull();
+  });
+});
+
+describe("bill labels", () => {
+  it("ordinal days", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map(ordinalDay)).toEqual([
+      "1st",
+      "2nd",
+      "3rd",
+      "4th",
+      "11th",
+      "12th",
+      "13th",
+      "21st",
+      "22nd",
+      "23rd",
+      "31st",
+    ]);
+  });
+
+  it("day and repeat", () => {
+    expect(billScheduleLabel(15, "monthly")).toBe("15th monthly");
+    expect(billScheduleLabel(1, "every_2_months")).toBe("1st every 2 months");
+    expect(billScheduleLabel(31, "yearly")).toBe("31st yearly");
   });
 });

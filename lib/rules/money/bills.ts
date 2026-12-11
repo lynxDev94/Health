@@ -6,6 +6,9 @@ import type { IsoDate } from "@/lib/dates/iso-date";
  * paid; billNextDue mirrors it and its tests are the specification for both.
  */
 
+/** A bill's name, also its task's title after "Pay ". */
+export const BILL_NAME_MAX = 60;
+
 export const BILL_REPEATS = ["monthly", "every_2_months", "yearly"] as const;
 export type BillRepeat = (typeof BILL_REPEATS)[number];
 
@@ -142,4 +145,23 @@ export function billPrefillCents(
   usualAmountCents: number | null,
 ): number | null {
   return lastPaidCents ?? usualAmountCents;
+}
+
+/** "1st", "2nd", "3rd", "11th", "22nd", "31st" */
+export function ordinalDay(day: number): string {
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  const suffix = ["th", "st", "nd", "rd"][day % 10] ?? "th";
+  return `${day}${day % 10 > 3 ? "th" : suffix}`;
+}
+
+export const BILL_REPEAT_LABELS: Record<BillRepeat, string> = {
+  monthly: "Monthly",
+  every_2_months: "Every 2 months",
+  yearly: "Yearly",
+};
+
+/** "15th monthly", "1st every 2 months", "31st yearly" (24b, the Bills list). */
+export function billScheduleLabel(dueDay: number, repeat: BillRepeat): string {
+  return `${ordinalDay(dueDay)} ${BILL_REPEAT_LABELS[repeat].toLowerCase()}`;
 }

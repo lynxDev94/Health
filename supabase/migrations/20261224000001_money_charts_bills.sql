@@ -281,9 +281,26 @@ begin
     insert into public.life_tasks (user_id, title, list, show_from, due_date)
     values (v_user_id, 'Pay ' || v_name, 'scheduled', p_first_due - 5, p_first_due)
     returning id into v_task_id;
-  elsif v_name <> v_bill.name then
-    update public.life_tasks set title = 'Pay ' || v_name
-    where id = v_task_id and user_id = v_user_id and title = 'Pay ' || v_bill.name;
+  else
+    if v_name <> v_bill.name then
+      update public.life_tasks set title = 'Pay ' || v_name
+      where id = v_task_id and user_id = v_user_id and title = 'Pay ' || v_bill.name;
+    end if;
+    -- A new due day moves the open task within its month.
+    if p_due_day <> v_bill.due_day then
+      update public.life_tasks t
+      set due_date = d.due, show_from = d.due - 5
+      from (
+        select make_date(
+          extract(year from due_date)::int, extract(month from due_date)::int,
+          least(p_due_day, extract(day from
+            date_trunc('month', due_date) + interval '1 month - 1 day')::int)
+        ) as due
+        from public.life_tasks
+        where id = v_task_id and due_date is not null
+      ) d
+      where t.id = v_task_id and t.user_id = v_user_id and t.completed_at is null;
+    end if;
   end if;
   update public.money_bills
   set name = v_name, category_id = p_category_id, due_day = p_due_day, repeat = p_repeat,

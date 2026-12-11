@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 
 import { MAX_AMOUNT_CENTS, parseAmountCents } from "./amount";
+import { BILL_NAME_MAX } from "@/lib/rules/money/bills";
 import { CATEGORY_COLORS, CATEGORY_NAME_MAX } from "./categories";
 
 // Server-side validation, kept apart from the client helpers so screens don't load zod.
@@ -96,7 +97,6 @@ export const idsSchema = (max: number) =>
     .refine((ids) => new Set(ids).size === ids.length);
 
 /** Bills (24b). */
-export const BILL_NAME_MAX = 60;
 
 export const billSchema = z.object({
   name: z

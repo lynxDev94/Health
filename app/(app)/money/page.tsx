@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { BillsCard } from "@/components/money/bills-card";
 import { CategoryTile } from "@/components/money/category-tile";
 import {
   MoneyColumn,
@@ -19,9 +20,11 @@ import {
   formatEurosRounded,
   formatLeft,
 } from "@/lib/money/amount";
+import { getBillPayments, getMoneyBills } from "@/lib/money/bill-queries";
 import { formatShortDate } from "@/lib/money/format";
 import { type CurrentPeriod, getMoneyOverview } from "@/lib/money/overview";
 import { getMoneyTransaction } from "@/lib/money/queries";
+import { billsThisPeriod } from "@/lib/rules/money/bills";
 import { salaryDue, showSetLimitsCard } from "@/lib/rules/money/budget";
 
 export const metadata: Metadata = { title: "Home · Money" };
@@ -34,9 +37,11 @@ export default async function MoneyHomePage({
   const today = userToday(user);
   const { saved } = await searchParams;
   const savedId = z.uuid().safeParse(saved);
-  const [overview, savedTransaction] = await Promise.all([
+  const [overview, savedTransaction, bills, payments] = await Promise.all([
     getMoneyOverview(user.id, today),
     savedId.success ? getMoneyTransaction(user.id, savedId.data) : null,
+    getMoneyBills(user.id),
+    getBillPayments(user.id, today),
   ]);
   if (!overview) redirect("/money/setup");
   const { current, categories, usual, settings } = overview;
@@ -96,6 +101,19 @@ export default async function MoneyHomePage({
             ))}
           </div>
         </section>
+        {current ? (
+          <BillsCard
+            rows={billsThisPeriod({
+              bills,
+              payments,
+              periodStart: current.period.startDate,
+              payday: current.payday,
+              today,
+            })}
+            hasBills={bills.length > 0}
+            today={today}
+          />
+        ) : null}
       </MoneyColumn>
     </>
   );

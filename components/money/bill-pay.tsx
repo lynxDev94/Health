@@ -167,3 +167,17 @@ function BillPayForm({ bill }: { bill: BillPrompt }) {
     </form>
   );
 }
+
+/** Home's Bills card: pay a due bill ("How much?"), like ticking its task in Life. */
+export function PayBillButton({ bill }: { bill: BillPrompt }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openBillPay(bill)}
+      aria-label={`Pay ${bill.name}`}
+      className="flex h-11 shrink-0 items-center rounded-full border border-track px-4 text-sm font-semibold"
+    >
+      Pay
+    </button>
+  );
+}
