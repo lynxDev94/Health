@@ -6,7 +6,7 @@ import { plannedRowsForWeek } from "@/lib/rules/planning/plan-from-template";
 import type { createClient } from "@/lib/supabase/server";
 
 import { DEFAULT_PROGRAM_NAME } from "./constants";
-import { getTemplate } from "./queries";
+import { freshRead, getTemplate } from "./queries";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -18,7 +18,9 @@ export async function ensureProgram(supabase: Supabase): Promise<string> {
   const { data: programs, error } = await supabase
     .from("programs")
     .select("id, is_active")
-    .order("created_at");
+    .order("created_at")
+    // Read again after a parallel request created the program (the 23505 retry below).
+    .abortSignal(freshRead());
   if (error) throw new Error("Could not load programs.");
 
   const active = programs?.find((p) => p.is_active);
@@ -68,7 +70,8 @@ export async function ensurePlan(
     .from("planned_sessions")
     .select("date")
     .gte("date", weekStart)
-    .lte("date", weekEnd);
+    .lte("date", weekEnd)
+    .abortSignal(freshRead());
   if (existingError) throw new Error("Could not load the plan.");
   const existingDates = new Set((existing ?? []).map((r) => r.date));
   const missing = plannedRowsForWeek({

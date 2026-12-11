@@ -410,13 +410,23 @@ function TaskForm({
             onChange={pickShowFrom}
           />
         </Row>
-        <RepeatField
-          value={edit.repeat}
-          anchor={edit.dueDate ?? edit.showFrom}
-          rowClass={ROW}
-          inputClass={ROW_INPUT}
-          onChange={(rule) => set("repeat", rule)}
-        />
+        {task.billId ? (
+          // Paying a bill creates its next task; Life's own repeat would add a second.
+          <div className={ROW}>
+            <span className="shrink-0 text-[15px] font-semibold">Repeat</span>
+            <span className="flex-1 text-right text-[15px] text-muted-foreground">
+              Repeats via its bill
+            </span>
+          </div>
+        ) : (
+          <RepeatField
+            value={edit.repeat}
+            anchor={edit.dueDate ?? edit.showFrom}
+            rowClass={ROW}
+            inputClass={ROW_INPUT}
+            onChange={(rule) => set("repeat", rule)}
+          />
+        )}
         {edit.list === "waiting" ? (
           <>
             <Row label="Waiting for" htmlFor={field("waiting")}>

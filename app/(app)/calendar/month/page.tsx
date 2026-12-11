@@ -56,7 +56,7 @@ export default async function CalendarMonthPage({
   );
 
   const [planned, finished, habits] = await Promise.all([
-    getPlannedRange(supabase, from, to),
+    getPlannedRange(supabase, from, to, { fresh: true }),
     getFinishedRange(supabase, from, to),
     getHabitsData(user.id, today),
   ]);

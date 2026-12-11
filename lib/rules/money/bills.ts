@@ -76,7 +76,11 @@ export type BillRow =
       kind: "paid";
       billId: string;
       name: string;
+      /** everything paid for it this period */
       amountCents: number;
+      /** how many payments that is (a bill paid twice in one period shows both) */
+      payments: number;
+      /** the latest of them */
       on: IsoDate;
     }
   | {
@@ -90,7 +94,8 @@ export type BillRow =
     };
 
 /**
- * Home's "Bills this period": bills paid since the period started (with the amount), then
+ * Home's "Bills this period": bills paid since the period started (with the amount, summed
+ * when paid more than once), then
  * bills due before the expected payday (with last time's amount, or the usual one),
  * earliest first.
  */
@@ -110,16 +115,18 @@ export function billsThisPeriod(input: {
   for (const bill of input.bills) {
     const own = newestFirst.filter((payment) => payment.billId === bill.id);
     const last = own[0];
-    const thisPeriod = own.find(
+    const thisPeriod = own.filter(
       (payment) => payment.occurredOn >= input.periodStart,
     );
-    if (thisPeriod)
+    const latest = thisPeriod[0];
+    if (latest)
       paid.push({
         kind: "paid",
         billId: bill.id,
         name: bill.name,
-        amountCents: thisPeriod.amountCents,
-        on: thisPeriod.occurredOn,
+        amountCents: thisPeriod.reduce((sum, p) => sum + p.amountCents, 0),
+        payments: thisPeriod.length,
+        on: latest.occurredOn,
       });
     if (bill.taskDue !== null && bill.taskDue < input.payday)
       due.push({

@@ -47,6 +47,8 @@ export type TransactionDraft = {
   categoryId: string | null;
   note: string;
   occurredOn: IsoDate;
+  /** a bill payment: it stays an expense */
+  billName: string | null;
 };
 
 const NOTE_MAX = 80;
@@ -86,6 +88,7 @@ function TransactionFields({
 }: TransactionFormProps) {
   const id = useId();
   const router = useRouter();
+  const billName = existing?.billName ?? null;
   const [kind, setKind] = useState<"expense" | "income">(
     existing?.kind ?? "expense",
   );
@@ -168,30 +171,44 @@ function TransactionFields({
   return (
     <>
       <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
-        <fieldset className="flex h-11 rounded-[14px] bg-muted p-1">
+        <fieldset
+          aria-describedby={billName ? `${id}-bill` : undefined}
+          className="flex h-11 rounded-[14px] bg-muted p-1"
+        >
           <legend className="sr-only">Type</legend>
-          {(["expense", "income"] as const).map((value) => (
-            <label
-              key={value}
-              className={cn(
-                "flex flex-1 cursor-pointer items-center justify-center rounded-[10px] text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
-                kind === value
-                  ? "bg-inverse font-bold text-inverse-foreground"
-                  : "font-semibold text-foreground-soft",
-              )}
-            >
-              <input
-                type="radio"
-                name={`${id}-kind`}
-                value={value}
-                checked={kind === value}
-                onChange={() => setKind(value)}
-                className="sr-only"
-              />
-              {value === "expense" ? "Expense" : "Income"}
-            </label>
-          ))}
+          {(["expense", "income"] as const).map((value) => {
+            const locked = billName !== null && value === "income";
+            return (
+              <label
+                key={value}
+                className={cn(
+                  "flex flex-1 items-center justify-center rounded-[10px] text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60",
+                  locked ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+                  kind === value
+                    ? "bg-inverse font-bold text-inverse-foreground"
+                    : "font-semibold text-foreground-soft",
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`${id}-kind`}
+                  value={value}
+                  checked={kind === value}
+                  disabled={locked}
+                  onChange={() => setKind(value)}
+                  className="sr-only"
+                />
+                {value === "expense" ? "Expense" : "Income"}
+              </label>
+            );
+          })}
         </fieldset>
+        {billName ? (
+          <p id={`${id}-bill`} className="text-xs text-muted-foreground">
+            A payment for {billName}, so it stays an expense. Log income on its
+            own.
+          </p>
+        ) : null}
 
         <div className="flex flex-col items-center gap-1 py-2.5">
           <label htmlFor={`${id}-amount`} className="sr-only">

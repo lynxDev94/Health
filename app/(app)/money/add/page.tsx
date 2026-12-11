@@ -27,13 +27,16 @@ export default async function AddExpensePage() {
     noted,
     new Set(categories.map((category) => category.id)),
   );
+  const today = userToday(user);
   return (
     <MoneyColumn>
       <FlowHeader title="Add expense" />
       <TransactionForm
+        // A new day (the app left open overnight) starts the form on the new today.
+        key={today}
         categories={categories}
         noteMemory={memory}
-        today={userToday(user)}
+        today={today}
         doneHref="/money"
       />
     </MoneyColumn>

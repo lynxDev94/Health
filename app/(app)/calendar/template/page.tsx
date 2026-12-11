@@ -82,6 +82,7 @@ export default async function TemplatePage({
             key={`template-${selected.id}`}
             programId={selected.id}
             isActive={selected.is_active}
+            activeName={programs.find((p) => p.is_active)?.name ?? null}
             routines={routines.map((r) => ({
               id: r.id,
               name: r.name,

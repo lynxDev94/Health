@@ -14,3 +14,11 @@ export const ONBOARD_USER = {
 } as const;
 
 export const ONBOARD_AUTH_STATE_PATH = "e2e/.auth/onboard.json";
+
+/** Onboarded, but no program or plan yet (e2e/calendar-first-time.db.spec.ts). */
+export const PLAN_USER = {
+  email: "plan@example.test",
+  password: "plan-local-only-password",
+} as const;
+
+export const PLAN_AUTH_STATE_PATH = "e2e/.auth/plan.json";

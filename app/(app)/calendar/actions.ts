@@ -20,6 +20,7 @@ import {
   uuidSchema,
 } from "@/lib/planning/schema";
 import { SWAP_PROBLEMS, evaluateSwap } from "@/lib/planning/swap";
+import { activateOnSave } from "@/lib/rules/planning/activate-on-save";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -29,15 +30,24 @@ const INVALID = "Invalid request.";
 
 async function context() {
   const user = await requireAppUser();
-  return { today: userToday(user), supabase: await createClient() };
+  return {
+    userId: user.id,
+    today: userToday(user),
+    supabase: await createClient(),
+  };
 }
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-async function isActiveProgram(supabase: Supabase, programId: string) {
+async function isActiveProgram(
+  supabase: Supabase,
+  userId: string,
+  programId: string,
+) {
   const { data } = await supabase
     .from("programs")
     .select("is_active")
+    .eq("user_id", userId)
     .eq("id", programId)
     .maybeSingle();
   return data?.is_active === true;
@@ -80,7 +90,7 @@ export async function saveTargets(input: TargetsInput): Promise<ActionResult> {
 export async function saveTemplate(
   input: TemplateInput,
 ): Promise<ActionResult> {
-  const { today, supabase } = await context();
+  const { userId, today, supabase } = await context();
   const parsed = templateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: INVALID };
   const { programId, days } = parsed.data;
@@ -134,11 +144,54 @@ export async function saveTemplate(
   ]);
   if (results.some((r) => r.error)) return { ok: false, error: SAVE_FAILED };
 
-  if (await isActiveProgram(supabase, programId)) {
+  const isActive = await isActiveProgram(supabase, userId, programId);
+  let activate = false;
+  if (!isActive) {
+    const others = await othersHaveTraining(supabase, userId, programId);
+    activate = activateOnSave({
+      savedDays: days.map((day) => day.type),
+      othersHaveTraining: others,
+    });
+  }
+  if (activate) {
+    // The template is saved either way; a failed switch leaves the "Make it active" hint.
+    const { error } = await supabase.rpc("set_active_program", {
+      p_program_id: programId,
+    });
+    if (error) console.error("Activating the first program failed", error);
+    else await replanQuietly(supabase, today);
+  } else if (isActive) {
     await replanQuietly(supabase, today);
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * For every program but this one: whether its template has a training day. If that
+ * can't be read, answers as if one had (so nothing is switched on a guess).
+ */
+async function othersHaveTraining(
+  supabase: Supabase,
+  userId: string,
+  programId: string,
+): Promise<boolean[]> {
+  const [programs, training] = await Promise.all([
+    supabase
+      .from("programs")
+      .select("id")
+      .eq("user_id", userId)
+      .neq("id", programId),
+    supabase
+      .from("weekly_template_days")
+      .select("program_id")
+      .eq("user_id", userId)
+      .neq("program_id", programId)
+      .not("type", "is", null),
+  ]);
+  if (programs.error || training.error) return [true];
+  const withTraining = new Set(training.data.map((row) => row.program_id));
+  return programs.data.map((program) => withTraining.has(program.id));
 }
 
 /**

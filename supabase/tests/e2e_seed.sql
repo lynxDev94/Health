@@ -165,3 +165,52 @@ values ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-0000000
 insert into public.habits (user_id, name, type, frequency, start_date) values
   ('00000000-0000-4000-8000-00000000e2e0', 'Seeded walk', 'do', 'daily', current_date - 20),
   ('00000000-0000-4000-8000-00000000e2e0', 'Seeded no sugar', 'avoid', 'daily', current_date - 20);
+
+-- A third user, onboarded but with no program, template or planned days yet: the first-time
+-- planning specs (e2e/calendar-first-time.db.spec.ts) start from here and reset to it.
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values (
+  '00000000-0000-0000-0000-000000000000',
+  '00000000-0000-4000-8000-00000000e2e2',
+  'authenticated',
+  'authenticated',
+  'plan@example.test',
+  extensions.crypt('plan-local-only-password', extensions.gen_salt('bf')),
+  now(),
+  '{"provider":"email","providers":["email","google"]}',
+  '{"full_name":"Plan Tester"}',
+  now(), now(), '', '', '', ''
+);
+
+insert into auth.identities (
+  id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+) values
+  (
+    gen_random_uuid(),
+    '00000000-0000-4000-8000-00000000e2e2',
+    '00000000-0000-4000-8000-00000000e2e2',
+    '{"sub":"00000000-0000-4000-8000-00000000e2e2","email":"plan@example.test","email_verified":true}',
+    'email',
+    now(), now(), now()
+  ),
+  (
+    gen_random_uuid(),
+    'e2e-google-sub-plan',
+    '00000000-0000-4000-8000-00000000e2e2',
+    '{"sub":"e2e-google-sub-plan","email":"plan@example.test","email_verified":true}',
+    'google',
+    now(), now(), now()
+  );
+
+insert into public.allowed_emails (email) values ('plan@example.test');
+
+insert into public.profiles (
+  user_id, display_name, timezone, day_start_hour, sex, birth_year, height_cm, activity_level, training_days,
+  goal_direction, goal_weight_kg, qualities, equipment, onboarded_at
+) values (
+  '00000000-0000-4000-8000-00000000e2e2', 'Plan Tester', 'UTC', 0, 'female', 1994, 168, 'desk', 3,
+  'maintain', 62, '{strong}', '{bodyweight}', now()
+);

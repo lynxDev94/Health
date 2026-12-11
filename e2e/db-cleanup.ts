@@ -2,7 +2,70 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
 
-import { E2E_USER } from "./test-user";
+import { E2E_USER, PLAN_USER } from "./test-user";
+
+/** The repeat of the e2e user's open Life task with this title (null = none). */
+export async function openTaskRepeat(title: string): Promise<string | null> {
+  let repeat: string | null = null;
+  await asE2eUser(async (supabase) => {
+    const { data, error } = await supabase
+      .from("life_tasks")
+      .select("repeat_kind")
+      .eq("title", title)
+      .is("completed_at", null)
+      .is("deleted_at", null)
+      .single();
+    if (error) throw new Error(`E2E read failed: ${error.message}`);
+    repeat = data.repeat_kind;
+  });
+  return repeat;
+}
+
+/**
+ * Pays the e2e user's bill once per amount, today, through money_pay_bill (each
+ * payment pays its next cycle), so one period holds several payments of one bill.
+ */
+export async function payBillToday(
+  billName: string,
+  amountsCents: number[],
+): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const amount of amountsCents) {
+      const { data: bill, error } = await supabase
+        .from("money_bills")
+        .select("id, next_due")
+        .eq("name", billName)
+        .is("deleted_at", null)
+        .single();
+      if (error) throw new Error(`E2E setup failed: ${error.message}`);
+      const { error: payError } = await supabase.rpc("money_pay_bill", {
+        p_bill_id: bill.id,
+        p_due: bill.next_due,
+        p_amount_cents: amount,
+        p_paid_on: today,
+      });
+      if (payError) throw new Error(`E2E setup failed: ${payError.message}`);
+    }
+  });
+}
+
+/**
+ * Puts the first-time planning user back to "never planned": no planned days and no
+ * programs (their targets and templates go with them).
+ */
+export async function resetPlanUser(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    // RLS keeps both deletes to this user's own rows.
+    for (const table of ["planned_sessions", "programs"] as const) {
+      const { error } = await supabase
+        .from(table)
+        .delete()
+        .not("id", "is", null);
+      if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    }
+  }, PLAN_USER);
+}
 
 /**
  * Deletes the e2e user's follow-along sessions, straight through the local API (the
@@ -316,6 +379,7 @@ export async function seedMoneyPeriods(
 
 async function asE2eUser(
   run: (supabase: SupabaseClient) => Promise<void>,
+  user: { email: string; password: string } = E2E_USER,
 ): Promise<void> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -326,8 +390,7 @@ async function asE2eUser(
   const supabase = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { error: signInError } =
-    await supabase.auth.signInWithPassword(E2E_USER);
+  const { error: signInError } = await supabase.auth.signInWithPassword(user);
   if (signInError)
     throw new Error(`E2E sign-in failed: ${signInError.message}`);
   try {

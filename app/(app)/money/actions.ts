@@ -25,6 +25,8 @@ type ActionResult = { ok: true } | { ok: false; error: string };
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 const INVALID = "Invalid request.";
+const BILL_PAYMENT_STAYS_EXPENSE =
+  "This is a bill payment, so it stays an expense. Log the income on its own.";
 const UNIQUE_VIOLATION = "23505";
 const NO_DATA_FOUND = "P0002";
 /** money_update_period: the day isn't between the neighbouring salaries. */
@@ -361,6 +363,18 @@ export async function saveTransaction(
     return { ok: false, error: "Pick today or an earlier day.", field: "date" };
 
   const supabase = await createClient();
+  if (existingId && kind === "income") {
+    // A bill payment is always an expense (the database checks it too).
+    const { data: stored, error } = await supabase
+      .from("money_transactions")
+      .select("bill_id")
+      .eq("id", existingId.data)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (error) return { ok: false, error: SAVE_FAILED };
+    if (stored?.bill_id)
+      return { ok: false, error: BILL_PAYMENT_STAYS_EXPENSE };
+  }
   let category: { id: string; name: string } | null = null;
   if (kind === "expense") {
     try {

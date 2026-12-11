@@ -12,10 +12,19 @@ import { GOAL_NAME_MAX, ACCOUNT_NAME_MAX, parseBalanceCents } from "./goals";
 
 export const NOTE_MAX = 80;
 
-/** One line, trimmed, 1–30 characters (the database checks the same). */
+/** Line breaks and other control characters, C1 too (a tab is only spacing). */
+const NOT_ONE_LINE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/**
+ * One line, trimmed, 1–30 characters. A line break inside the name is refused rather
+ * than joined up, so the name saved is the one typed. (The database checks the trim and
+ * the length.)
+ */
 export const categoryNameSchema = z
   .string()
-  .transform((value) => value.replace(/\s+/g, " ").trim())
+  .transform((value) => value.trim())
+  .refine((value) => !NOT_ONE_LINE.test(value), "Keep the name on one line.")
+  .transform((value) => value.replace(/\s+/g, " "))
   .pipe(
     z
       .string()

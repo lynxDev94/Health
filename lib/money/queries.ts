@@ -30,6 +30,8 @@ export type MoneyTransaction = {
   note: string | null;
   occurredOn: IsoDate;
   createdAt: string;
+  /** set when it is a bill payment (always an expense) */
+  billId: string | null;
 };
 
 const settingsRowSchema = z.object({
@@ -198,10 +200,11 @@ const transactionRowSchema = z.object({
   note: z.string().nullable(),
   occurred_on: z.string(),
   created_at: z.string(),
+  bill_id: z.string().nullable(),
 });
 
 const TRANSACTION_COLUMNS =
-  "id, kind, amount_cents, category_id, note, occurred_on, created_at";
+  "id, kind, amount_cents, category_id, note, occurred_on, created_at, bill_id";
 
 function toTransaction(
   row: z.infer<typeof transactionRowSchema>,
@@ -214,6 +217,7 @@ function toTransaction(
     note: row.note,
     occurredOn: row.occurred_on,
     createdAt: row.created_at,
+    billId: row.bill_id,
   };
 }
 
