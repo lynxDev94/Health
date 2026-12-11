@@ -3690,6 +3690,14 @@ values ('00000000-0000-4000-8000-0000000030b2', '00000000-0000-4000-8000-0000000
         '00000000-0000-4000-8000-0000000030b1', 100000, current_date);
 update public.money_settings set coach_access = true
 where user_id = '00000000-0000-4000-8000-0000000000e5';
+-- The partner's deleted salary (older than a day) with its payday share.
+insert into public.money_periods (id, user_id, start_date, salary_cents, savings_cents, deleted_at)
+values ('00000000-0000-4000-8000-0000000030c1', '00000000-0000-4000-8000-0000000000e5',
+        current_date - 3, 300000, 50000, now() - interval '2 days');
+insert into public.money_goal_entries (id, user_id, goal_id, amount_cents, occurred_on, period_id, deleted_at)
+values ('00000000-0000-4000-8000-0000000030c2', '00000000-0000-4000-8000-0000000000e5',
+        '00000000-0000-4000-8000-0000000030a1', 7000, current_date - 3,
+        '00000000-0000-4000-8000-0000000030c1', now() - interval '2 days');
 do $$
 declare f text;
 begin
@@ -3725,10 +3733,10 @@ begin
       raise exception 'FAIL: anon can read %', f;
     end if;
   end loop;
-  if has_table_privilege('authenticated', 'public.money_goals', 'insert')
+  if has_any_column_privilege('authenticated', 'public.money_goals', 'insert')
      or has_column_privilege('authenticated', 'public.money_goal_entries', 'period_id', 'insert')
-     or has_column_privilege('authenticated', 'public.money_goal_entries', 'amount_cents', 'update')
-     or has_table_privilege('authenticated', 'public.money_periods', 'update')
+     or has_any_column_privilege('authenticated', 'public.money_goal_entries', 'update')
+     or has_any_column_privilege('authenticated', 'public.money_periods', 'update')
      or has_table_privilege('authenticated', 'public.money_periods', 'delete') then
     raise exception 'FAIL: clients can write goals, payday entries or periods directly';
   end if;
@@ -3781,6 +3789,18 @@ begin
     raise exception 'FAIL: a1 deleted the partner''s salary';
   exception when no_data_found then null;
   end;
+  -- The partner's deleted salary: not readable, not restorable.
+  select count(*) into n from public.money_periods
+  where id = '00000000-0000-4000-8000-0000000030c1';
+  if n <> 0 then raise exception 'FAIL: a1 sees the partner''s deleted salary'; end if;
+  begin
+    perform public.money_restore_period('00000000-0000-4000-8000-0000000030c1');
+    raise exception 'FAIL: a1 restored the partner''s deleted salary';
+  exception when no_data_found then null;
+  end;
+  update public.money_account_balances set balance_cents = 1
+  where id = '00000000-0000-4000-8000-0000000030b2';
+  delete from public.money_account_balances where id = '00000000-0000-4000-8000-0000000030b2';
   begin
     perform public.money_purge_periods('00000000-0000-4000-8000-0000000000e5');
     raise exception 'FAIL: a1 can call money_purge_periods';
@@ -3802,7 +3822,8 @@ begin
   exception when check_violation then null;
   end;
   begin
-    perform public.money_create_goal('Bad', 1000, current_date + 1, '#C6F25B', true, 0, current_date);
+    perform public.money_create_goal('Bad', 1000, date_trunc('month', current_date)::date + 1,
+      '#C6F25B', true, 0, current_date);
     raise exception 'FAIL: a goal date that isn''t a month';
   exception when check_violation then null;
   end;
@@ -3817,6 +3838,14 @@ begin
   begin
     perform public.money_create_goal('Goal 21', 1000, null, '#A3A6AB', false, 0, current_date);
     raise exception 'FAIL: a 21st goal';
+  exception when sqlstate 'MG001' then null;
+  end;
+  -- Undo of a deleted goal keeps the cap.
+  update public.money_goals set deleted_at = now() where name = 'Goal 20';
+  perform public.money_create_goal('Goal 21', 1000, null, '#A3A6AB', false, 0, current_date);
+  begin
+    update public.money_goals set deleted_at = null where name = 'Goal 20';
+    raise exception 'FAIL: a deleted goal restored past the cap';
   exception when sqlstate 'MG001' then null;
   end;
   update public.money_goals set deleted_at = now() where name like 'Goal %';
@@ -3892,6 +3921,15 @@ begin
     raise exception 'FAIL: savings below the split';
   exception when sqlstate 'MG002' then null;
   end;
+
+  -- A deleted goal's payday share survives an edit of the salary (its Undo needs it).
+  perform public.money_set_period_split(p, array[g1, g2], array[10000, 5000]);
+  update public.money_goals set deleted_at = now() where id = g2;
+  perform public.money_update_period(p, current_date - 1, 300000, 30000, array[g1], array[10000]);
+  update public.money_goals set deleted_at = null where id = g2;
+  select count(*) into n from public.money_goal_entries where period_id = p and goal_id = g2;
+  if n <> 1 then raise exception 'FAIL: editing a salary dropped a deleted goal''s share'; end if;
+  perform public.money_set_period_split(p, array[g1], array[10000]);
 
   -- Delete (soft) and Undo: the same id and split, while the day is free.
   perform public.money_delete_period(p);
@@ -3974,6 +4012,11 @@ begin
   exception when sqlstate 'MA001' then null;
   end;
   begin
+    update public.money_accounts set deleted_at = null where id = acc;
+    raise exception 'FAIL: a deleted account restored past the cap';
+  exception when sqlstate 'MA001' then null;
+  end;
+  begin
     insert into public.money_accounts (name, user_id)
     values ('X', '00000000-0000-4000-8000-0000000000e5');
     raise exception 'FAIL: user_id is a client column on accounts';
@@ -3984,13 +4027,17 @@ begin
   if public.money_coach_summary() is not null then
     raise exception 'FAIL: the coach summary before opting in';
   end if;
+  insert into public.money_transactions (kind, amount_cents, category_id, note, occurred_on)
+  select 'expense', 1500, id, 'ZZ-SECRET-NOTE', current_date
+  from public.money_categories where is_other;
   update public.money_settings set coach_access = true;
   s := public.money_coach_summary();
   if s is null or jsonb_array_length(s -> 'goals') <> 2
      or jsonb_array_length(s -> 'periods') < 1 then
     raise exception 'FAIL: the coach summary is %', s;
   end if;
-  if s::text like '%Partner%' or s::text like '%"note%' then
+  if s::text like '%Partner%' or s::text like '%ZZ-SECRET%' or s::text like '%"note%'
+     or s ? 'salary' or s::text like '%balance%' then
     raise exception 'FAIL: the coach summary leaks notes or the partner''s data: %', s;
   end if;
 end $$;
@@ -4008,6 +4055,9 @@ begin
   select count(*) into n from public.money_settings
   where user_id = '00000000-0000-4000-8000-0000000000e5' and coach_access;
   if n <> 1 then raise exception 'FAIL: a1 changed the partner''s coach setting'; end if;
+  select count(*) into n from public.money_account_balances
+  where id = '00000000-0000-4000-8000-0000000030b2' and balance_cents = 100000;
+  if n <> 1 then raise exception 'FAIL: the partner''s balance changed'; end if;
   -- Make a1's deleted salaries older than a day: the next delete purges them.
   update public.money_periods set deleted_at = now() - interval '2 days'
   where user_id = '00000000-0000-4000-8000-0000000000a1' and deleted_at is not null;
@@ -4031,6 +4081,9 @@ begin
   select count(*) into n from public.money_periods
   where user_id = '00000000-0000-4000-8000-0000000000a1' and deleted_at is not null;
   if n <> 1 then raise exception 'FAIL: % recently deleted salaries (expected 1)', n; end if;
+  select count(*) into n from public.money_periods
+  where id = '00000000-0000-4000-8000-0000000030c1';
+  if n <> 1 then raise exception 'FAIL: a1''s purge removed the partner''s deleted salary'; end if;
 end $$;
 
 set local role authenticated;

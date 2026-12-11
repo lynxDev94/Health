@@ -40,6 +40,7 @@ export default async function GoalPage({
       <FlowHeader title={goal.name} closeHref="/money/goals" />
       <div className="flex flex-col gap-2 rounded-[20px] bg-surface px-4 py-3.5">
         <p className="text-sm text-muted-foreground">
+          {goal.progress.savedCents < 0 ? "−" : ""}
           {formatEuros(goal.progress.savedCents)} of{" "}
           {formatEuros(goal.targetCents)} · {goal.progress.percent}%
         </p>

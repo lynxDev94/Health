@@ -237,13 +237,16 @@ function SalaryFields({
                 onLess={() =>
                   setSplit((current) => ({
                     ...current,
-                    [goal.id]: Math.max(0, cents - SPLIT_STEP_CENTS),
+                    [goal.id]: Math.max(
+                      0,
+                      (current[goal.id] ?? 0) - SPLIT_STEP_CENTS,
+                    ),
                   }))
                 }
                 onMore={() => {
                   setSplit((current) => ({
                     ...current,
-                    [goal.id]: cents + SPLIT_STEP_CENTS,
+                    [goal.id]: (current[goal.id] ?? 0) + SPLIT_STEP_CENTS,
                   }));
                   // The savings grow with the goals when they'd overflow.
                   setSavings((value) =>

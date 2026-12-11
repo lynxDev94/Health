@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
+import { formatEuros } from "@/lib/money/amount";
 import { MAX_GOALS } from "@/lib/money/goals";
 import {
   goalMoneySchema,
@@ -173,14 +174,7 @@ export async function restoreGoal(goalId: string): Promise<ActionResult> {
   const id = z.uuid().safeParse(goalId);
   if (!id.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
-  const { count, error: countError } = await supabase
-    .from("money_goals")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", user.id)
-    .is("deleted_at", null);
-  if (countError) return { ok: false, error: SAVE_FAILED };
-  if ((count ?? 0) >= MAX_GOALS)
-    return { ok: false, error: `You can have up to ${MAX_GOALS} goals.` };
+  // The database keeps the 20-goal cap on Undo too (MG001).
   const { data, error } = await supabase
     .from("money_goals")
     .update({ deleted_at: null })
@@ -188,6 +182,8 @@ export async function restoreGoal(goalId: string): Promise<ActionResult> {
     .eq("user_id", user.id)
     .not("deleted_at", "is", null)
     .select("id");
+  if (error?.code === TOO_MANY_GOALS)
+    return { ok: false, error: `You can have up to ${MAX_GOALS} goals.` };
   if (error || !data.length) return { ok: false, error: SAVE_FAILED };
   refreshGoals();
   return { ok: true };
@@ -209,6 +205,22 @@ export async function addGoalMoney(input: {
   const { goalId, amount, direction } = parsed.data;
   const amountCents = direction === "take" ? -amount : amount;
   const supabase = await createClient();
+  if (direction === "take") {
+    // Take out at most what's in the goal.
+    const { data: entries, error: readError } = await supabase
+      .from("money_goal_entries")
+      .select("amount_cents")
+      .eq("goal_id", goalId)
+      .eq("user_id", user.id);
+    if (readError) return { ok: false, error: SAVE_FAILED };
+    const saved = entries.reduce((sum, entry) => sum + entry.amount_cents, 0);
+    if (amount > saved)
+      return {
+        ok: false,
+        error: `There's ${saved > 0 ? formatEuros(saved) : "nothing"} in this goal.`,
+        field: "amount",
+      };
+  }
   const { data, error } = await supabase
     .from("money_goal_entries")
     .insert({

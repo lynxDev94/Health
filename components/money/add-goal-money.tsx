@@ -8,6 +8,7 @@ import { Field, inputClass } from "@/components/ui/field";
 import { showUndoToast } from "@/components/ui/undo-toast";
 import { Sheet } from "@/components/workouts/sheet";
 import { formatEuros } from "@/lib/money/amount";
+import { callAction } from "@/lib/workouts/call-action";
 
 import { ColorDot, pillClass } from "./pill";
 
@@ -40,7 +41,9 @@ export function AddGoalMoney({ goals }: { goals: readonly GoalChoice[] }) {
     const goal = goals.find((item) => item.id === goalId);
     setError(null);
     startTransition(async () => {
-      const result = await addGoalMoney({ goalId, amount, direction });
+      const result = await callAction(() =>
+        addGoalMoney({ goalId, amount, direction }),
+      );
       if (!result.ok) {
         setError(result.error);
         return;
@@ -48,7 +51,12 @@ export function AddGoalMoney({ goals }: { goals: readonly GoalChoice[] }) {
       setOpen(false);
       showUndoToast(
         `${result.amountCents > 0 ? "Added" : "Took out"} ${formatEuros(result.amountCents)} · ${goal?.name ?? "Goal"}`,
-        () => removeGoalMoney(result.entryId),
+        async () => {
+          const undone = await callAction(() =>
+            removeGoalMoney(result.entryId),
+          );
+          return undone.ok ? undone : { ok: false, undoError: undone.error };
+        },
       );
     });
   }

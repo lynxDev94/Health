@@ -1040,6 +1040,7 @@ export type Database = {
         Row: {
           color: string;
           created_at: string;
+          created_on: string;
           deleted_at: string | null;
           id: string;
           name: string;
@@ -1054,6 +1055,7 @@ export type Database = {
         Insert: {
           color: string;
           created_at?: string;
+          created_on?: string;
           deleted_at?: string | null;
           id?: string;
           name: string;
@@ -1067,6 +1069,7 @@ export type Database = {
         Update: {
           color?: string;
           created_at?: string;
+          created_on?: string;
           deleted_at?: string | null;
           id?: string;
           name?: string;

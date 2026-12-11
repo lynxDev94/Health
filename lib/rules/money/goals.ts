@@ -48,6 +48,17 @@ function ceilEuros(cents: number): number {
   return Math.ceil(cents / 100) * 100;
 }
 
+/** What each month needs to make the date: (target − saved) ÷ months left, whole euros up. */
+export function monthlyNeedCents(
+  targetCents: number,
+  savedCents: number,
+  targetMonth: IsoDate,
+  today: IsoDate,
+): number {
+  const left = Math.max(0, targetCents - savedCents);
+  return ceilEuros(left / monthsLeft(today, targetMonth));
+}
+
 export function goalProgress(goal: GoalInput, today: IsoDate): GoalProgress {
   const ordered = [...goal.entries].sort((a, b) =>
     a.occurredOn.localeCompare(b.occurredOn),
@@ -60,7 +71,6 @@ export function goalProgress(goal: GoalInput, today: IsoDate): GoalProgress {
     else reachedOn = null;
   }
   const savedCents = running;
-  const left = Math.max(0, goal.targetCents - savedCents);
   const percent = Math.max(
     0,
     Math.min(100, Math.floor((savedCents / goal.targetCents) * 100)),
@@ -74,8 +84,11 @@ export function goalProgress(goal: GoalInput, today: IsoDate): GoalProgress {
       onTrack: goal.targetMonth === null ? null : true,
     };
 
-  const monthlyNeedCents = ceilEuros(
-    left / monthsLeft(today, goal.targetMonth),
+  const monthlyNeed = monthlyNeedCents(
+    goal.targetCents,
+    savedCents,
+    goal.targetMonth,
+    today,
   );
   const end = monthEnd(goal.targetMonth);
   const total = Math.max(1, daysBetween(goal.createdOn, end));
@@ -88,7 +101,7 @@ export function goalProgress(goal: GoalInput, today: IsoDate): GoalProgress {
     savedCents,
     percent,
     reachedOn,
-    monthlyNeedCents,
+    monthlyNeedCents: monthlyNeed,
     onTrack: savedCents >= share,
   };
 }

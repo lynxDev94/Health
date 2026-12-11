@@ -54,9 +54,6 @@ export default async function SettingsPage() {
               />
             </SettingsCard>
           </SettingsGroup>
-          <Suspense fallback={null}>
-            <MoneySettingsGroup userId={user.id} />
-          </Suspense>
           <SettingsGroup id="time-title" title="TIME">
             <SettingsCard>
               <TimeZoneSetting
@@ -66,6 +63,9 @@ export default async function SettingsPage() {
               <DayStartSetting hour={user.dayStartHour} />
             </SettingsCard>
           </SettingsGroup>
+          <Suspense fallback={null}>
+            <MoneySettingsGroup userId={user.id} />
+          </Suspense>
           {/* POST only (see app/auth/signout/route.ts). */}
           <form
             action="/auth/signout"

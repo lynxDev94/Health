@@ -16,6 +16,7 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { amountInputValue, formatEurosRounded } from "@/lib/money/amount";
 import { formatShortDate } from "@/lib/money/format";
 import { ACCOUNT_NAME_MAX } from "@/lib/money/goals";
+import { callAction } from "@/lib/workouts/call-action";
 
 export type AccountRow = {
   id: string;
@@ -127,18 +128,24 @@ function AccountForm({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = account
-        ? await updateAccount(account.id, { name, balance })
-        : await addAccount({ name, balance });
+      const result = await callAction(() =>
+        account
+          ? updateAccount(account.id, { name, balance })
+          : addAccount({ name, balance }),
+      );
       if (result.ok) onDone();
-      else setError({ field: result.field, message: result.error });
+      else
+        setError({
+          field: "field" in result ? result.field : undefined,
+          message: result.error,
+        });
     });
   }
 
   function remove() {
     if (!account) return;
     startTransition(async () => {
-      const result = await deleteAccount(account.id);
+      const result = await callAction(() => deleteAccount(account.id));
       if (!result.ok) {
         setError({ message: result.error });
         return;

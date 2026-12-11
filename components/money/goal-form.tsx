@@ -15,7 +15,8 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { formatEurosRounded, parseAmountCents } from "@/lib/money/amount";
 import type { CategoryColor } from "@/lib/money/categories";
 import { GOAL_NAME_MAX } from "@/lib/money/goals";
-import { monthsLeft } from "@/lib/rules/money/goals";
+import { monthlyNeedCents } from "@/lib/rules/money/goals";
+import { callAction } from "@/lib/workouts/call-action";
 
 import { ColorChoice } from "./color-choice";
 import { FreshOnReturn } from "./fresh-on-return";
@@ -57,8 +58,7 @@ function monthlyNeed(
   today: IsoDate,
 ): number | null {
   if (targetCents === null || !/^\d{4}-\d{2}$/.test(targetMonth)) return null;
-  const left = Math.max(0, targetCents - savedCents);
-  return Math.ceil(left / monthsLeft(today, `${targetMonth}-01`) / 100) * 100;
+  return monthlyNeedCents(targetCents, savedCents, `${targetMonth}-01`, today);
 }
 
 function GoalFields({
@@ -97,11 +97,16 @@ function GoalFields({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = goalId
-        ? await updateGoal(goalId, values)
-        : await createGoal({ ...values, alreadySaved });
+      const result = await callAction(() =>
+        goalId
+          ? updateGoal(goalId, values)
+          : createGoal({ ...values, alreadySaved }),
+      );
       if (!result.ok) {
-        setError({ field: result.field, message: result.error });
+        setError({
+          field: "field" in result ? result.field : undefined,
+          message: result.error,
+        });
         return;
       }
       router.replace("/money/goals");
@@ -113,7 +118,7 @@ function GoalFields({
     if (!goalId) return;
     setError(null);
     startTransition(async () => {
-      const result = await deleteGoal(goalId);
+      const result = await callAction(() => deleteGoal(goalId));
       if (!result.ok) {
         setError({ message: result.error });
         return;

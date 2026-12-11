@@ -68,6 +68,7 @@ export function HomeGoalsCard({
               <div className="flex justify-between gap-3 text-sm">
                 <span className="truncate font-semibold">{goal.name}</span>
                 <span className="shrink-0 text-muted-foreground">
+                  {goal.progress.savedCents < 0 ? "−" : ""}
                   {formatEurosRounded(goal.progress.savedCents)} /{" "}
                   {formatEurosRounded(goal.targetCents)}
                 </span>

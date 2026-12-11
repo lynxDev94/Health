@@ -13,6 +13,9 @@ alter table public.money_periods add column deleted_at timestamptz;
 alter table public.money_periods drop constraint money_periods_user_id_start_date_key;
 create unique index money_periods_user_day_idx
   on public.money_periods (user_id, start_date) where deleted_at is null;
+-- The lazy purge finds a user's deleted periods.
+create index money_periods_deleted_idx
+  on public.money_periods (user_id, deleted_at) where deleted_at is not null;
 
 -- Clients see live periods only, so every read (and the security-invoker totals) skips
 -- deleted ones without a filter of its own.
@@ -48,7 +51,8 @@ begin
   if v_user_id is null or not public.is_allowed() then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
-  if p_start_date is null or p_start_date > current_date + 1 then
+  if p_start_date is null or p_start_date > current_date + 1
+     or p_start_date < date '2000-01-01' then
     raise exception 'start date required, not in the future'
       using errcode = 'invalid_parameter_value';
   end if;
@@ -92,6 +96,8 @@ create table public.money_goals (
   -- suggested a share of the savings in "Salary arrived"
   on_payday boolean not null default true,
   sort_order integer not null default 0,
+  -- the user's day it was made (the start of its "on track" line)
+  created_on date not null default current_date,
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -126,6 +132,8 @@ create table public.money_goal_entries (
 
 create index money_goal_entries_goal_idx on public.money_goal_entries (goal_id, occurred_on)
   where deleted_at is null;
+create index money_goal_entries_user_idx
+  on public.money_goal_entries (user_id, occurred_on, created_at) where deleted_at is null;
 create index money_goal_entries_period_idx on public.money_goal_entries (period_id)
   where period_id is not null;
 
@@ -182,6 +190,28 @@ create trigger money_goal_entries_live_goal
   before insert on public.money_goal_entries
   for each row execute function public.money_goal_entries_live_goal();
 
+-- Undo of a deleted goal keeps the 20-goal cap (money_create_goal checks new ones).
+create function public.money_goals_limit()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('money_goals:' || new.user_id::text, 0));
+  if (select count(*) from public.money_goals
+      where user_id = new.user_id and deleted_at is null) >= 20 then
+    raise exception 'up to 20 goals' using errcode = 'MG001';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger money_goals_limit
+  before update of deleted_at on public.money_goals
+  for each row when (old.deleted_at is not null and new.deleted_at is null)
+  execute function public.money_goals_limit();
+
 -- New goal (24d), with what is already put aside for it. Up to 20 live goals.
 create function public.money_create_goal(
   p_name text,
@@ -213,11 +243,12 @@ begin
     raise exception 'up to 20 goals' using errcode = 'MG001';
   end if;
   insert into public.money_goals (
-    user_id, name, target_cents, target_month, color, on_payday, sort_order
+    user_id, name, target_cents, target_month, color, on_payday, sort_order, created_on
   ) values (
     v_user_id, btrim(p_name), p_target_cents, p_target_month, p_color, p_on_payday,
     coalesce((select max(sort_order) + 1 from public.money_goals
-              where user_id = v_user_id and deleted_at is null), 0)
+              where user_id = v_user_id and deleted_at is null), 0),
+    p_today
   ) returning id into v_goal_id;
   if coalesce(p_already_saved_cents, 0) > 0 then
     insert into public.money_goal_entries (user_id, goal_id, amount_cents, occurred_on)
@@ -279,8 +310,14 @@ begin
      <> v_count then
     raise exception 'goal not found' using errcode = 'no_data_found';
   end if;
-  delete from public.money_goal_entries
-  where period_id = p_period_id and user_id = v_user_id;
+  -- A deleted goal's share stays (its Undo brings the goal back whole); the form only
+  -- lists live goals.
+  delete from public.money_goal_entries e
+  where e.period_id = p_period_id and e.user_id = v_user_id
+    and exists (
+      select 1 from public.money_goals g
+      where g.id = e.goal_id and g.deleted_at is null
+    );
   insert into public.money_goal_entries (
     user_id, goal_id, amount_cents, occurred_on, period_id
   )
@@ -309,7 +346,8 @@ begin
   if v_user_id is null or not public.is_allowed() then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
-  if p_start_date is null or p_start_date > current_date + 1 then
+  if p_start_date is null or p_start_date > current_date + 1
+     or p_start_date < date '2000-01-01' then
     raise exception 'start date required, not in the future'
       using errcode = 'invalid_parameter_value';
   end if;
@@ -478,6 +516,10 @@ $$;
 create trigger money_accounts_limit
   before insert on public.money_accounts
   for each row execute function public.money_accounts_limit();
+create trigger money_accounts_limit_restore
+  before update of deleted_at on public.money_accounts
+  for each row when (old.deleted_at is not null and new.deleted_at is null)
+  execute function public.money_accounts_limit();
 
 create function public.money_account_balances_live()
 returns trigger
@@ -523,39 +565,43 @@ set search_path = ''
 as $$
 declare
   v_user_id uuid := (select auth.uid());
-  v_from date;
+  v_periods date[];
+  v_spend jsonb;
 begin
   if v_user_id is null or not coalesce((
     select coach_access from public.money_settings where user_id = v_user_id
   ), false) then
     return null;
   end if;
-  select min(start_date) into v_from from (
+  -- deleted_at filters too, so it holds without RLS (a backend role) as well.
+  select coalesce(array_agg(start_date order by start_date), '{}') into v_periods
+  from (
     select start_date from public.money_periods
-    where user_id = v_user_id
+    where user_id = v_user_id and deleted_at is null
     order by start_date desc
     limit 4
   ) recent;
+  -- The spending once, by category: { category_id: { period_start: cents } }.
+  if cardinality(v_periods) > 0 then
+    select coalesce(jsonb_object_agg(category_id, spent), '{}'::jsonb) into v_spend
+    from (
+      select s.category_id, jsonb_object_agg(s.period_start, s.spent_cents) as spent
+      from public.money_period_spend(v_periods[1]) s
+      where s.period_start = any(v_periods)
+      group by s.category_id
+    ) by_category;
+  end if;
+  -- Category and goal names are user text: the coach treats them as data.
   return jsonb_build_object(
-    'periods', coalesce((
-      select jsonb_agg(start_date order by start_date)
-      from (
-        select start_date from public.money_periods
-        where user_id = v_user_id order by start_date desc limit 4
-      ) p
-    ), '[]'::jsonb),
+    'periods', to_jsonb(v_periods),
     'categories', coalesce((
       select jsonb_agg(jsonb_build_object(
         'name', c.name,
         'limit_cents', c.limit_cents,
-        'spent', coalesce((
-          select jsonb_object_agg(s.period_start, s.spent_cents)
-          from public.money_period_spend(v_from) s
-          where s.category_id = c.id
-        ), '{}'::jsonb)
+        'spent', coalesce(v_spend -> c.id::text, '{}'::jsonb)
       ) order by c.sort_order)
       from public.money_categories c
-      where c.user_id = v_user_id and c.deleted_at is null and v_from is not null
+      where c.user_id = v_user_id and c.deleted_at is null and cardinality(v_periods) > 0
     ), '[]'::jsonb),
     'goals', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -579,6 +625,8 @@ $$;
 revoke execute on function public.money_goal_entries_live_goal()
   from public, anon, authenticated, service_role;
 revoke execute on function public.money_accounts_limit()
+  from public, anon, authenticated, service_role;
+revoke execute on function public.money_goals_limit()
   from public, anon, authenticated, service_role;
 revoke execute on function public.money_account_balances_live()
   from public, anon, authenticated, service_role;
@@ -620,7 +668,7 @@ grant execute on function public.money_coach_summary() to authenticated;
 --   drop function public.money_purge_periods(uuid);
 --   drop function public.money_create_goal(text, integer, date, text, boolean, integer, date);
 --   drop table public.money_goal_entries, public.money_goals;
---   drop function public.money_goal_entries_live_goal();
+--   drop function public.money_goal_entries_live_goal(), public.money_goals_limit();
 --   drop function public.money_update_period(uuid, date, integer, integer, uuid[], integer[]);
 --   (restore money_update_period from 20261223000001, the periods grants, policies and the
 --   unique (user_id, start_date) constraint, then drop money_periods.deleted_at)

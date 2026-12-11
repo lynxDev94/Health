@@ -114,7 +114,14 @@ test("Deleting a salary takes its share; Undo brings both back", async ({
   await expect(
     page.getByRole("link", { name: /^Salary.*\+€2,600/ }),
   ).toHaveCount(1);
+  const undone = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.request().headers()["next-action"] !== undefined,
+  );
   await page.getByRole("button", { name: "Undo" }).click();
+  await undone;
+  await expect(visible(page.getByText(/Couldn.t undo/))).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: /^Salary.*\+€2,600/ }),
   ).toHaveCount(2);

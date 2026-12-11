@@ -274,11 +274,12 @@ export async function restorePeriod(periodId: string): Promise<ActionResult> {
 /** "Include Money in coach reviews" (Settings): off by default. */
 export async function setCoachAccess(on: boolean): Promise<ActionResult> {
   const user = await requireAppUser();
-  if (typeof on !== "boolean") return { ok: false, error: INVALID };
+  const parsed = z.boolean().safeParse(on);
+  if (!parsed.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("money_settings")
-    .update({ coach_access: on })
+    .update({ coach_access: parsed.data })
     .eq("user_id", user.id)
     .select("user_id");
   if (error || !data?.length) return { ok: false, error: SAVE_FAILED };

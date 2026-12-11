@@ -91,6 +91,13 @@ export async function addAccount(input: {
     balance.data,
     userToday(user),
   );
+  // No half-made account: without its balance it goes again (a retry adds it once).
+  if (!saved.ok)
+    await supabase
+      .from("money_accounts")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", data.id)
+      .eq("user_id", user.id);
   refreshAccounts();
   return saved;
 }
@@ -165,14 +172,7 @@ export async function restoreAccount(accountId: string): Promise<ActionResult> {
   const id = z.uuid().safeParse(accountId);
   if (!id.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
-  const { count, error: countError } = await supabase
-    .from("money_accounts")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", user.id)
-    .is("deleted_at", null);
-  if (countError) return { ok: false, error: SAVE_FAILED };
-  if ((count ?? 0) >= MAX_ACCOUNTS)
-    return { ok: false, error: `You can have up to ${MAX_ACCOUNTS} accounts.` };
+  // The database keeps the 20-account cap on Undo too (MA001).
   const { data, error } = await supabase
     .from("money_accounts")
     .update({ deleted_at: null })
@@ -180,6 +180,8 @@ export async function restoreAccount(accountId: string): Promise<ActionResult> {
     .eq("user_id", user.id)
     .not("deleted_at", "is", null)
     .select("id");
+  if (error?.code === ACCOUNT_LIMIT)
+    return { ok: false, error: `You can have up to ${MAX_ACCOUNTS} accounts.` };
   if (error || !data.length) return { ok: false, error: SAVE_FAILED };
   refreshAccounts();
   return { ok: true };

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   goalProgress,
   monthBefore,
+  monthlyNeedCents,
   monthsLeft,
   netWorth,
   suggestSplit,
@@ -220,5 +221,57 @@ describe("net worth", () => {
   it("a month before, in short months", () => {
     expect(monthBefore("2027-03-31")).toBe("2027-02-28");
     expect(monthBefore("2027-01-15")).toBe("2026-12-15");
+  });
+});
+
+describe("review cases", () => {
+  it("monthly need: what is left over the months left, whole euros up", () => {
+    expect(monthlyNeedCents(200000, 0, "2027-09-01", TODAY)).toBe(22300);
+    expect(monthlyNeedCents(200000, 250000, "2027-09-01", TODAY)).toBe(0);
+    expect(monthlyNeedCents(10000, 0, "2026-12-01", TODAY)).toBe(10000);
+  });
+
+  it("a goal taken below zero shows 0 %, and re-reaching sets a new day", () => {
+    const below = goalProgress(
+      {
+        targetCents: 10000,
+        targetMonth: null,
+        createdOn: "2026-01-01",
+        entries: [
+          { amountCents: 5000, occurredOn: "2026-02-01" },
+          { amountCents: -8000, occurredOn: "2026-03-01" },
+        ],
+      },
+      TODAY,
+    );
+    expect(below.savedCents).toBe(-3000);
+    expect(below.percent).toBe(0);
+    const again = goalProgress(
+      {
+        targetCents: 10000,
+        targetMonth: null,
+        createdOn: "2026-01-01",
+        entries: [
+          { amountCents: 10000, occurredOn: "2026-02-01" },
+          { amountCents: -5000, occurredOn: "2026-03-01" },
+          { amountCents: 5000, occurredOn: "2026-04-01" },
+        ],
+      },
+      TODAY,
+    );
+    expect(again.reachedOn).toBe("2026-04-01");
+  });
+
+  it("savings below one €10 step suggest nothing", () => {
+    const split = suggestSplit(900, [
+      {
+        id: "a",
+        targetCents: 100000,
+        savedCents: 0,
+        monthlyNeedCents: 5000,
+        lastPaydayCents: null,
+      },
+    ]);
+    expect(split.get("a")).toBe(0);
   });
 });

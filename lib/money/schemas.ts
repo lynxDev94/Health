@@ -173,7 +173,7 @@ const optionalAmountSchema = z
   .string()
   .max(20)
   .transform((value, context) => {
-    if (value.trim() === "") return 0;
+    if (/^\s*(?:€\s*)?(?:0+(?:[.,]0{0,2})?)?\s*$/.test(value)) return 0;
     const cents = parseAmountCents(value);
     if (cents === null) {
       context.addIssue({
@@ -191,7 +191,7 @@ export const goalSchema = z.object({
   /** "2027-09" (the month input), "" = no date */
   targetMonth: z
     .string()
-    .regex(/^(\d{4}-\d{2})?$/, "Pick a month.")
+    .regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/, "Pick a month.")
     .transform((value) => (value === "" ? null : `${value}-01`)),
   color: z.enum(CATEGORY_COLORS, { error: "Pick a colour." }),
   onPayday: z.boolean(),

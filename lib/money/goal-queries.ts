@@ -19,7 +19,7 @@ const goalRowSchema = z.object({
   target_month: z.string().nullable(),
   color: z.enum(CATEGORY_COLORS),
   on_payday: z.boolean(),
-  created_at: z.string(),
+  created_on: z.string(),
 });
 
 const entryRowSchema = z.object({
@@ -38,7 +38,7 @@ export const getMoneyGoals = cache(
       supabase
         .from("money_goals")
         .select(
-          "id, name, target_cents, target_month, color, on_payday, created_at",
+          "id, name, target_cents, target_month, color, on_payday, created_on",
         )
         .eq("user_id", userId)
         .is("deleted_at", null)
@@ -48,13 +48,14 @@ export const getMoneyGoals = cache(
         .from("money_goal_entries")
         .select("id, goal_id, amount_cents, occurred_on, period_id")
         .eq("user_id", userId)
-        .order("occurred_on")
-        .order("created_at")
+        // newest first, so a cap would drop the oldest (reversed below)
+        .order("occurred_on", { ascending: false })
+        .order("created_at", { ascending: false })
         .limit(ENTRIES_LIMIT),
     ]);
     if (goals.error || entries.error) throw new Error("Could not load goals.");
     const byGoal = new Map<string, MoneyGoal["entries"]>();
-    for (const row of z.array(entryRowSchema).parse(entries.data)) {
+    for (const row of z.array(entryRowSchema).parse(entries.data).reverse()) {
       const list = byGoal.get(row.goal_id) ?? [];
       list.push({
         id: row.id,
@@ -69,7 +70,6 @@ export const getMoneyGoals = cache(
       .parse(goals.data)
       .map((row) => {
         const goalEntries = byGoal.get(row.id) ?? [];
-        const created = row.created_at.slice(0, 10);
         const first = goalEntries[0]?.occurredOn;
         return {
           id: row.id,
@@ -79,7 +79,7 @@ export const getMoneyGoals = cache(
           color: row.color,
           onPayday: row.on_payday,
           // the earlier of the day it was made and its first money (an "already saved")
-          createdOn: first && first < created ? first : created,
+          createdOn: first && first < row.created_on ? first : row.created_on,
           entries: goalEntries,
         };
       });
