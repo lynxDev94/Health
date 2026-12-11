@@ -5,6 +5,35 @@ import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
 import { E2E_USER, PLAN_USER } from "./test-user";
 
 /**
+ * Pays the e2e user's bill once per amount, today, through money_pay_bill (each
+ * payment pays its next cycle), so one period holds several payments of one bill.
+ */
+export async function payBillToday(
+  billName: string,
+  amountsCents: number[],
+): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const amount of amountsCents) {
+      const { data: bill, error } = await supabase
+        .from("money_bills")
+        .select("id, next_due")
+        .eq("name", billName)
+        .is("deleted_at", null)
+        .single();
+      if (error) throw new Error(`E2E setup failed: ${error.message}`);
+      const { error: payError } = await supabase.rpc("money_pay_bill", {
+        p_bill_id: bill.id,
+        p_due: bill.next_due,
+        p_amount_cents: amount,
+        p_paid_on: today,
+      });
+      if (payError) throw new Error(`E2E setup failed: ${payError.message}`);
+    }
+  });
+}
+
+/**
  * Puts the first-time planning user back to "never planned": no planned days and no
  * programs (their targets and templates go with them).
  */

@@ -79,6 +79,7 @@ describe("bills this period (Home card)", () => {
         billId: "power",
         name: "Electricity",
         amountCents: 4800,
+        payments: 1,
         on: "2026-12-06",
       },
       {
@@ -96,6 +97,30 @@ describe("bills this period (Home card)", () => {
         due: "2026-12-20",
         overdue: false,
         estimate: { cents: 9500, from: "last" },
+      },
+    ]);
+  });
+
+  it("a bill paid twice this period: the sum, the count and the latest day", () => {
+    const rows = billsThisPeriod({
+      ...base,
+      bills: [
+        { id: "gym", name: "Gym", taskDue: null, usualAmountCents: 3000 },
+      ],
+      payments: [
+        { billId: "gym", amountCents: 3000, occurredOn: "2026-12-06" },
+        { billId: "gym", amountCents: 3200, occurredOn: "2026-12-10" },
+        { billId: "gym", amountCents: 2900, occurredOn: "2026-11-06" },
+      ],
+    });
+    expect(rows).toEqual([
+      {
+        kind: "paid",
+        billId: "gym",
+        name: "Gym",
+        amountCents: 6200,
+        payments: 2,
+        on: "2026-12-10",
       },
     ]);
   });

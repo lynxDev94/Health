@@ -346,7 +346,21 @@ export async function updateTask(
     )
       return { ok: false, error: SCHEDULE_DATE_ERROR, field: "showFrom" };
   }
-  const task = normalizeTaskEdit(parsed.data, today);
+  const normalized = normalizeTaskEdit(parsed.data, today);
+  // A bill's task repeats through its bill (paying creates the next one): never by
+  // Life's own repeat, even from a sheet opened before the task became a bill's.
+  let task = normalized;
+  if (normalized.repeat !== null) {
+    const { data: bill, error: billError } = await supabase
+      .from("money_bills")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("life_task_id", id.data)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (billError) return { ok: false, error: SAVE_FAILED };
+    if (bill) task = { ...normalized, repeat: null };
+  }
 
   const completeHere = options.complete === true && task.repeat === null;
   const save = (complete: boolean) =>

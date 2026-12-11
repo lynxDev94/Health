@@ -7,6 +7,7 @@ import { TransactionForm } from "@/components/money/transaction-form";
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
 import { amountInputValue } from "@/lib/money/amount";
+import { getBillName } from "@/lib/money/bill-queries";
 import { buildNoteMemory } from "@/lib/money/note-memory";
 import {
   getMoneyCategories,
@@ -29,6 +30,9 @@ export default async function EditTransactionPage({
     getRecentNotedExpenses(user.id),
   ]);
   if (!transaction) notFound();
+  const billName = transaction.billId
+    ? ((await getBillName(user.id, transaction.billId)) ?? "a bill")
+    : null;
   const memory = buildNoteMemory(
     noted,
     new Set(categories.map((category) => category.id)),
@@ -50,6 +54,7 @@ export default async function EditTransactionPage({
           categoryId: transaction.categoryId,
           note: transaction.note ?? "",
           occurredOn: transaction.occurredOn,
+          billName,
         }}
         doneHref="/money/history"
       />

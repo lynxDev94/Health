@@ -101,7 +101,7 @@ export async function getMoneyBill(
   return bills.find((bill) => bill.id === billId) ?? null;
 }
 
-/** Bill payments of roughly the last year (one per bill and month at most). */
+/** Bill payments of roughly the last year, newest first (a bill can be paid twice in a month). */
 export async function getBillPayments(
   userId: string,
   today: IsoDate,
@@ -164,4 +164,20 @@ export async function getBillPromptForTask(
     ),
     today,
   };
+}
+
+/** A bill's name, deleted bills included (a payment can outlive its bill). */
+export async function getBillName(
+  userId: string,
+  billId: string,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("money_bills")
+    .select("name")
+    .eq("user_id", userId)
+    .eq("id", billId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load the bill.");
+  return data?.name ?? null;
 }

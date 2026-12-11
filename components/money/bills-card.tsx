@@ -55,7 +55,9 @@ export function BillsCard({
                 </span>
                 {row.kind === "paid" ? (
                   <span className="text-xs text-muted-foreground">
-                    paid {formatShortDate(row.on)}
+                    {row.payments > 1
+                      ? `${row.payments} payments · last ${formatShortDate(row.on)}`
+                      : `paid ${formatShortDate(row.on)}`}
                   </span>
                 ) : (
                   <span
