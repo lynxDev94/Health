@@ -16,6 +16,8 @@ export type MoneySettings = {
   usualSavingsCents: number;
   paydayDay: number;
   limitsPromptHiddenUntil: IsoDate | null;
+  /** "Include Money in coach reviews" */
+  coachAccess: boolean;
 };
 
 export type MoneyPeriod = Period & { id: string };
@@ -35,6 +37,7 @@ const settingsRowSchema = z.object({
   usual_savings_cents: z.number().int(),
   payday_day: z.number().int(),
   limits_prompt_hidden_until: z.string().nullable(),
+  coach_access: z.boolean(),
 });
 
 /** Null until first-time setup is done. */
@@ -44,7 +47,7 @@ export const getMoneySettings = cache(
     const { data, error } = await supabase
       .from("money_settings")
       .select(
-        "usual_salary_cents, usual_savings_cents, payday_day, limits_prompt_hidden_until",
+        "usual_salary_cents, usual_savings_cents, payday_day, limits_prompt_hidden_until, coach_access",
       )
       .eq("user_id", userId)
       .maybeSingle();
@@ -56,6 +59,7 @@ export const getMoneySettings = cache(
       usualSavingsCents: row.usual_savings_cents,
       paydayDay: row.payday_day,
       limitsPromptHiddenUntil: row.limits_prompt_hidden_until,
+      coachAccess: row.coach_access,
     };
   },
 );

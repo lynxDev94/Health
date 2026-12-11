@@ -7,6 +7,10 @@ import { z } from "zod";
 import { BillsCard } from "@/components/money/bills-card";
 import { CategoryTile } from "@/components/money/category-tile";
 import {
+  HomeGoalsCard,
+  NetWorthCard,
+} from "@/components/money/home-goal-cards";
+import {
   MoneyColumn,
   MoneyHeader,
   MoneyLabel,
@@ -22,6 +26,8 @@ import {
 } from "@/lib/money/amount";
 import { getBillPayments, getMoneyBills } from "@/lib/money/bill-queries";
 import { formatShortDate } from "@/lib/money/format";
+import { getMoneyAccounts, getMoneyGoals } from "@/lib/money/goal-queries";
+import { accountsNetWorth, withProgress } from "@/lib/money/goal-view";
 import { type CurrentPeriod, getMoneyOverview } from "@/lib/money/overview";
 import { getMoneyTransaction } from "@/lib/money/queries";
 import { billsThisPeriod } from "@/lib/rules/money/bills";
@@ -37,12 +43,15 @@ export default async function MoneyHomePage({
   const today = userToday(user);
   const { saved } = await searchParams;
   const savedId = z.uuid().safeParse(saved);
-  const [overview, savedTransaction, bills, payments] = await Promise.all([
-    getMoneyOverview(user.id, today),
-    savedId.success ? getMoneyTransaction(user.id, savedId.data) : null,
-    getMoneyBills(user.id),
-    getBillPayments(user.id, today),
-  ]);
+  const [overview, savedTransaction, bills, payments, goals, accounts] =
+    await Promise.all([
+      getMoneyOverview(user.id, today),
+      savedId.success ? getMoneyTransaction(user.id, savedId.data) : null,
+      getMoneyBills(user.id),
+      getBillPayments(user.id, today),
+      getMoneyGoals(user.id),
+      getMoneyAccounts(user.id),
+    ]);
   if (!overview) redirect("/money/setup");
   const { current, categories, usual, settings } = overview;
   const savedCategory = categories.find(
@@ -115,6 +124,11 @@ export default async function MoneyHomePage({
             today={today}
           />
         ) : null}
+        <HomeGoalsCard goals={withProgress(goals, today)} />
+        <NetWorthCard
+          hasAccounts={accounts.length > 0}
+          worth={accountsNetWorth(accounts, today)}
+        />
       </MoneyColumn>
     </>
   );

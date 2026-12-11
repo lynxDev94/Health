@@ -18,11 +18,11 @@ import {
   ordinalDay,
   withDueDay,
 } from "@/lib/rules/money/bills";
-import { cn } from "@/lib/utils";
 
 import { FreshOnReturn } from "./fresh-on-return";
 import { MoneyLabel } from "./money-label";
 import { ColorDot, pillClass } from "./pill";
+import { SwitchRow } from "./switch-row";
 
 export type BillFormValues = {
   name: string;
@@ -255,33 +255,12 @@ function BillFormFields({
           />
         </Field>
 
-        <div className="flex min-h-14 items-center gap-3 rounded-[14px] bg-muted px-3.5 py-2">
-          <span className="flex flex-1 flex-col">
-            <span id={`${id}-varies`} className="text-[15px] font-semibold">
-              Amount varies
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Ask me how much each time, prefilled with last time
-            </span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={values.amountVaries}
-            aria-labelledby={`${id}-varies`}
-            onClick={() => set("amountVaries", !values.amountVaries)}
-            className="flex h-11 w-15 shrink-0 items-center"
-          >
-            <span
-              className={cn(
-                "flex h-7.5 w-13 items-center rounded-full p-0.75 transition-colors",
-                values.amountVaries ? "justify-end bg-primary" : "bg-track",
-              )}
-            >
-              <span className="size-6 rounded-full bg-foreground" />
-            </span>
-          </button>
-        </div>
+        <SwitchRow
+          label="Amount varies"
+          hint="Ask me how much each time, prefilled with last time"
+          checked={values.amountVaries}
+          onChange={(checked) => set("amountVaries", checked)}
+        />
 
         <Field
           label="USUAL AMOUNT (€, OPTIONAL)"

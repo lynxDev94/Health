@@ -6,6 +6,7 @@ import {
   SettingsGroup,
   SettingsLink,
 } from "@/components/settings/settings-list";
+import { CoachAccessSetting } from "@/components/money/coach-access-setting";
 import { ThemeSettings } from "@/components/settings/theme-settings";
 import { DayStartSetting } from "@/components/settings/day-start-setting";
 import { TimeZoneSetting } from "@/components/settings/time-zone-setting";
@@ -19,6 +20,7 @@ import {
   EQUIPMENT_LABELS,
   QUALITY_LABELS,
 } from "@/lib/profile/options";
+import { getMoneySettings } from "@/lib/money/queries";
 import { getUserTargets } from "@/lib/profile/targets";
 import { userInitial } from "@/lib/profile/user-initial";
 
@@ -61,6 +63,9 @@ export default async function SettingsPage() {
               <DayStartSetting hour={user.dayStartHour} />
             </SettingsCard>
           </SettingsGroup>
+          <Suspense fallback={null}>
+            <MoneySettingsGroup userId={user.id} />
+          </Suspense>
           {/* POST only (see app/auth/signout/route.ts). */}
           <form
             action="/auth/signout"
@@ -79,6 +84,19 @@ export default async function SettingsPage() {
         </>
       }
     />
+  );
+}
+
+/** Money's settings, once Money is set up. */
+async function MoneySettingsGroup({ userId }: { userId: string }) {
+  const settings = await getMoneySettings(userId);
+  if (!settings) return null;
+  return (
+    <SettingsGroup id="money-title" title="MONEY">
+      <SettingsCard>
+        <CoachAccessSetting on={settings.coachAccess} />
+      </SettingsCard>
+    </SettingsGroup>
   );
 }
 

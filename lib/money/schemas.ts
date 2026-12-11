@@ -4,7 +4,9 @@ import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 
 import { MAX_AMOUNT_CENTS, parseAmountCents } from "./amount";
 import { BILL_NAME_MAX } from "@/lib/rules/money/bills";
+import { SPLIT_STEP_CENTS } from "@/lib/rules/money/goals";
 import { CATEGORY_COLORS, CATEGORY_NAME_MAX } from "./categories";
+import { GOAL_NAME_MAX, ACCOUNT_NAME_MAX, parseBalanceCents } from "./goals";
 
 // Server-side validation, kept apart from the client helpers so screens don't load zod.
 
@@ -76,17 +78,24 @@ export const setupSchema = z.object({
     .max(29),
 });
 
+/** A payday's goal split (23b): up to 20 goals, each once, in €10 steps. */
+export const splitSchema = z
+  .array(
+    z.object({
+      goalId: z.uuid(),
+      cents: centsSchema(1).multipleOf(SPLIT_STEP_CENTS),
+    }),
+  )
+  .max(20)
+  .refine(
+    (split) => new Set(split.map((part) => part.goalId)).size === split.length,
+  );
+
 export const startPeriodSchema = z.object({
   salary: typedAmountSchema,
   savingsCents: centsSchema(0),
   startDate: isoDateSchema,
-});
-
-/** A deleted period, as its Undo puts it back. */
-export const periodSnapshotSchema = z.object({
-  startDate: isoDateSchema.refine((date) => date >= "2000-01-01"),
-  salaryCents: centsSchema(1),
-  savingsCents: centsSchema(0),
+  split: splitSchema,
 });
 
 export const idsSchema = (max: number) =>
@@ -148,3 +157,75 @@ export const billUndoSchema = z.object({
   nextTaskId: z.uuid(),
   paidDue: isoDateSchema,
 });
+
+/** Goals (24c, 24d). */
+
+const oneLine = (max: number, empty: string) =>
+  z
+    .string()
+    .transform((value) => value.replace(/\s+/g, " ").trim())
+    .pipe(
+      z.string().min(1, empty).max(max, `Keep it under ${max} characters.`),
+    );
+
+/** Typed whole or decimal euros, "" for none (0). */
+const optionalAmountSchema = z
+  .string()
+  .max(20)
+  .transform((value, context) => {
+    if (/^\s*(?:€\s*)?(?:0+(?:[.,]0{0,2})?)?\s*$/.test(value)) return 0;
+    const cents = parseAmountCents(value);
+    if (cents === null) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter an amount, like 200.",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+export const goalSchema = z.object({
+  name: oneLine(GOAL_NAME_MAX, "Give the goal a name."),
+  target: typedAmountSchema.pipe(z.number().min(100, "Aim for at least €1.")),
+  /** "2027-09" (the month input), "" = no date */
+  targetMonth: z
+    .string()
+    .regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/, "Pick a month.")
+    .transform((value) => (value === "" ? null : `${value}-01`)),
+  color: z.enum(CATEGORY_COLORS, { error: "Pick a colour." }),
+  onPayday: z.boolean(),
+});
+
+export const newGoalSchema = goalSchema.extend({
+  alreadySaved: optionalAmountSchema,
+});
+
+export const goalMoneySchema = z.object({
+  goalId: z.uuid(),
+  amount: typedAmountSchema,
+  direction: z.enum(["add", "take"]),
+});
+
+/** Net worth accounts (22a). */
+
+export const accountNameSchema = oneLine(
+  ACCOUNT_NAME_MAX,
+  "Give the account a name.",
+);
+
+/** A balance as typed: "1200", "-350.20" (a card), "0". */
+export const balanceSchema = z
+  .string()
+  .max(20)
+  .transform((value, context) => {
+    const cents = parseBalanceCents(value);
+    if (cents === null) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter a balance, like 1200 or -350.",
+      });
+      return z.NEVER;
+    }
+    return cents;
+  });
