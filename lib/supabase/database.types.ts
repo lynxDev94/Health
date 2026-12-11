@@ -811,7 +811,15 @@ export type Database = {
           id?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "money_account_balances_account_id_user_id_fkey";
+            columns: ["account_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_accounts";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
       };
       money_accounts: {
         Row: {
@@ -1034,7 +1042,22 @@ export type Database = {
           period_id?: string | null;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "money_goal_entries_goal_id_user_id_fkey";
+            columns: ["goal_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_goals";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "money_goal_entries_period_id_user_id_fkey";
+            columns: ["period_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_periods";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
       };
       money_goals: {
         Row: {
@@ -2067,7 +2090,6 @@ export type Database = {
         Args: { p_due: string; p_due_day: number; p_repeat: string };
         Returns: string;
       };
-      money_coach_summary: { Args: never; Returns: Json };
       money_category_usage: {
         Args: { p_category_id: string };
         Returns: {
@@ -2075,6 +2097,7 @@ export type Database = {
           total_cents: number;
         }[];
       };
+      money_coach_summary: { Args: Record<PropertyKey, never>; Returns: Json };
       money_create_goal: {
         Args: {
           p_already_saved_cents: number;
@@ -2134,6 +2157,7 @@ export type Database = {
           spent_cents: number;
         }[];
       };
+      money_purge_periods: { Args: { p_user_id: string }; Returns: undefined };
       money_reorder_categories: {
         Args: { p_category_ids: string[] };
         Returns: undefined;
