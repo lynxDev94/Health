@@ -317,3 +317,34 @@ test("Set limits after three finished periods", async ({ page }) => {
     "≈ usual €120",
   );
 });
+
+test("Charts: 3 periods, a category's trend, Worth knowing", async ({
+  page,
+}) => {
+  // The three seeded periods above are the last three finished ones.
+  await page.goto("/money/charts");
+  await expect(
+    page.getByRole("heading", { name: "Where it went" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "3 periods" }).click();
+  await expect(page).toHaveURL(/range=three/);
+  await expect(page.getByRole("link", { name: "3 periods" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(
+    page.getByRole("img", { name: /^Spending by category, €1,260 total/ }),
+  ).toBeVisible();
+  const groceries = page.getByRole("link", { name: /^Groceries.*€900/ });
+  await groceries.click();
+  await expect(groceries).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.getByRole("heading", { name: "Groceries over time" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Worth knowing" }),
+  ).toBeVisible();
+  await expect(visible(page.getByText("Comes after 3 paydays."))).toHaveCount(
+    0,
+  );
+});

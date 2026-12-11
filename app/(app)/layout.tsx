@@ -3,6 +3,7 @@ import { type ReactNode, Suspense } from "react";
 import { ColorModeSync } from "@/components/color-mode-sync";
 import { ForegroundRefresh } from "@/components/foreground-refresh";
 import { CaptureSheetHost } from "@/components/life/capture-sheet";
+import { BillPayHost } from "@/components/money/bill-pay";
 import { ReviewStepBar } from "@/components/life/review-step-bar";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { Sidebar, SidebarView } from "@/components/nav/sidebar";
@@ -44,6 +45,7 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
       <ForegroundRefresh />
       <UndoToastHost />
       <CaptureSheetHost />
+      <BillPayHost />
       <Suspense fallback={null}>
         <RememberSpace />
       </Suspense>

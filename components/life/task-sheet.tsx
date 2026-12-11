@@ -44,6 +44,7 @@ import type { ReorderGroup } from "./reorder-group";
 import { openDatePicker } from "./open-date-picker";
 import { MoveButton } from "./move-button";
 import { RepeatField } from "./repeat-field";
+import { TaskBillSwitch } from "./task-bill-switch";
 import { TaskChecklist } from "./task-checklist";
 import { TagPicker } from "./tag-picker";
 
@@ -237,6 +238,22 @@ function TaskForm({
     });
   }
 
+  /** "This is a bill": keep the edits made so far, then leave for New bill. */
+  async function saveBeforeLeaving(): Promise<boolean> {
+    setError(null);
+    if (badSchedule(edit)) {
+      keepPreviousList();
+      return false;
+    }
+    const result = await updateTask(task.id, edit);
+    if (!result.ok) {
+      setError(result.error);
+      return false;
+    }
+    onDone();
+    return true;
+  }
+
   function convert() {
     setError(null);
     startTransition(async () => {
@@ -330,6 +347,13 @@ function TaskForm({
           </span>
         </button>
       </div>
+      {task.completedAt === null ? (
+        <TaskBillSwitch
+          taskId={task.id}
+          billId={task.billId}
+          onLeave={saveBeforeLeaving}
+        />
+      ) : null}
 
       <div className="flex flex-col divide-y divide-border rounded-[14px] bg-muted">
         <Row label="List" htmlFor={field("list")}>

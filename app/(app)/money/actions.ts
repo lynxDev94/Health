@@ -636,20 +636,13 @@ export type CategoryUsage =
 export async function categoryUsage(
   categoryId: string,
 ): Promise<CategoryUsage> {
-  const user = await requireAppUser();
+  await requireAppUser();
   const id = z.uuid().safeParse(categoryId);
   if (!id.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("money_transactions")
-    .select("amount_cents")
-    .eq("user_id", user.id)
-    .eq("category_id", id.data)
-    .is("deleted_at", null);
+    .rpc("money_category_usage", { p_category_id: id.data })
+    .single();
   if (error) return { ok: false, error: "Couldn't load. Try again." };
-  return {
-    ok: true,
-    count: data.length,
-    totalCents: data.reduce((sum, row) => sum + row.amount_cents, 0),
-  };
+  return { ok: true, count: data.expenses, totalCents: data.total_cents };
 }

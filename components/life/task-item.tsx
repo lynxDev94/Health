@@ -17,12 +17,14 @@ import {
   setStarred,
 } from "@/app/(app)/life/actions";
 import { StarIcon } from "@/components/icons";
+import { openBillPay } from "@/components/money/bill-pay";
 import { showUndoToast } from "@/components/ui/undo-toast";
 import {
   checklistProgress,
   checklistProgressLabel,
 } from "@/lib/life/checklist";
 import type { LifeTask } from "@/lib/life/queries";
+import type { BillPrompt } from "@/lib/money/bill-queries";
 import { repeatLabel } from "@/lib/life/repeat-label";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +81,8 @@ export function TaskItem({
    */
   function swipeAction(
     run: () => Promise<
-      { ok: true; changed?: boolean } | { ok: false; error: string }
+      | { ok: true; changed?: boolean }
+      | { ok: false; error: string; bill?: BillPrompt }
     >,
     message: string,
     undo: () => Promise<{ ok: boolean }>,
@@ -91,7 +94,9 @@ export function TaskItem({
       const result = await run();
       if (!result.ok) {
         setGoneFrom(undefined);
-        setFailed(result.error);
+        // A bill's task: "How much?" ticks it.
+        if (result.bill) openBillPay(result.bill);
+        else setFailed(result.error);
         return;
       }
       if (result.changed === false) return;

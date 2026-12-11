@@ -3280,6 +3280,384 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 
+-- 29. Money batch 2: totals (money_period_spend, money_category_usage, money_period_notes)
+--     sum only the caller's rows; bills are read-only to clients and written only through
+--     their functions, on own bills, categories and tasks; a bill's task is completed
+--     only by paying it (MB001 otherwise); pay / Undo / skip keep one open task; deleting
+--     the task in Life lets go of the bill and restoring it links it again; a paid task
+--     can't be reopened beside its next one (MB002); the cycle follows the bill, not a
+--     moved task; only authenticated may execute.
+insert into public.life_tasks (id, user_id, title, list, show_from, due_date)
+values ('00000000-0000-4000-8000-0000000029d1', '00000000-0000-4000-8000-0000000000e5',
+        'Pay Partner rent', 'scheduled', current_date - 5, current_date);
+insert into public.money_bills (id, user_id, name, category_id, due_day, repeat, life_task_id, next_due)
+values ('00000000-0000-4000-8000-0000000029e1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner rent', '00000000-0000-4000-8000-0000000027b1', 1, 'monthly',
+        '00000000-0000-4000-8000-0000000029d1', current_date);
+insert into public.money_transactions (user_id, kind, amount_cents, category_id, note, occurred_on, bill_id)
+values ('00000000-0000-4000-8000-0000000000e5', 'expense', 90000,
+        '00000000-0000-4000-8000-0000000027b1', 'Partner rent', current_date,
+        '00000000-0000-4000-8000-0000000029e1');
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.money_period_spend(date, integer)',
+    'public.money_category_usage(uuid)',
+    'public.money_period_notes(date)',
+    'public.money_bill_next_due(date, integer, text)',
+    'public.money_save_bill(uuid, text, uuid, integer, text, boolean, integer, date, uuid)',
+    'public.money_delete_bill(uuid, boolean)',
+    'public.money_pay_bill(uuid, date, integer, date)',
+    'public.money_unpay_bill(uuid, uuid, uuid, uuid, date)'
+  ] loop
+    if has_function_privilege('anon', f, 'execute')
+       or has_function_privilege('public', f, 'execute') then
+      raise exception 'FAIL: anon or public can execute %', f;
+    end if;
+  end loop;
+  if has_table_privilege('anon', 'public.money_bills', 'select')
+     or has_table_privilege('anon', 'public.money_bill_paid_tasks', 'select') then
+    raise exception 'FAIL: anon can read bills';
+  end if;
+  if has_table_privilege('authenticated', 'public.money_bill_paid_tasks', 'insert')
+     or has_table_privilege('authenticated', 'public.money_bill_paid_tasks', 'delete') then
+    raise exception 'FAIL: clients can write money_bill_paid_tasks';
+  end if;
+  if has_function_privilege('authenticated', 'public.money_bill_task_guard()', 'execute') then
+    raise exception 'FAIL: clients can execute money_bill_task_guard';
+  end if;
+  if public.money_bill_next_due('2027-01-31', 31, 'monthly') <> '2027-02-28'
+     or public.money_bill_next_due('2026-12-15', 15, 'every_2_months') <> '2027-02-15'
+     or public.money_bill_next_due('2028-02-29', 29, 'yearly') <> '2029-02-28' then
+    raise exception 'FAIL: money_bill_next_due disagrees with billNextDue';
+  end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  n int; cat uuid; bill uuid; task uuid; next_task uuid; expense uuid; plain uuid;
+  r record; r_next record; v_due date; v_done timestamptz;
+  partner_bill constant uuid := '00000000-0000-4000-8000-0000000029e1';
+  partner_task constant uuid := '00000000-0000-4000-8000-0000000029d1';
+  partner_food constant uuid := '00000000-0000-4000-8000-0000000027b1';
+begin
+  select id into cat from public.money_categories where is_other;
+  if cat is null then raise exception 'FAIL: a1 has no Other category for section 29'; end if;
+  insert into public.money_periods (start_date, salary_cents, savings_cents)
+  values (current_date - 20, 200000, 0);
+
+  -- Totals: the partner's 900 € and 12.34 € never count.
+  select count(*) into n from public.money_period_spend(current_date - 400) s
+  where s.spent_cents >= 90000 or s.category_id = partner_food;
+  if n <> 0 then raise exception 'FAIL: money_period_spend sums the partner''s expenses'; end if;
+  select count(*) into n from public.money_period_notes(current_date - 400) s
+  where s.note_key = 'partner rent';
+  if n <> 0 then raise exception 'FAIL: money_period_notes shows the partner''s notes'; end if;
+  select r2.expenses into n from public.money_category_usage(partner_food) r2;
+  if n <> 0 then raise exception 'FAIL: money_category_usage counts the partner''s expenses'; end if;
+
+  -- The partner's bill: invisible, unchangeable, unusable.
+  select count(*) into n from public.money_bills;
+  if n <> 0 then raise exception 'FAIL: a1 sees % bills of another user', n; end if;
+  begin
+    insert into public.money_bills (name, category_id, due_day, repeat) values ('X', cat, 1, 'monthly');
+    raise exception 'FAIL: bills inserted without money_save_bill';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.money_bills set name = 'Hacked' where id = partner_bill;
+    raise exception 'FAIL: bills updatable by clients';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.money_bills where id = partner_bill;
+    raise exception 'FAIL: bills deletable by clients';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.money_transactions (kind, amount_cents, category_id, occurred_on, bill_id)
+    values ('expense', 100, cat, current_date, partner_bill);
+    raise exception 'FAIL: bill_id is a client column (insert)';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.money_transactions set bill_id = partner_bill;
+    raise exception 'FAIL: bill_id is a client column (update)';
+  exception when insufficient_privilege then null;
+  end;
+  -- The partner's bill task: invisible to a1, so no MB001 either.
+  update public.life_tasks set completed_at = now() where id = partner_task;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: a1 completed the partner''s task'; end if;
+  begin
+    perform public.money_save_bill(null, 'Power', partner_food, 15, 'monthly', true, null, current_date + 3);
+    raise exception 'FAIL: a bill in the partner''s category';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_save_bill(null, 'Power', cat, 15, 'monthly', true, null, current_date + 3, partner_task);
+    raise exception 'FAIL: the partner''s task became a1''s bill task';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_save_bill(partner_bill, 'Hacked', cat, 15, 'monthly', true, null, current_date + 3);
+    raise exception 'FAIL: a1 edited the partner''s bill';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_pay_bill(partner_bill, current_date, 100, current_date);
+    raise exception 'FAIL: a1 paid the partner''s bill';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_delete_bill(partner_bill, true);
+    raise exception 'FAIL: a1 deleted the partner''s bill';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_unpay_bill(partner_bill, null, partner_task, partner_task, current_date);
+    raise exception 'FAIL: a1 undid the partner''s payment';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_save_bill(null, 'Power', cat, 15, 'monthly', true, null, current_date + 500);
+    raise exception 'FAIL: a next due day years away';
+  exception when invalid_parameter_value then null;
+  end;
+
+  -- A new bill makes its task "Pay <name>" due on the first due day.
+  bill := public.money_save_bill(null, '  Power  ', cat, 15, 'monthly', true, 4800, current_date + 3);
+  select life_task_id into task from public.money_bills where id = bill;
+  select due_date into v_due from public.life_tasks where id = task and title = 'Pay Power';
+  if v_due is distinct from current_date + 3 then
+    raise exception 'FAIL: the bill''s task is missing or due %', v_due;
+  end if;
+
+  -- Ticking it in Life is refused: the app asks "How much?".
+  begin
+    update public.life_tasks set completed_at = now() where id = task;
+    raise exception 'FAIL: a bill''s task completed without paying';
+  exception when sqlstate 'MB001' then null;
+  end;
+  begin
+    perform public.life_complete_task(task);
+    raise exception 'FAIL: life_complete_task completed a bill''s task';
+  exception when sqlstate 'MB001' then null;
+  end;
+  begin
+    perform public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), 0, current_date);
+    raise exception 'FAIL: a bill paid with €0';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), 100, current_date + 10);
+    raise exception 'FAIL: a bill paid in the future';
+  exception when invalid_parameter_value then null;
+  end;
+
+  -- Paying: the expense (linked), the task done, the next one a month on.
+  select * into r from public.money_pay_bill(bill, current_date + 3, 5120, current_date);
+  if r.paid_due <> current_date + 3 then raise exception 'FAIL: pay returned cycle %', r.paid_due; end if;
+  -- A retry (or a second device) with the cycle it showed doesn't pay the next one.
+  begin
+    perform public.money_pay_bill(bill, current_date + 3, 5120, current_date);
+    raise exception 'FAIL: the same cycle paid twice';
+  exception when no_data_found then null;
+  end;
+  expense := r.expense_id; next_task := r.next_task_id;
+  if r.paid_task_id <> task then raise exception 'FAIL: pay returned another task'; end if;
+  select count(*) into n from public.money_transactions
+  where id = expense and bill_id = bill and amount_cents = 5120 and note = 'Power';
+  if n <> 1 then raise exception 'FAIL: the bill''s expense is missing'; end if;
+  select completed_at into v_done from public.life_tasks where id = task;
+  if v_done is null then raise exception 'FAIL: the paid task is still open'; end if;
+  select due_date into v_due from public.life_tasks where id = next_task and completed_at is null;
+  if v_due is distinct from public.money_bill_next_due(current_date + 3, 15, 'monthly') then
+    raise exception 'FAIL: the next bill task is due %', v_due;
+  end if;
+  select count(*) into n from public.money_bills where id = bill and life_task_id = next_task;
+  if n <> 1 then raise exception 'FAIL: the bill doesn''t point at its next task'; end if;
+  if current_setting('money.paying_bill', true) <> '' then
+    raise exception 'FAIL: the paying flag outlived money_pay_bill';
+  end if;
+
+  -- Reopening the paid task in Life is refused: Undo the payment instead.
+  begin
+    update public.life_tasks set completed_at = null where id = task;
+    raise exception 'FAIL: a paid bill task reopened beside its next one';
+  exception when sqlstate 'MB002' then null;
+  end;
+  -- Undo with another cycle or another task than the payment's: refused.
+  begin
+    perform public.money_unpay_bill(bill, expense, task, next_task, current_date + 40);
+    raise exception 'FAIL: Undo with the wrong cycle';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_unpay_bill(bill, expense, next_task, next_task, r.paid_due);
+    raise exception 'FAIL: Undo with the wrong paid task';
+  exception when no_data_found then null;
+  end;
+
+  -- Undo: expense gone, next task gone, paid task open again and the bill's task.
+  perform public.money_unpay_bill(bill, expense, task, next_task, r.paid_due);
+  select count(*) into n from public.money_transactions where id = expense;
+  if n <> 0 then raise exception 'FAIL: Undo kept the bill''s expense'; end if;
+  select count(*) into n from public.life_tasks where id = next_task;
+  if n <> 0 then raise exception 'FAIL: Undo kept the next task'; end if;
+  select count(*) into n from public.life_tasks t join public.money_bills b on b.life_task_id = t.id
+  where b.id = bill and t.id = task and t.completed_at is null and b.next_due = current_date + 3;
+  if n <> 1 then raise exception 'FAIL: Undo didn''t reopen the paid task and its cycle'; end if;
+  begin
+    perform public.money_unpay_bill(bill, expense, task, next_task, r.paid_due);
+    raise exception 'FAIL: a payment was undone twice';
+  exception when no_data_found then null;
+  end;
+
+  -- A task moved in Life (snoozed) doesn't move the cycle: the next one is a cycle on
+  -- from the bill's due day, not from the moved day.
+  update public.life_tasks set due_date = current_date + 50 where id = task;
+  select * into r from public.money_pay_bill(bill, current_date + 3, null, current_date);
+  if r.expense_id is not null then raise exception 'FAIL: skipping logged an expense'; end if;
+  next_task := r.next_task_id;
+  -- An older paid task can't be reopened either (only Undo of the last payment can).
+  select * into r_next from public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), null, current_date);
+  begin
+    update public.life_tasks set completed_at = null where id = task;
+    raise exception 'FAIL: an older paid bill task reopened';
+  exception when sqlstate 'MB002' then null;
+  end;
+  perform public.money_unpay_bill(bill, null, next_task, r_next.next_task_id, r_next.paid_due);
+  select due_date into v_due from public.life_tasks where id = next_task;
+  if v_due is distinct from public.money_bill_next_due(current_date + 3, 15, 'monthly') then
+    raise exception 'FAIL: a snoozed task moved the bill''s cycle (next due %)', v_due;
+  end if;
+
+  -- Editing renames the task and moves it to the new next due day.
+  perform public.money_save_bill(bill, 'Power · Ignitis', cat, 20, 'monthly', true, null, current_date + 30);
+  select count(*) into n from public.life_tasks
+  where id = next_task and title = 'Pay Power · Ignitis' and due_date = current_date + 30;
+  if n <> 1 then raise exception 'FAIL: editing the bill didn''t update its task'; end if;
+
+  -- Deleting the task in Life lets go of the bill; restoring it (Undo) links it again.
+  update public.life_tasks set deleted_at = now() where id = next_task;
+  select count(*) into n from public.money_bills where id = bill and life_task_id is null;
+  if n <> 1 then raise exception 'FAIL: a deleted task stayed the bill''s task'; end if;
+  update public.life_tasks set deleted_at = null where id = next_task;
+  select count(*) into n from public.money_bills where id = bill and life_task_id = next_task;
+  if n <> 1 then raise exception 'FAIL: a restored task didn''t link to its bill again'; end if;
+  -- Deleted and not restored: the next save makes a new task.
+  update public.life_tasks set deleted_at = now() where id = next_task;
+  perform public.money_save_bill(bill, 'Power · Ignitis', cat, 20, 'monthly', true, null, current_date + 30);
+  select life_task_id into task from public.money_bills where id = bill;
+  if task is null or task = next_task then
+    raise exception 'FAIL: saving didn''t make the bill a new task';
+  end if;
+  -- Restoring the old task now keeps it deleted: the bill has a new one.
+  update public.life_tasks set deleted_at = null where id = next_task;
+  select count(*) into n from public.life_tasks where id = next_task and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: a second "Pay" task came back beside the new one'; end if;
+
+  -- Deleting the bill but keeping the task: a plain task that ticks as usual.
+  perform public.money_delete_bill(bill, false);
+  update public.life_tasks set completed_at = now() where id = task;
+  select count(*) into n from public.life_tasks where id = task and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: deleting the bill removed the kept task'; end if;
+
+  -- "This is a bill" on a plain repeating task: it stops repeating on its own.
+  insert into public.life_tasks (title, list, repeat_kind, repeat_every_days, due_date)
+  values ('Water bill', 'next', 'after_completion', 30, current_date) returning id into plain;
+  bill := public.money_save_bill(null, 'Water', cat, 1, 'every_2_months', false, null, current_date + 2, plain);
+  select count(*) into n from public.life_tasks
+  where id = plain and repeat_kind is null and due_date = current_date + 2;
+  if n <> 1 then raise exception 'FAIL: the converted task still repeats'; end if;
+  begin
+    perform public.money_save_bill(null, 'Water 2', cat, 1, 'monthly', false, null, current_date + 2, plain);
+    raise exception 'FAIL: one task paid two bills';
+  exception when unique_violation then null;
+  end;
+  -- Deleting the bill and its task.
+  perform public.money_delete_bill(bill, true);
+  select count(*) into n from public.life_tasks where id = plain and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: deleting the bill kept its task'; end if;
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.money_bills
+  where id = '00000000-0000-4000-8000-0000000029e1' and name = 'Partner rent'
+    and deleted_at is null and life_task_id = '00000000-0000-4000-8000-0000000029d1';
+  if n <> 1 then raise exception 'FAIL: the partner''s bill changed'; end if;
+  select count(*) into n from public.life_tasks
+  where id = '00000000-0000-4000-8000-0000000029d1' and completed_at is null and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s bill task changed'; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.money_bills;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % bills', n; end if;
+  select count(*) into n from public.money_period_spend(current_date - 400);
+  if n <> 0 then raise exception 'FAIL: an outsider gets money totals'; end if;
+  select count(*) into n from public.money_period_notes(current_date - 400);
+  if n <> 0 then raise exception 'FAIL: an outsider gets money notes'; end if;
+  begin
+    perform public.money_delete_bill('00000000-0000-4000-8000-0000000029e1', true);
+    raise exception 'FAIL: an outsider called money_delete_bill';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_unpay_bill('00000000-0000-4000-8000-0000000029e1', null,
+      gen_random_uuid(), gen_random_uuid(), current_date);
+    raise exception 'FAIL: an outsider called money_unpay_bill';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_pay_bill('00000000-0000-4000-8000-0000000029e1', current_date, 100, current_date);
+    raise exception 'FAIL: an outsider called money_pay_bill';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_save_bill(null, 'X', gen_random_uuid(), 1, 'monthly', true, null, current_date);
+    raise exception 'FAIL: an outsider called money_save_bill';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.money_delete_bill('00000000-0000-4000-8000-0000000029e1', true);
+  raise exception 'FAIL: a spoofed email called money_delete_bill';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  perform public.money_unpay_bill(gen_random_uuid(), null, gen_random_uuid(), gen_random_uuid(), current_date);
+  raise exception 'FAIL: anon can call money_unpay_bill';
+exception when insufficient_privilege then null;
+end $$;
+do $$
+begin
+  perform public.money_period_spend(current_date);
+  raise exception 'FAIL: anon can call money_period_spend';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

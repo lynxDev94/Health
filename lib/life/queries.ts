@@ -36,6 +36,8 @@ export type LifeTask = FocusTask & {
   repeat: RepeatRule | null;
   /** checklist items in order */
   checklist: ChecklistItem[];
+  /** the Money bill this open task pays (ticking it asks "How much?") */
+  billId: string | null;
 };
 
 export type ChecklistItem = { id: string; text: string; done: boolean };
@@ -123,6 +125,7 @@ function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
     checklist: row.checklist
       .toSorted((a, b) => a.position - b.position)
       .map(({ id, text, done }) => ({ id, text, done })),
+    billId: null,
   };
 }
 
@@ -137,19 +140,47 @@ function parseTasks(data: unknown): LifeTask[] {
 export const getOpenLifeTasks = cache(
   async (userId: string): Promise<LifeTask[]> => {
     const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("life_tasks")
-      .select(TASK_COLUMNS)
-      .eq("user_id", userId)
-      .is("completed_at", null)
-      .is("deleted_at", null)
-      .order("sort_order")
-      .order("created_at")
-      .order("id");
-    if (error) throw new Error("Could not load tasks.");
-    return parseTasks(data);
+    const [{ data, error }, { data: bills, error: billsError }] =
+      await Promise.all([
+        supabase
+          .from("life_tasks")
+          .select(TASK_COLUMNS)
+          .eq("user_id", userId)
+          .is("completed_at", null)
+          .is("deleted_at", null)
+          .order("sort_order")
+          .order("created_at")
+          .order("id"),
+        billTasks(supabase, userId),
+      ]);
+    if (error || billsError) throw new Error("Could not load tasks.");
+    return withBillIds(parseTasks(data), bills);
   },
 );
+
+/** Bills' open tasks (up to 50), so the task sheet knows a bill's task without asking. */
+function billTasks(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+) {
+  return supabase
+    .from("money_bills")
+    .select("id, life_task_id")
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .not("life_task_id", "is", null);
+}
+
+function withBillIds(
+  tasks: LifeTask[],
+  bills: { id: string; life_task_id: string | null }[],
+): LifeTask[] {
+  const billByTask = new Map(bills.map((bill) => [bill.life_task_id, bill.id]));
+  return tasks.map((task) => ({
+    ...task,
+    billId: billByTask.get(task.id) ?? null,
+  }));
+}
 
 /** Tasks completed since `since` (an ISO timestamp), newest first ("Show completed"). */
 export async function getCompletedLifeTasks(
@@ -420,7 +451,7 @@ export async function searchLife(
   const pattern = likePattern(query);
   if (!pattern) return { tasks: [], projects: [], notes: [] };
   const supabase = await createClient();
-  const [tasks, projects, notes] = await Promise.all([
+  const [tasks, projects, notes, bills] = await Promise.all([
     supabase
       .from("life_tasks")
       .select(TASK_COLUMNS)
@@ -437,10 +468,12 @@ export async function searchLife(
       .or(`name.ilike.${pattern},notes.ilike.${pattern}`)
       .limit(20),
     getLifeNotes(userId, query, 30),
+    billTasks(supabase, userId),
   ]);
-  if (tasks.error || projects.error) throw new Error("Search failed.");
+  if (tasks.error || projects.error || bills.error)
+    throw new Error("Search failed.");
   return {
-    tasks: parseTasks(tasks.data),
+    tasks: withBillIds(parseTasks(tasks.data), bills.data),
     projects: z.array(projectRowSchema).parse(projects.data).map(toProject),
     notes,
   };

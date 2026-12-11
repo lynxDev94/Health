@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 
 import { MAX_AMOUNT_CENTS, parseAmountCents } from "./amount";
+import { BILL_NAME_MAX } from "@/lib/rules/money/bills";
 import { CATEGORY_COLORS, CATEGORY_NAME_MAX } from "./categories";
 
 // Server-side validation, kept apart from the client helpers so screens don't load zod.
@@ -94,3 +95,56 @@ export const idsSchema = (max: number) =>
     .min(1)
     .max(max)
     .refine((ids) => new Set(ids).size === ids.length);
+
+/** Bills (24b). */
+
+export const billSchema = z.object({
+  name: z
+    .string()
+    .transform((value) => value.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1, "Give the bill a name.")
+        .max(BILL_NAME_MAX, `Keep it under ${BILL_NAME_MAX} characters.`),
+    ),
+  categoryId: z.uuid("Pick a category."),
+  dueDay: z.number().int().min(1).max(31),
+  /** the cycle the bill's open task is for */
+  nextDue: isoDateSchema,
+  repeat: z.enum(["monthly", "every_2_months", "yearly"]),
+  amountVaries: z.boolean(),
+  /** "" = none */
+  usualAmount: z
+    .string()
+    .max(20)
+    .transform((value, context) => {
+      if (value.trim() === "") return null;
+      const cents = parseAmountCents(value);
+      if (cents === null) {
+        context.addIssue({
+          code: "custom",
+          message: "Enter an amount, like 48.",
+        });
+        return z.NEVER;
+      }
+      return cents;
+    }),
+});
+
+/** "How much?" when paying a bill: an amount, or null for "Skip this time". */
+export const billPaymentSchema = z.object({
+  billId: z.uuid(),
+  /** the cycle being paid (a retry can't pay the next one) */
+  due: isoDateSchema,
+  amount: typedAmountSchema.nullable(),
+  paidOn: isoDateSchema,
+});
+
+export const billUndoSchema = z.object({
+  billId: z.uuid(),
+  expenseId: z.uuid().nullable(),
+  paidTaskId: z.uuid(),
+  nextTaskId: z.uuid(),
+  paidDue: isoDateSchema,
+});

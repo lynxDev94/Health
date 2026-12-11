@@ -168,6 +168,26 @@ export async function clearLifeReview(weekStart: string): Promise<void> {
  */
 export async function resetMoney(): Promise<void> {
   await asE2eUser(async (supabase) => {
+    // Bills only change through their functions; deleting one deletes its open task.
+    const { data: bills, error: billsError } = await supabase
+      .from("money_bills")
+      .select("id")
+      .is("deleted_at", null);
+    if (billsError)
+      throw new Error(`E2E cleanup failed: ${billsError.message}`);
+    for (const bill of bills) {
+      const { error: billError } = await supabase.rpc("money_delete_bill", {
+        p_bill_id: bill.id,
+        p_delete_task: true,
+      });
+      if (billError)
+        throw new Error(`E2E cleanup failed: ${billError.message}`);
+    }
+    const { error: taskError } = await supabase
+      .from("life_tasks")
+      .delete()
+      .or("title.like.Pay E2E%,title.like.E2E bill%");
+    if (taskError) throw new Error(`E2E cleanup failed: ${taskError.message}`);
     for (const table of [
       "money_transactions",
       "money_periods",
@@ -194,6 +214,34 @@ export async function resetMoney(): Promise<void> {
       if (deleteError)
         throw new Error(`E2E cleanup failed: ${deleteError.message}`);
     }
+  });
+}
+
+/**
+ * Money set up for the e2e user (test setup): the given categories plus Other, and a
+ * period that started two days ago with its payday on that day of the month.
+ */
+export async function setupMoneyWithPeriod(
+  categories: { name: string; color: string }[],
+): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    const start = new Date();
+    start.setUTCDate(start.getUTCDate() - 2);
+    const { error } = await supabase.rpc("money_setup", {
+      p_usual_salary_cents: 260000,
+      p_usual_savings_cents: 40000,
+      p_payday_day: start.getUTCDate(),
+      p_names: categories.map((category) => category.name),
+      p_colors: categories.map((category) => category.color),
+    });
+    if (error) throw new Error(`E2E setup failed: ${error.message}`);
+    const { error: periodError } = await supabase.from("money_periods").insert({
+      start_date: start.toISOString().slice(0, 10),
+      salary_cents: 260000,
+      savings_cents: 40000,
+    });
+    if (periodError)
+      throw new Error(`E2E setup failed: ${periodError.message}`);
   });
 }
 

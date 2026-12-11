@@ -26,9 +26,11 @@ import { groupByDay, type HistoryItem } from "@/lib/money/history";
 import { getMoneyOverview } from "@/lib/money/overview";
 import {
   getMoneyHistory,
+  getPeriodSpend,
   HISTORY_LIMIT,
   type MoneyPeriod,
   type MoneyTransaction,
+  type PeriodSpend,
 } from "@/lib/money/queries";
 import { dayOf } from "@/lib/rules/dates/day-boundary";
 import { currentPeriodIndex, periodEnd } from "@/lib/rules/money/budget";
@@ -39,6 +41,8 @@ const paramsSchema = z.object({
   q: z.string().max(100).catch(""),
   cat: z.uuid().nullable().catch(null),
   earlier: z.coerce.number().int().min(0).max(60).catch(0),
+  bills: z.literal("1").nullable().catch(null),
+  more: z.coerce.number().int().min(0).max(20).catch(0),
 });
 
 type Item = HistoryItem & { view: HistoryRowView; target: HistoryTarget };
@@ -59,43 +63,69 @@ export default async function HistoryPage({
     q: typeof raw.q === "string" ? raw.q : "",
     cat: typeof raw.cat === "string" ? raw.cat : null,
     earlier: typeof raw.earlier === "string" ? raw.earlier : "0",
+    bills: typeof raw.bills === "string" ? raw.bills : null,
+    more: typeof raw.more === "string" ? raw.more : "0",
   });
   const overview = await getMoneyOverview(user.id, today);
   if (!overview) redirect("/money/setup");
   const { periods, categories } = overview;
-  const category = categories.find((c) => c.id === params.cat) ?? null;
+  const billsOnly = params.bills === "1";
+  const category = billsOnly
+    ? null
+    : (categories.find((c) => c.id === params.cat) ?? null);
   const query = params.q.trim();
   const index = currentPeriodIndex(periods, today);
   const first = query || index < 0 ? null : Math.max(0, index - params.earlier);
+  const from = first === null ? null : (periods[first]?.startDate ?? null);
+  const limit = HISTORY_LIMIT * (params.more + 1);
 
-  const rows = await getMoneyHistory(user.id, {
-    from: first === null ? null : (periods[first]?.startDate ?? null),
-    to: null,
-    categoryId: category?.id ?? null,
-    query,
-    amountRange: amountSearchRange(query),
-  });
+  const [fetched, totals] = await Promise.all([
+    getMoneyHistory(user.id, {
+      from,
+      to: null,
+      categoryId: category?.id ?? null,
+      billsOnly,
+      query,
+      amountRange: amountSearchRange(query),
+      // One more than shown: tells whether there is more.
+      limit: limit + 1,
+    }),
+    // Period totals from the database: right even when the list is cut at `limit`.
+    from && !billsOnly ? getPeriodSpend(from) : Promise.resolve(null),
+  ]);
+  const hasMore = fetched.length > limit;
+  const rows = fetched.slice(0, limit);
   const items = rows.map((row) => transactionItem(row, categories, user));
   const sections: Section[] =
     first === null
       ? [
           {
-            title: query
-              ? `${rows.length}${rows.length === HISTORY_LIMIT ? "+" : ""} found`
-              : "All",
+            title: query ? `${rows.length}${hasMore ? "+" : ""} found` : "All",
             spentCents: null,
             items,
           },
         ]
-      : periodSections(periods, first, index, items, category === null);
+      : periodSections(periods, first, index, items, {
+          withSalary: category === null && !billsOnly,
+          totals: totals && spentPerPeriod(totals, category?.id ?? null),
+        });
 
-  const hrefWith = (next: { cat?: string | null; earlier?: number }) => {
+  const hrefWith = (next: {
+    cat?: string | null;
+    bills?: boolean;
+    earlier?: number;
+    more?: number;
+  }) => {
     const search = new URLSearchParams();
     if (query) search.set("q", query);
-    const cat = next.cat === undefined ? category?.id : next.cat;
+    const bills = next.bills ?? (next.cat === undefined && billsOnly);
+    const cat = bills ? null : next.cat === undefined ? category?.id : next.cat;
     if (cat) search.set("cat", cat);
-    const earlier = next.earlier ?? 0;
+    if (bills) search.set("bills", "1");
+    const earlier =
+      next.earlier ?? (next.more === undefined ? 0 : params.earlier);
     if (earlier > 0) search.set("earlier", String(earlier));
+    if (next.more) search.set("more", String(next.more));
     const qs = search.toString();
     return qs ? `/money/history?${qs}` : "/money/history";
   };
@@ -113,14 +143,19 @@ export default async function HistoryPage({
           className="-mr-5 flex gap-2 overflow-x-auto py-0.5 pr-5 md:mr-0 md:flex-wrap md:pr-0"
         >
           <CategoryChipLink
-            href={hrefWith({ cat: null })}
-            active={category === null}
+            href={hrefWith({ cat: null, bills: false })}
+            active={category === null && !billsOnly}
             label="All"
+          />
+          <CategoryChipLink
+            href={hrefWith({ bills: true })}
+            active={billsOnly}
+            label="Bills"
           />
           {categories.map((c) => (
             <CategoryChipLink
               key={c.id}
-              href={hrefWith({ cat: c.id })}
+              href={hrefWith({ cat: c.id, bills: false })}
               active={category?.id === c.id}
               label={c.name}
               color={c.color}
@@ -131,7 +166,16 @@ export default async function HistoryPage({
         {sections.map((section) => (
           <HistorySection key={section.title} section={section} today={today} />
         ))}
-        {first !== null && first > 0 ? (
+        {hasMore ? (
+          <Link
+            href={hrefWith({ more: params.more + 1 })}
+            scroll={false}
+            className="flex h-12 items-center justify-center rounded-[14px] bg-muted text-sm font-semibold"
+          >
+            Show more
+          </Link>
+        ) : null}
+        {first !== null && first > 0 && !hasMore ? (
           <Link
             href={hrefWith({ earlier: params.earlier + 1 })}
             scroll={false}
@@ -226,7 +270,11 @@ function periodSections(
   first: number,
   current: number,
   items: Item[],
-  withSalary: boolean,
+  options: {
+    withSalary: boolean;
+    /** spent per period start from the database; null: add up the items shown */
+    totals: Map<IsoDate, number> | null;
+  },
 ): Section[] {
   const sections: Section[] = [];
   for (let i = current; i >= first; i--) {
@@ -238,20 +286,38 @@ function periodSections(
       (item) =>
         item.occurredOn >= start && (end === null || item.occurredOn < end),
     );
-    if (withSalary) inPeriod.push(salaryItem(period));
+    if (options.withSalary) inPeriod.push(salaryItem(period));
     sections.push({
       title: `Period ${formatShortDate(start)} → ${end === null ? "now" : formatShortDate(addDays(end, -1))}`,
-      spentCents: inPeriod.reduce(
-        (sum, item) =>
-          item.type === "transaction" && item.kind === "expense"
-            ? sum + item.amountCents
-            : sum,
-        0,
-      ),
+      spentCents: options.totals
+        ? (options.totals.get(start) ?? 0)
+        : inPeriod.reduce(
+            (sum, item) =>
+              item.type === "transaction" && item.kind === "expense"
+                ? sum + item.amountCents
+                : sum,
+            0,
+          ),
       items: inPeriod,
     });
   }
   return sections;
+}
+
+/** Spent per period start, for one category or all. */
+function spentPerPeriod(
+  totals: readonly PeriodSpend[],
+  categoryId: string | null,
+): Map<IsoDate, number> {
+  const spent = new Map<IsoDate, number>();
+  for (const total of totals) {
+    if (categoryId !== null && total.categoryId !== categoryId) continue;
+    spent.set(
+      total.occurredOn,
+      (spent.get(total.occurredOn) ?? 0) + total.amountCents,
+    );
+  }
+  return spent;
 }
 
 function salaryItem(period: MoneyPeriod): Item {

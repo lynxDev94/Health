@@ -785,6 +785,127 @@ export type Database = {
           },
         ];
       };
+      money_bill_paid_tasks: {
+        Row: {
+          bill_id: string;
+          created_at: string;
+          task_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          bill_id: string;
+          created_at?: string;
+          task_id: string;
+          user_id?: string;
+        };
+        Update: {
+          bill_id?: string;
+          created_at?: string;
+          task_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "money_bill_paid_tasks_bill_id_user_id_fkey";
+            columns: ["bill_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_bills";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "money_bill_paid_tasks_task_id_user_id_fkey";
+            columns: ["task_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      money_bills: {
+        Row: {
+          amount_varies: boolean;
+          category_id: string;
+          created_at: string;
+          deleted_at: string | null;
+          due_day: number;
+          id: string;
+          last_paid_task_id: string | null;
+          life_task_id: string | null;
+          name: string;
+          next_due: string;
+          released_task_id: string | null;
+          repeat: string;
+          updated_at: string;
+          user_id: string;
+          usual_amount_cents: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_varies?: boolean;
+          category_id: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          due_day: number;
+          id?: string;
+          last_paid_task_id?: string | null;
+          life_task_id?: string | null;
+          name: string;
+          next_due: string;
+          released_task_id?: string | null;
+          repeat: string;
+          updated_at?: string;
+          user_id?: string;
+          usual_amount_cents?: number | null;
+        };
+        Update: {
+          amount_varies?: boolean;
+          category_id?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          due_day?: number;
+          id?: string;
+          last_paid_task_id?: string | null;
+          life_task_id?: string | null;
+          name?: string;
+          next_due?: string;
+          released_task_id?: string | null;
+          repeat?: string;
+          updated_at?: string;
+          user_id?: string;
+          usual_amount_cents?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "money_bills_category_id_user_id_fkey";
+            columns: ["category_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_categories";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "money_bills_last_paid_task_id_user_id_fkey";
+            columns: ["last_paid_task_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "money_bills_life_task_id_user_id_fkey";
+            columns: ["life_task_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "money_bills_released_task_id_user_id_fkey";
+            columns: ["released_task_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "life_tasks";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
       money_categories: {
         Row: {
           color: string;
@@ -884,6 +1005,7 @@ export type Database = {
       money_transactions: {
         Row: {
           amount_cents: number;
+          bill_id: string | null;
           category_id: string | null;
           created_at: string;
           deleted_at: string | null;
@@ -896,6 +1018,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           amount_cents: number;
+          bill_id?: string | null;
           category_id?: string | null;
           created_at?: string;
           deleted_at?: string | null;
@@ -907,6 +1030,7 @@ export type Database = {
         };
         Update: {
           amount_cents?: number;
+          bill_id?: string | null;
           category_id?: string | null;
           created_at?: string;
           deleted_at?: string | null;
@@ -917,6 +1041,13 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "money_transactions_bill_fk";
+            columns: ["bill_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "money_bills";
+            referencedColumns: ["id", "user_id"];
+          },
           {
             foreignKeyName: "money_transactions_category_id_user_id_fkey";
             columns: ["category_id", "user_id"];
@@ -1787,13 +1918,77 @@ export type Database = {
         Args: { p_date: string; p_meal_type: string; p_saved_meal_id: string };
         Returns: string;
       };
+      money_bill_next_due: {
+        Args: { p_due: string; p_due_day: number; p_repeat: string };
+        Returns: string;
+      };
+      money_category_usage: {
+        Args: { p_category_id: string };
+        Returns: {
+          expenses: number;
+          total_cents: number;
+        }[];
+      };
+      money_delete_bill: {
+        Args: { p_bill_id: string; p_delete_task: boolean };
+        Returns: undefined;
+      };
       money_delete_category: {
         Args: { p_category_id: string; p_move_to: string };
         Returns: undefined;
       };
+      money_pay_bill: {
+        Args: {
+          p_amount_cents: number;
+          p_bill_id: string;
+          p_due: string;
+          p_paid_on: string;
+        };
+        Returns: {
+          expense_id: string;
+          next_task_id: string;
+          paid_due: string;
+          paid_task_id: string;
+        }[];
+      };
+      money_period_notes: {
+        Args: { p_from: string };
+        Returns: {
+          category_id: string;
+          charges: number;
+          max_cents: number;
+          min_cents: number;
+          note: string;
+          note_key: string;
+          period_start: string;
+        }[];
+      };
+      money_period_spend: {
+        Args: { p_days?: number; p_from: string };
+        Returns: {
+          category_id: string;
+          expenses: number;
+          period_start: string;
+          spent_cents: number;
+        }[];
+      };
       money_reorder_categories: {
         Args: { p_category_ids: string[] };
         Returns: undefined;
+      };
+      money_save_bill: {
+        Args: {
+          p_amount_varies: boolean;
+          p_bill_id: string;
+          p_category_id: string;
+          p_due_day: number;
+          p_name: string;
+          p_next_due: string;
+          p_repeat: string;
+          p_task_id?: string;
+          p_usual_amount_cents: number;
+        };
+        Returns: string;
       };
       money_set_limits: {
         Args: { p_category_ids: string[]; p_limits: number[] };
@@ -1806,6 +2001,16 @@ export type Database = {
           p_payday_day: number;
           p_usual_salary_cents: number;
           p_usual_savings_cents: number;
+        };
+        Returns: undefined;
+      };
+      money_unpay_bill: {
+        Args: {
+          p_bill_id: string;
+          p_expense_id: string;
+          p_next_task_id: string;
+          p_paid_due: string;
+          p_paid_task_id: string;
         };
         Returns: undefined;
       };

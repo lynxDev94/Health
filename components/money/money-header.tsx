@@ -57,23 +57,7 @@ export function MoneyColumn({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-3.5 md:max-w-2xl">{children}</div>;
 }
 
-/** Small caps label above a group ("CATEGORIES", "WHEN"). */
-export function MoneyLabel({
-  id,
-  children,
-}: {
-  id?: string;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      id={id}
-      className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase"
-    >
-      {children}
-    </span>
-  );
-}
+export { MoneyLabel } from "./money-label";
 
 export function MoneySkeleton() {
   return (
