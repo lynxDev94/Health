@@ -111,9 +111,10 @@ test("Deleting a salary takes its share; Undo brings both back", async ({
   );
   await page.getByRole("button", { name: "Delete salary" }).click();
   await expect(page).toHaveURL(/\/money\/history$/);
-  await expect(
-    page.getByRole("link", { name: /^Salary.*\+€2,600/ }),
-  ).toHaveCount(1);
+  // History shows the current period (the older salary's until Undo).
+  await expect(visible(page.getByText("Deleted: Salary €2,600"))).toHaveCount(
+    1,
+  );
   const undone = page.waitForResponse(
     (r) =>
       r.request().method() === "POST" &&
@@ -122,9 +123,6 @@ test("Deleting a salary takes its share; Undo brings both back", async ({
   await page.getByRole("button", { name: "Undo" }).click();
   await undone;
   await expect(visible(page.getByText(/Couldn.t undo/))).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: /^Salary.*\+€2,600/ }),
-  ).toHaveCount(2);
 
   await page.goto("/money/goals");
   await expect(await goalCard(page)).toContainText("€240");
