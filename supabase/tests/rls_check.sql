@@ -3339,7 +3339,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","e
 do $$
 declare
   n int; cat uuid; bill uuid; task uuid; next_task uuid; expense uuid; plain uuid;
-  r record; r2 record; v_due date; v_done timestamptz;
+  r record; r_next record; v_due date; v_done timestamptz;
   partner_bill constant uuid := '00000000-0000-4000-8000-0000000029e1';
   partner_task constant uuid := '00000000-0000-4000-8000-0000000029d1';
   partner_food constant uuid := '00000000-0000-4000-8000-0000000027b1';
@@ -3524,13 +3524,13 @@ begin
   if r.expense_id is not null then raise exception 'FAIL: skipping logged an expense'; end if;
   next_task := r.next_task_id;
   -- An older paid task can't be reopened either (only Undo of the last payment can).
-  select * into r2 from public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), null, current_date);
+  select * into r_next from public.money_pay_bill(bill, (select next_due from public.money_bills where id = bill), null, current_date);
   begin
     update public.life_tasks set completed_at = null where id = task;
     raise exception 'FAIL: an older paid bill task reopened';
   exception when sqlstate 'MB002' then null;
   end;
-  perform public.money_unpay_bill(bill, null, next_task, r2.next_task_id, r2.paid_due);
+  perform public.money_unpay_bill(bill, null, next_task, r_next.next_task_id, r_next.paid_due);
   select due_date into v_due from public.life_tasks where id = next_task;
   if v_due is distinct from public.money_bill_next_due(current_date + 3, 15, 'monthly') then
     raise exception 'FAIL: a snoozed task moved the bill''s cycle (next due %)', v_due;
