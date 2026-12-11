@@ -10,6 +10,8 @@
 
 -- ---------- Totals ----------
 
+alter table public.money_transactions add column bill_id uuid;
+
 -- Spent per period (by its start) and category, from p_from on. With p_days, only the
 -- first p_days days of each period count ("this period so far" vs the same days before).
 -- Expenses before the first period belong to none and are left out.
@@ -137,8 +139,8 @@ create trigger money_bills_updated_at
   before update on public.money_bills
   for each row execute function public.set_updated_at();
 
--- An expense can be a bill's payment (set only by money_pay_bill).
-alter table public.money_transactions add column bill_id uuid;
+-- An expense can be a bill's payment (set only by money_pay_bill); the column comes
+-- first (the totals below leave bill payments out), its foreign key with the bills.
 alter table public.money_transactions
   add constraint money_transactions_bill_fk
     foreign key (bill_id, user_id) references public.money_bills (id, user_id),
