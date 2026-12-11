@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import {
+  deletePeriod,
   deleteTransaction,
+  restorePeriod,
   restoreTransaction,
 } from "@/app/(app)/money/actions";
 import {
@@ -15,7 +17,11 @@ import {
 } from "@/components/life/swipe-row";
 import { showMessageToast, showUndoToast } from "@/components/ui/undo-toast";
 
-/** The row's look, shared with the salary rows (which aren't editable here). */
+/** What a row opens and deletes: an expense or income, or a salary (its period). */
+export type HistoryTarget =
+  { kind: "transaction"; id: string } | { kind: "salary"; periodId: string };
+
+/** The row's look. */
 export type HistoryRowView = {
   title: string;
   detail: string;
@@ -26,8 +32,39 @@ export type HistoryRowView = {
   color: string | null;
 };
 
-/** A transaction in History: tap to edit, swipe left to delete (with Undo). */
-export function HistoryRow({ id, view }: { id: string; view: HistoryRowView }) {
+/** Deletes the row's item; resolves to its Undo, or the error. */
+async function deleteTarget(
+  target: HistoryTarget,
+): Promise<
+  | { ok: true; undo: () => Promise<{ ok: boolean }> }
+  | { ok: false; error: string }
+> {
+  if (target.kind === "transaction") {
+    const result = await deleteTransaction(target.id);
+    return result.ok
+      ? { ok: true, undo: () => restoreTransaction(target.id) }
+      : result;
+  }
+  const result = await deletePeriod(target.periodId);
+  return result.ok
+    ? { ok: true, undo: () => restorePeriod(result.snapshot) }
+    : result;
+}
+
+function targetHref(target: HistoryTarget): string {
+  return target.kind === "transaction"
+    ? `/money/transactions/${target.id}`
+    : `/money/salary/${target.periodId}`;
+}
+
+/** A History row: tap to edit, swipe left to delete (with Undo). */
+export function HistoryRow({
+  target,
+  view,
+}: {
+  target: HistoryTarget;
+  view: HistoryRowView;
+}) {
   const [pending, startTransition] = useTransition();
   const [hidden, setHidden] = useState(false);
 
@@ -35,14 +72,14 @@ export function HistoryRow({ id, view }: { id: string; view: HistoryRowView }) {
     closeSwipeRows();
     setHidden(true);
     startTransition(async () => {
-      const result = await deleteTransaction(id);
+      const result = await deleteTarget(target);
       if (!result.ok) {
         setHidden(false);
         showMessageToast(result.error);
         return;
       }
-      showUndoToast(`Deleted: ${view.title}`, async () => {
-        const restored = await restoreTransaction(id);
+      showUndoToast(`Deleted: ${view.title} ${view.amount}`, async () => {
+        const restored = await result.undo();
         if (restored.ok) setHidden(false);
         return restored;
       });
@@ -69,7 +106,7 @@ export function HistoryRow({ id, view }: { id: string; view: HistoryRowView }) {
         }
       >
         <Link
-          href={`/money/transactions/${id}`}
+          href={targetHref(target)}
           // Up to 300 rows: load an edit screen on tap, not every one in view.
           prefetch={false}
           // A mouse swipe would otherwise drag the link itself and cancel the swipe.
@@ -83,7 +120,7 @@ export function HistoryRow({ id, view }: { id: string; view: HistoryRowView }) {
   );
 }
 
-export function RowBody({ view }: { view: HistoryRowView }) {
+function RowBody({ view }: { view: HistoryRowView }) {
   return (
     <>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">

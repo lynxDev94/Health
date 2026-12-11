@@ -143,7 +143,11 @@ test("areas: create, fill, filter, reorder, delete with Undo", async ({
     new RegExp(two),
     new RegExp(one),
   ]);
+  // Wait for this move's save: otherwise it can answer the wait meant for Undo below,
+  // and the next page load aborts the Undo still in flight.
+  const movedBack = savedAction(page);
   await dragAbove(page, cards(page, one), cards(page, two));
+  await movedBack;
   await expect(cards(page, stamp)).toHaveText([
     new RegExp(one),
     new RegExp(two),

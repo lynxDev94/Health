@@ -1799,6 +1799,15 @@ export type Database = {
         Args: { p_category_ids: string[]; p_limits: number[] };
         Returns: undefined;
       };
+      money_update_period: {
+        Args: {
+          p_period_id: string;
+          p_salary_cents: number;
+          p_savings_cents: number;
+          p_start_date: string;
+        };
+        Returns: undefined;
+      };
       money_setup: {
         Args: {
           p_colors: string[];

@@ -3,8 +3,14 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useState, useTransition } from "react";
 
-import { type PeriodResult, startPeriod } from "@/app/(app)/money/actions";
-import { showMessageToast } from "@/components/ui/undo-toast";
+import {
+  deletePeriod,
+  type PeriodResult,
+  restorePeriod,
+  startPeriod,
+  updatePeriod,
+} from "@/app/(app)/money/actions";
+import { showMessageToast, showUndoToast } from "@/components/ui/undo-toast";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import {
   amountInputValue,
@@ -32,6 +38,18 @@ type SalaryFormProps = {
   /** what the current period ends with; null before the first period */
   previousLeftCents: number | null;
   today: IsoDate;
+  /** editing a salary from History (its amount comes in `lastSalaryCents`) */
+  existing?: SalaryDraft;
+};
+
+export type SalaryDraft = {
+  periodId: string;
+  savingsCents: number;
+  startDate: IsoDate;
+  /** the day after the previous salary; null for the first */
+  minDate: IsoDate | null;
+  /** today, or the day before the next salary */
+  maxDate: IsoDate;
 };
 
 /**
@@ -52,12 +70,15 @@ function SalaryFields({
   usualSavingsCents,
   previousLeftCents,
   today,
+  existing,
 }: SalaryFormProps) {
   const id = useId();
   const router = useRouter();
   const [amount, setAmount] = useState(amountInputValue(lastSalaryCents));
-  const [savings, setSavings] = useState(usualSavingsCents);
-  const [date, setDate] = useState<IsoDate>(today);
+  const [savings, setSavings] = useState(
+    existing?.savingsCents ?? usualSavingsCents,
+  );
+  const [date, setDate] = useState<IsoDate>(existing?.startDate ?? today);
   const [error, setError] = useState<Failure | null>(null);
   const [pending, startTransition] = useTransition();
   const salary = parseAmountCents(amount);
@@ -67,17 +88,33 @@ function SalaryFields({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await startPeriod({
-        salary: amount,
-        savingsCents: savings,
-        startDate: date,
-      });
+      const input = { salary: amount, savingsCents: savings, startDate: date };
+      const result = existing
+        ? await updatePeriod(existing.periodId, input)
+        : await startPeriod(input);
       if (!result.ok) {
         setError(result);
         return;
       }
-      router.push("/money");
-      showMessageToast("New period started");
+      router.push(existing ? "/money/history" : "/money");
+      showMessageToast(existing ? "Salary saved" : "New period started");
+    });
+  }
+
+  function remove() {
+    if (!existing) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await deletePeriod(existing.periodId);
+      if (!result.ok) {
+        setError({ ok: false, error: result.error });
+        return;
+      }
+      router.push("/money/history");
+      showUndoToast(
+        `Deleted: Salary ${formatEuros(result.snapshot.salaryCents)}`,
+        () => restorePeriod(result.snapshot),
+      );
     });
   }
 
@@ -116,9 +153,11 @@ function SalaryFields({
           )}
         >
           {fieldError("salary") ??
-            (firstTime
-              ? `Your usual salary is ${formatEuros(lastSalaryCents)}. Check it.`
-              : `Last time ${formatEuros(lastSalaryCents)}. It varies, so check it.`)}
+            (existing
+              ? `Saved as ${formatEuros(lastSalaryCents)}.`
+              : firstTime
+                ? `Your usual salary is ${formatEuros(lastSalaryCents)}. Check it.`
+                : `Last time ${formatEuros(lastSalaryCents)}. It varies, so check it.`)}
         </span>
       </div>
 
@@ -129,6 +168,8 @@ function SalaryFields({
         onChange={setDate}
         todaySuffix={formatShortDate(today)}
         error={fieldError("date")}
+        min={existing?.minDate ?? undefined}
+        max={existing?.maxDate}
       />
 
       <div className="rounded-[18px] bg-surface px-4 py-3">
@@ -180,13 +221,15 @@ function SalaryFields({
           className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
         />
         <span>
-          {previousLeftCents === null
-            ? "Starts your first period. From now on, a period runs from one salary to the next."
-            : `Starts a new period ${date === today ? "today" : `on ${formatShortDate(date)}`}. ${
-                previousLeftCents >= 0
-                  ? `Last period ends with ${formatEurosRounded(previousLeftCents)} unspent: it stays in your accounts, nothing carries over in the budget.`
-                  : `Last period ends ${formatEurosRounded(previousLeftCents)} over: nothing carries over in the budget.`
-              }`}
+          {existing
+            ? "The period runs from this salary to the next one. Its numbers follow the change."
+            : previousLeftCents === null
+              ? "Starts your first period. From now on, a period runs from one salary to the next."
+              : `Starts a new period ${date === today ? "today" : `on ${formatShortDate(date)}`}. ${
+                  previousLeftCents >= 0
+                    ? `Last period ends with ${formatEurosRounded(previousLeftCents)} unspent: it stays in your accounts, nothing carries over in the budget.`
+                    : `Last period ends ${formatEurosRounded(previousLeftCents)} over: nothing carries over in the budget.`
+                }`}
         </span>
       </p>
 
@@ -200,8 +243,18 @@ function SalaryFields({
         disabled={pending}
         className="h-13.5 rounded-button bg-primary font-display text-[22px] font-extrabold tracking-[0.04em] text-primary-foreground uppercase disabled:opacity-60"
       >
-        Start new period
+        {existing ? "Save" : "Start new period"}
       </button>
+      {existing ? (
+        <button
+          type="button"
+          onClick={remove}
+          disabled={pending}
+          className="h-12 rounded-button font-semibold text-destructive disabled:opacity-60"
+        >
+          Delete salary
+        </button>
+      ) : null}
     </form>
   );
 }

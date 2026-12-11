@@ -13,6 +13,7 @@ import {
   categorySchema,
   centsSchema,
   idsSchema,
+  periodSnapshotSchema,
   setupSchema,
   startPeriodSchema,
   transactionSchema,
@@ -27,6 +28,7 @@ const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 const INVALID = "Invalid request.";
 const UNIQUE_VIOLATION = "23505";
 const NO_DATA_FOUND = "P0002";
+const CHECK_VIOLATION = "23514";
 /** Live categories per user (reorder takes the whole list, up to 100). */
 const MAX_CATEGORIES = 50;
 /** Deleted transactions stay restorable (Undo) this long, then they are purged. */
@@ -88,13 +90,17 @@ export type PeriodResult =
   | { ok: true }
   | { ok: false; error: string; field?: "salary" | "savings" | "date" };
 
-/** Salary arrived (23b): starts a new period on its date. */
-export async function startPeriod(input: {
-  salary: string;
-  savingsCents: number;
-  startDate: string;
-}): Promise<PeriodResult> {
-  const user = await requireAppUser();
+type PeriodInput = { salary: string; savingsCents: number; startDate: string };
+
+const PERIOD_TAKEN = "A period already starts on that day.";
+
+/** The salary form's fields, checked: savings within the salary, a day up to today. */
+function parsePeriodInput(
+  input: PeriodInput,
+  today: string,
+):
+  | { ok: true; salary: number; savingsCents: number; startDate: string }
+  | Exclude<PeriodResult, { ok: true }> {
   const parsed = startPeriodSchema.safeParse(input);
   if (!parsed.success) {
     const issue = firstIssue(parsed.error);
@@ -116,9 +122,17 @@ export async function startPeriod(input: {
       error: "Savings can't be more than the salary.",
       field: "savings",
     };
-  const today = userToday(user);
   if (startDate > today)
     return { ok: false, error: "Pick today or an earlier day.", field: "date" };
+  return { ok: true, salary, savingsCents, startDate };
+}
+
+/** Salary arrived (23b): starts a new period on its date. */
+export async function startPeriod(input: PeriodInput): Promise<PeriodResult> {
+  const user = await requireAppUser();
+  const parsed = parsePeriodInput(input, userToday(user));
+  if (!parsed.ok) return parsed;
+  const { salary, savingsCents, startDate } = parsed;
 
   const supabase = await createClient();
   const { data: latest, error: readError } = await supabase
@@ -134,7 +148,7 @@ export async function startPeriod(input: {
       ok: false,
       error:
         startDate === latest.start_date
-          ? "A period already starts on that day."
+          ? PERIOD_TAKEN
           : "Pick a day after the current period started.",
       field: "date",
     };
@@ -145,11 +159,103 @@ export async function startPeriod(input: {
     savings_cents: savingsCents,
   });
   if (error?.code === UNIQUE_VIOLATION)
+    return { ok: false, error: PERIOD_TAKEN, field: "date" };
+  if (error) return { ok: false, error: SAVE_FAILED };
+  refreshMoney();
+  return { ok: true };
+}
+
+/**
+ * Edit a salary from History: amount, savings and day. The day stays after the previous
+ * salary and before the next one (money_update_period checks it with the periods locked).
+ */
+export async function updatePeriod(
+  periodId: string,
+  input: PeriodInput,
+): Promise<PeriodResult> {
+  const user = await requireAppUser();
+  const id = z.uuid().safeParse(periodId);
+  if (!id.success) return { ok: false, error: INVALID };
+  const parsed = parsePeriodInput(input, userToday(user));
+  if (!parsed.ok) return parsed;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("money_update_period", {
+    p_period_id: id.data,
+    p_start_date: parsed.startDate,
+    p_salary_cents: parsed.salary,
+    p_savings_cents: parsed.savingsCents,
+  });
+  if (error?.code === CHECK_VIOLATION)
     return {
       ok: false,
-      error: "A period already starts on that day.",
+      error: "Pick a day after the previous salary and before the next one.",
       field: "date",
     };
+  if (error?.code === NO_DATA_FOUND)
+    return { ok: false, error: "That salary was deleted." };
+  if (error) return { ok: false, error: SAVE_FAILED };
+  refreshMoney();
+  return { ok: true };
+}
+
+export type PeriodSnapshot = {
+  startDate: string;
+  salaryCents: number;
+  savingsCents: number;
+};
+
+/**
+ * Delete a salary (its period): the days fall back into the period before it, or before
+ * the first salary. Returns what Undo (restorePeriod) puts back.
+ */
+export async function deletePeriod(
+  periodId: string,
+): Promise<
+  { ok: true; snapshot: PeriodSnapshot } | { ok: false; error: string }
+> {
+  const user = await requireAppUser();
+  const id = z.uuid().safeParse(periodId);
+  if (!id.success) return { ok: false, error: INVALID };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("money_periods")
+    .delete()
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .select("start_date, salary_cents, savings_cents")
+    .maybeSingle();
+  if (error) return { ok: false, error: SAVE_FAILED };
+  if (!data) return { ok: false, error: "That salary was already deleted." };
+  refreshMoney();
+  return {
+    ok: true,
+    snapshot: {
+      startDate: data.start_date,
+      salaryCents: data.salary_cents,
+      savingsCents: data.savings_cents,
+    },
+  };
+}
+
+/** Undo of deletePeriod: the same salary on the same day, unless a period starts there now. */
+export async function restorePeriod(
+  snapshot: PeriodSnapshot,
+): Promise<ActionResult> {
+  const user = await requireAppUser();
+  const parsed = periodSnapshotSchema.safeParse(snapshot);
+  if (!parsed.success) return { ok: false, error: INVALID };
+  const { startDate, salaryCents, savingsCents } = parsed.data;
+  if (savingsCents > salaryCents || startDate > userToday(user))
+    return { ok: false, error: INVALID };
+  const supabase = await createClient();
+  const { error } = await supabase.from("money_periods").insert({
+    start_date: startDate,
+    salary_cents: salaryCents,
+    savings_cents: savingsCents,
+  });
+  if (error?.code === UNIQUE_VIOLATION)
+    return { ok: false, error: PERIOD_TAKEN };
   if (error) return { ok: false, error: SAVE_FAILED };
   refreshMoney();
   return { ok: true };
