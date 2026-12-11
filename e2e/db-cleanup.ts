@@ -2,7 +2,24 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
 
-import { E2E_USER } from "./test-user";
+import { E2E_USER, PLAN_USER } from "./test-user";
+
+/**
+ * Puts the first-time planning user back to "never planned": no planned days and no
+ * programs (their targets and templates go with them).
+ */
+export async function resetPlanUser(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    // RLS keeps both deletes to this user's own rows.
+    for (const table of ["planned_sessions", "programs"] as const) {
+      const { error } = await supabase
+        .from(table)
+        .delete()
+        .not("id", "is", null);
+      if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    }
+  }, PLAN_USER);
+}
 
 /**
  * Deletes the e2e user's follow-along sessions, straight through the local API (the
@@ -316,6 +333,7 @@ export async function seedMoneyPeriods(
 
 async function asE2eUser(
   run: (supabase: SupabaseClient) => Promise<void>,
+  user: { email: string; password: string } = E2E_USER,
 ): Promise<void> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -326,8 +344,7 @@ async function asE2eUser(
   const supabase = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { error: signInError } =
-    await supabase.auth.signInWithPassword(E2E_USER);
+  const { error: signInError } = await supabase.auth.signInWithPassword(user);
   if (signInError)
     throw new Error(`E2E sign-in failed: ${signInError.message}`);
   try {

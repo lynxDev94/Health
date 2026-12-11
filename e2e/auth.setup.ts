@@ -6,6 +6,8 @@ import {
   E2E_USER,
   ONBOARD_AUTH_STATE_PATH,
   ONBOARD_USER,
+  PLAN_AUTH_STATE_PATH,
+  PLAN_USER,
 } from "./test-user";
 import { visible } from "./visible";
 
@@ -28,4 +30,11 @@ setup("sign in the onboarding user", async ({ page, baseURL }) => {
     visible(page.getByRole("main").getByLabel("BIRTH YEAR")),
   ).toBeVisible();
   await page.context().storageState({ path: ONBOARD_AUTH_STATE_PATH });
+});
+
+setup("sign in the first-time planning user", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, PLAN_USER);
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.context().storageState({ path: PLAN_AUTH_STATE_PATH });
 });
