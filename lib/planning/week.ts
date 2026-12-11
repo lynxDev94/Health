@@ -69,7 +69,10 @@ export async function loadWeek(
   let planned = plannedFirst;
   if (missing.length > 0) {
     await ensurePlan(supabase, date, today, programId);
-    planned = await getPlannedRange(supabase, weekStart, weekEnd);
+    // The same query as above: without `fresh` it would answer from before the insert.
+    planned = await getPlannedRange(supabase, weekStart, weekEnd, {
+      fresh: true,
+    });
   }
   const progress = weeklyProgress({
     targets,

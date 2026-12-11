@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { saveTemplate } from "@/app/(app)/calendar/actions";
+import { saveTemplate, setActiveProgram } from "@/app/(app)/calendar/actions";
 import {
   SESSION_LABELS,
   SESSION_TYPES,
@@ -42,12 +42,15 @@ export function TemplateForm({
   routines,
   videos,
   isActive,
+  activeName,
 }: {
   programId: string;
   initial: TemplateDayValue[];
   routines: RoutineOption[];
   videos: VideoOption[];
   isActive: boolean;
+  /** the program the calendar follows now */
+  activeName: string;
 }) {
   const [days, setDays] = useState(initial);
   const [saved, setSaved] = useState(false);
@@ -250,6 +253,23 @@ export function TemplateForm({
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
+      ) : null}
+      {saved && !isActive ? (
+        // Saved but not active (another real program is): say so where Save was tapped.
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-muted px-3.5 py-2.5"
+        >
+          <p className="text-sm">The calendar follows {activeName}.</p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => setActiveProgram(programId))}
+            className="h-11 rounded-full bg-primary px-3.5 text-[13px] font-bold text-primary-foreground disabled:opacity-50"
+          >
+            Make it active
+          </button>
+        </div>
       ) : null}
       <button
         type="button"

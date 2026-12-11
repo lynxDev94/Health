@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { SessionType } from "@/lib/workouts/constants";
 
 import { ensurePlan } from "./ensure";
-import { getTemplate } from "./queries";
+import { freshRead, getTemplate } from "./queries";
 import { planLabel, sessionName } from "./view-model";
 import { loadWeek } from "./week";
 
@@ -138,6 +138,7 @@ async function moveOption(
       .from("planned_sessions")
       .select("type, title, source, routine:routines(name)")
       .eq("date", today)
+      .abortSignal(freshRead())
       .maybeSingle(),
     supabase
       .from("workout_sessions")
@@ -165,6 +166,7 @@ async function moveOption(
     .is("type", null)
     .order("date")
     .limit(1)
+    .abortSignal(freshRead())
     .maybeSingle();
   if (!free) return { kind: "replace", todayName };
   return {

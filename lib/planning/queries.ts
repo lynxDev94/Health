@@ -276,12 +276,22 @@ function toSwappedFrom(value: unknown): PlannedRow["swappedFrom"] {
   };
 }
 
+/**
+ * A signal that opts a read out of Next's per-render fetch memoization. A page that
+ * writes (plans missing days) and then reads the same query again would otherwise get
+ * the answer from before the write.
+ */
+export function freshRead(): AbortSignal {
+  return new AbortController().signal;
+}
+
 export async function getPlannedRange(
   supabase: Supabase,
   from: IsoDate,
   to: IsoDate,
+  options: { fresh?: boolean } = {},
 ): Promise<PlannedRow[]> {
-  const { data, error } = await supabase
+  let query = supabase
     .from("planned_sessions")
     .select(
       "id, date, program_id, type, title, routine_id, minutes, note, source, status, missed_handled_at, swapped_from, swap_reason, lighten_family, lighten_pct, routine:routines(name, routine_exercises(position, target_sets, target_reps, exercise:exercises!inner(name, movement_pattern)))",
@@ -289,6 +299,8 @@ export async function getPlannedRange(
     .gte("date", from)
     .lte("date", to)
     .order("date");
+  if (options.fresh) query = query.abortSignal(freshRead());
+  const { data, error } = await query;
   if (error) throw new Error("Could not load the plan.");
   return ((data ?? []) as unknown as PlannedQueryRow[]).map((row) => ({
     id: row.id,

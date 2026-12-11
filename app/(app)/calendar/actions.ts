@@ -20,6 +20,7 @@ import {
   uuidSchema,
 } from "@/lib/planning/schema";
 import { SWAP_PROBLEMS, evaluateSwap } from "@/lib/planning/swap";
+import { activateOnSave } from "@/lib/rules/planning/activate-on-save";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -134,11 +135,47 @@ export async function saveTemplate(
   ]);
   if (results.some((r) => r.error)) return { ok: false, error: SAVE_FAILED };
 
-  if (await isActiveProgram(supabase, programId)) {
+  const isActive = await isActiveProgram(supabase, programId);
+  const activate =
+    !isActive &&
+    activateOnSave({
+      isActive,
+      savedDays: days.map((day) => day.type),
+      othersHaveTraining: await othersHaveTraining(supabase, programId),
+    });
+  if (activate) {
+    // The template is saved either way; a failed switch leaves the "Make it active" hint.
+    const { error } = await supabase.rpc("set_active_program", {
+      p_program_id: programId,
+    });
+    if (error) console.error("Activating the first program failed", error);
+    else await replanQuietly(supabase, today);
+  } else if (isActive) {
     await replanQuietly(supabase, today);
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * For every program but this one: whether its template has a training day. If that
+ * can't be read, answers as if one had (so nothing is switched on a guess).
+ */
+async function othersHaveTraining(
+  supabase: Supabase,
+  programId: string,
+): Promise<boolean[]> {
+  const [programs, training] = await Promise.all([
+    supabase.from("programs").select("id").neq("id", programId),
+    supabase
+      .from("weekly_template_days")
+      .select("program_id")
+      .neq("program_id", programId)
+      .not("type", "is", null),
+  ]);
+  if (programs.error || training.error) return [true];
+  const withTraining = new Set(training.data.map((row) => row.program_id));
+  return programs.data.map((program) => withTraining.has(program.id));
 }
 
 /**
