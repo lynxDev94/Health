@@ -180,21 +180,30 @@ insert into auth.users (
   'plan@example.test',
   extensions.crypt('plan-local-only-password', extensions.gen_salt('bf')),
   now(),
-  '{"provider":"email","providers":["email"]}',
+  '{"provider":"email","providers":["email","google"]}',
   '{"full_name":"Plan Tester"}',
   now(), now(), '', '', '', ''
 );
 
 insert into auth.identities (
   id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
-) values (
-  gen_random_uuid(),
-  '00000000-0000-4000-8000-00000000e2e2',
-  '00000000-0000-4000-8000-00000000e2e2',
-  '{"sub":"00000000-0000-4000-8000-00000000e2e2","email":"plan@example.test","email_verified":true}',
-  'email',
-  now(), now(), now()
-);
+) values
+  (
+    gen_random_uuid(),
+    '00000000-0000-4000-8000-00000000e2e2',
+    '00000000-0000-4000-8000-00000000e2e2',
+    '{"sub":"00000000-0000-4000-8000-00000000e2e2","email":"plan@example.test","email_verified":true}',
+    'email',
+    now(), now(), now()
+  ),
+  (
+    gen_random_uuid(),
+    'e2e-google-sub-plan',
+    '00000000-0000-4000-8000-00000000e2e2',
+    '{"sub":"e2e-google-sub-plan","email":"plan@example.test","email_verified":true}',
+    'google',
+    now(), now(), now()
+  );
 
 insert into public.allowed_emails (email) values ('plan@example.test');
 
