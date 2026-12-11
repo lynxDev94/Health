@@ -21,6 +21,7 @@ import {
 } from "@/app/(app)/life/notes/actions";
 import { StarIcon } from "@/components/icons";
 import { inputClass } from "@/components/ui/field";
+import { openBillPay } from "@/components/money/bill-pay";
 import { showUndoToast } from "@/components/ui/undo-toast";
 import { TASK_TITLE_MAX, WAITING_FOR_MAX } from "@/lib/life/constants";
 import type { IsoDate } from "@/lib/dates/iso-date";
@@ -252,7 +253,13 @@ function ItemForm({
         case "note":
           return convertToNote();
         case "now":
-          return updateTask(task.id, edit("next"), { complete: true });
+          return updateTask(task.id, edit("next"), { complete: true }).then(
+            (result) => {
+              // A bill's task: saved to Next; "How much?" ticks it.
+              if (result.ok && result.bill) openBillPay(result.bill);
+              return result;
+            },
+          );
         case "schedule":
           return updateTask(task.id, edit("scheduled"));
         default:

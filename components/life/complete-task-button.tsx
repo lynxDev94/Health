@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 
 import { completeTask, reopenTask } from "@/app/(app)/life/actions";
+import { openBillPay } from "@/components/money/bill-pay";
 import { showUndoToast } from "@/components/ui/undo-toast";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +37,9 @@ export function CompleteTaskButton({
       setDone(true);
       const result = await completeTask(taskId);
       if (!result.ok) {
-        setError(result.error);
+        // A bill's task: "How much?" ticks it (the ring empties again meanwhile).
+        if (result.bill) openBillPay(result.bill);
+        else setError(result.error);
         return;
       }
       if (!result.changed) return;

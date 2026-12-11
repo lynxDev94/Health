@@ -11,6 +11,10 @@ import { userToday } from "@/lib/dates/user-today";
 import { NUDGE_DAYS, TASK_TITLE_MAX } from "@/lib/life/constants";
 import type { Top3Candidate } from "@/lib/life/top3";
 import { taskMeta } from "@/lib/life/format";
+import {
+  type BillPrompt,
+  getBillPromptForTask,
+} from "@/lib/money/bill-queries";
 import { getOpenLifeTasks } from "@/lib/life/queries";
 import { isScheduleDate, SCHEDULE_DATE_ERROR } from "@/lib/life/schedule-date";
 import { setTagLinks } from "@/lib/life/tag-links";
@@ -27,6 +31,9 @@ import { createClient } from "@/lib/supabase/server";
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
+/** money_bill_task_guard: a bill's task is ticked by paying the bill ("How much?"). */
+const BILL_TASK = "MB001";
+const PAY_IN_MONEY = "This task pays a bill: pay it in Money.";
 
 const taskIdSchema = z.uuid();
 const titleSchema = z
@@ -46,7 +53,8 @@ export type CompleteResult =
       /** false when the task was already done or is gone */
       changed: boolean;
     }
-  | { ok: false; error: string };
+  /** bill: the task pays a bill, so the tick opens "How much?" instead. */
+  | { ok: false; error: string; bill?: BillPrompt };
 
 /**
  * Marks an open task done; a repeating one gets its next copy (life_complete_task), with
@@ -100,8 +108,20 @@ async function completeOpenTask(
     p_next_due: next?.dueDate ?? undefined,
     p_next_show_from: next?.showFrom ?? undefined,
   });
+  if (error?.code === BILL_TASK) return billRefusal(user, taskId);
   if (error) return { ok: false, error: SAVE_FAILED };
   return { ok: true, changed: data[0]?.changed === true };
+}
+
+/** A bill's task refused the tick: what "How much?" needs (never the raw error). */
+async function billRefusal(
+  user: Context["user"],
+  taskId: string,
+): Promise<{ ok: false; error: string; bill?: BillPrompt }> {
+  const bill = await getBillPromptForTask(user.id, taskId, userToday(user));
+  return bill
+    ? { ok: false, error: PAY_IN_MONEY, bill }
+    : { ok: false, error: SAVE_FAILED };
 }
 
 /**
@@ -273,7 +293,12 @@ export async function setFollowUp(
 }
 
 export type TaskEditResult =
-  { ok: true } | { ok: false; error: string; field?: string };
+  | {
+      ok: true;
+      /** "Do it now" on a bill's task: saved but not done; "How much?" finishes it. */
+      bill?: BillPrompt;
+    }
+  | { ok: false; error: string; field?: string };
 
 /** Saves the task sheet: every field at once, tags included. */
 export async function updateTask(
@@ -315,35 +340,45 @@ export async function updateTask(
   }
   const task = normalizeTaskEdit(parsed.data, today);
 
-  const { data, error } = await supabase
-    .from("life_tasks")
-    .update({
-      title: task.title,
-      notes: task.notes,
-      starred: task.starred,
-      list: task.list,
-      project_id: task.projectId,
-      due_date: task.dueDate,
-      show_from: task.showFrom,
-      waiting_for: task.waitingFor,
-      follow_up_date: task.followUpDate,
-      ...repeatColumns(task.repeat),
-      // A repeating task completes through life_complete_task below (its next copy).
-      ...(options.complete === true && task.repeat === null
-        ? { completed_at: new Date().toISOString() }
-        : {}),
-    })
-    .eq("id", id.data)
-    .eq("user_id", user.id)
-    .is("deleted_at", null)
-    .select("id");
+  const completeHere = options.complete === true && task.repeat === null;
+  const save = (complete: boolean) =>
+    supabase
+      .from("life_tasks")
+      .update({
+        title: task.title,
+        notes: task.notes,
+        starred: task.starred,
+        list: task.list,
+        project_id: task.projectId,
+        due_date: task.dueDate,
+        show_from: task.showFrom,
+        waiting_for: task.waitingFor,
+        follow_up_date: task.followUpDate,
+        ...repeatColumns(task.repeat),
+        // A repeating task completes through life_complete_task below (its next copy).
+        ...(complete ? { completed_at: new Date().toISOString() } : {}),
+      })
+      .eq("id", id.data)
+      .eq("user_id", user.id)
+      .is("deleted_at", null)
+      .select("id");
+  let { data, error } = await save(completeHere);
+  // A bill's task: save the edit, then "How much?" ticks it.
+  let bill: BillPrompt | undefined;
+  if (error?.code === BILL_TASK) {
+    const refused = await billRefusal(user, id.data);
+    if (!refused.bill) return { ok: false, error: refused.error };
+    bill = refused.bill;
+    ({ data, error } = await save(false));
+  }
   if (error?.code === FOREIGN_KEY_VIOLATION)
     return {
       ok: false,
       error: "That project no longer exists.",
       field: "projectId",
     };
-  if (error || data.length === 0) return { ok: false, error: SAVE_FAILED };
+  if (error || !data || data.length === 0)
+    return { ok: false, error: SAVE_FAILED };
 
   const { error: tagError } = await setTagLinks(
     supabase,
@@ -356,11 +391,13 @@ export async function updateTask(
 
   if (options.complete === true && task.repeat !== null) {
     const completed = await completeOpenTask(supabase, user, id.data);
-    if (!completed.ok) return { ok: false, error: completed.error };
+    if (!completed.ok && !completed.bill)
+      return { ok: false, error: completed.error };
+    if (!completed.ok) bill = completed.bill;
   }
 
   refresh();
-  return { ok: true };
+  return bill ? { ok: true, bill } : { ok: true };
 }
 
 /**

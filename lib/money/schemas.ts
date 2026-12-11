@@ -94,3 +94,52 @@ export const idsSchema = (max: number) =>
     .min(1)
     .max(max)
     .refine((ids) => new Set(ids).size === ids.length);
+
+/** Bills (24b). */
+export const BILL_NAME_MAX = 60;
+
+export const billSchema = z.object({
+  name: z
+    .string()
+    .transform((value) => value.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1, "Give the bill a name.")
+        .max(BILL_NAME_MAX, `Keep it under ${BILL_NAME_MAX} characters.`),
+    ),
+  categoryId: z.uuid("Pick a category."),
+  dueDay: z.number().int().min(1).max(31),
+  repeat: z.enum(["monthly", "every_2_months", "yearly"]),
+  amountVaries: z.boolean(),
+  /** "" = none */
+  usualAmount: z
+    .string()
+    .max(20)
+    .transform((value, context) => {
+      if (value.trim() === "") return null;
+      const cents = parseAmountCents(value);
+      if (cents === null) {
+        context.addIssue({
+          code: "custom",
+          message: "Enter an amount, like 48.",
+        });
+        return z.NEVER;
+      }
+      return cents;
+    }),
+});
+
+/** "How much?" when paying a bill: an amount, or null for "Skip this time". */
+export const billPaymentSchema = z.object({
+  billId: z.uuid(),
+  amount: typedAmountSchema.nullable(),
+  paidOn: isoDateSchema,
+});
+
+export const billUndoSchema = z.object({
+  billId: z.uuid(),
+  expenseId: z.uuid().nullable(),
+  paidTaskId: z.uuid(),
+  nextTaskId: z.uuid(),
+});

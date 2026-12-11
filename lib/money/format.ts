@@ -44,3 +44,22 @@ export function whenLabel(date: IsoDate, today: IsoDate): string {
   if (diff === 1) return "Yesterday";
   return weekdayDate.format(utcInstant(date)).replace(",", "");
 }
+
+const monthShort = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  month: "short",
+});
+const monthLong = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  month: "long",
+});
+
+/** "Sep" (chart labels). */
+export function formatMonth(date: IsoDate): string {
+  return monthShort.format(utcInstant(date));
+}
+
+/** "September" (sentences: "up €51 since September"). */
+export function formatMonthLong(date: IsoDate): string {
+  return monthLong.format(utcInstant(date));
+}

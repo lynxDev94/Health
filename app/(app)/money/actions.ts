@@ -636,7 +636,7 @@ export type CategoryUsage =
 export async function categoryUsage(
   categoryId: string,
 ): Promise<CategoryUsage> {
-  const user = await requireAppUser();
+  await requireAppUser();
   const id = z.uuid().safeParse(categoryId);
   if (!id.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
