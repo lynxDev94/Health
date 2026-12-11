@@ -107,6 +107,7 @@ test("first template: weeks seen before it exist follow it, weeks ahead too", as
 
 test("a new program edited via ?program= takes over only once it's active", async ({
   page,
+  context,
 }) => {
   await resetPlanUser();
   const next = addDays(startOfIsoWeek(todayUtc()), 7);
@@ -117,7 +118,6 @@ test("a new program edited via ?program= takes over only once it's active", asyn
   await page.getByRole("textbox", { name: "Name" }).fill("Weekend plan");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/\/calendar\/template\?program=/);
-  const weekendUrl = page.url();
   const weekend: Plan = { Saturday: ["Conditioning", 40] };
   await fillTemplate(page, weekend);
   // My plan has training days, so the new one isn't made active on its own.
@@ -125,10 +125,12 @@ test("a new program edited via ?program= takes over only once it's active", asyn
     visible(page.getByText("The calendar follows My plan.")),
   ).toBeVisible();
 
-  await page.goto(`/calendar?week=${next}`);
-  await expectWeek(page, next, FIRST_PLAN);
+  // Another tab: the calendar still follows My plan.
+  const calendar = await context.newPage();
+  await calendar.goto(`/calendar?week=${next}`);
+  await expectWeek(calendar, next, FIRST_PLAN);
+  await calendar.close();
 
-  await page.goto(weekendUrl);
   await page.getByRole("button", { name: "Make it active" }).click();
   await expect(
     visible(page.getByText("Active: the plan follows this program.")),

@@ -50,7 +50,7 @@ export function TemplateForm({
   videos: VideoOption[];
   isActive: boolean;
   /** the program the calendar follows now */
-  activeName: string;
+  activeName: string | null;
 }) {
   const [days, setDays] = useState(initial);
   const [saved, setSaved] = useState(false);
@@ -260,7 +260,11 @@ export function TemplateForm({
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-muted px-3.5 py-2.5"
         >
-          <p className="text-sm">The calendar follows {activeName}.</p>
+          <p className="text-sm">
+            {activeName
+              ? `The calendar follows ${activeName}.`
+              : "No program is active."}
+          </p>
           <button
             type="button"
             disabled={pending}

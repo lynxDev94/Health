@@ -30,15 +30,24 @@ const INVALID = "Invalid request.";
 
 async function context() {
   const user = await requireAppUser();
-  return { today: userToday(user), supabase: await createClient() };
+  return {
+    userId: user.id,
+    today: userToday(user),
+    supabase: await createClient(),
+  };
 }
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-async function isActiveProgram(supabase: Supabase, programId: string) {
+async function isActiveProgram(
+  supabase: Supabase,
+  userId: string,
+  programId: string,
+) {
   const { data } = await supabase
     .from("programs")
     .select("is_active")
+    .eq("user_id", userId)
     .eq("id", programId)
     .maybeSingle();
   return data?.is_active === true;
@@ -81,7 +90,7 @@ export async function saveTargets(input: TargetsInput): Promise<ActionResult> {
 export async function saveTemplate(
   input: TemplateInput,
 ): Promise<ActionResult> {
-  const { today, supabase } = await context();
+  const { userId, today, supabase } = await context();
   const parsed = templateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: INVALID };
   const { programId, days } = parsed.data;
@@ -135,14 +144,15 @@ export async function saveTemplate(
   ]);
   if (results.some((r) => r.error)) return { ok: false, error: SAVE_FAILED };
 
-  const isActive = await isActiveProgram(supabase, programId);
-  const activate =
-    !isActive &&
-    activateOnSave({
-      isActive,
+  const isActive = await isActiveProgram(supabase, userId, programId);
+  let activate = false;
+  if (!isActive) {
+    const others = await othersHaveTraining(supabase, userId, programId);
+    activate = activateOnSave({
       savedDays: days.map((day) => day.type),
-      othersHaveTraining: await othersHaveTraining(supabase, programId),
+      othersHaveTraining: others,
     });
+  }
   if (activate) {
     // The template is saved either way; a failed switch leaves the "Make it active" hint.
     const { error } = await supabase.rpc("set_active_program", {
@@ -163,13 +173,19 @@ export async function saveTemplate(
  */
 async function othersHaveTraining(
   supabase: Supabase,
+  userId: string,
   programId: string,
 ): Promise<boolean[]> {
   const [programs, training] = await Promise.all([
-    supabase.from("programs").select("id").neq("id", programId),
+    supabase
+      .from("programs")
+      .select("id")
+      .eq("user_id", userId)
+      .neq("id", programId),
     supabase
       .from("weekly_template_days")
       .select("program_id")
+      .eq("user_id", userId)
       .neq("program_id", programId)
       .not("type", "is", null),
   ]);

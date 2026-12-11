@@ -12,8 +12,8 @@ import { GOAL_NAME_MAX, ACCOUNT_NAME_MAX, parseBalanceCents } from "./goals";
 
 export const NOTE_MAX = 80;
 
-/** Line breaks and other control characters (a tab is only spacing). */
-const NOT_ONE_LINE = /[\u0000-\u0008\u000a-\u001f\u007f\u2028\u2029]/;
+/** Line breaks and other control characters, C1 too (a tab is only spacing). */
+const NOT_ONE_LINE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/;
 
 /**
  * One line, trimmed, 1–30 characters. A line break inside the name is refused rather

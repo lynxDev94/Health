@@ -31,7 +31,8 @@ export default async function EditTransactionPage({
   ]);
   if (!transaction) notFound();
   const billName = transaction.billId
-    ? ((await getBillName(user.id, transaction.billId)) ?? "a bill")
+    ? ((await getBillName(user.id, transaction.billId).catch(() => null)) ??
+      "a bill")
     : null;
   const memory = buildNoteMemory(
     noted,

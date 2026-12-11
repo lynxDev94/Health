@@ -4,6 +4,23 @@ import { REVIEW_STEPS } from "@/lib/rules/gtd/review-steps";
 
 import { E2E_USER, PLAN_USER } from "./test-user";
 
+/** The repeat of the e2e user's open Life task with this title (null = none). */
+export async function openTaskRepeat(title: string): Promise<string | null> {
+  let repeat: string | null = null;
+  await asE2eUser(async (supabase) => {
+    const { data, error } = await supabase
+      .from("life_tasks")
+      .select("repeat_kind")
+      .eq("title", title)
+      .is("completed_at", null)
+      .is("deleted_at", null)
+      .single();
+    if (error) throw new Error(`E2E read failed: ${error.message}`);
+    repeat = data.repeat_kind;
+  });
+  return repeat;
+}
+
 /**
  * Pays the e2e user's bill once per amount, today, through money_pay_bill (each
  * payment pays its next cycle), so one period holds several payments of one bill.

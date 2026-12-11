@@ -9,16 +9,17 @@ describe("category names", () => {
     expect(categoryNameSchema.parse("\nFood\r\n")).toBe("Food");
   });
 
-  it.each(["Eating\nout", "Eating\r\nout", "Food\u2028bills", "A\u0000B"])(
-    "refuses a line break or control character: %j",
-    (name) => {
-      const result = categoryNameSchema.safeParse(name);
-      expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.message).toBe(
-        "Keep the name on one line.",
-      );
-    },
-  );
+  it.each([
+    "Eating\nout",
+    "Eating\r\nout",
+    "Food\u2028bills",
+    "A\u0000B",
+    "A\u0085B",
+  ])("refuses a line break or control character: %j", (name) => {
+    const result = categoryNameSchema.safeParse(name);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("Keep the name on one line.");
+  });
 
   it("needs a name of at most 30 characters", () => {
     expect(categoryNameSchema.safeParse("   ").success).toBe(false);
