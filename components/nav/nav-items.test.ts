@@ -4,11 +4,22 @@ import {
   isActivePath,
   LIFE_FOCUS,
   LIFE_LISTS,
+  PLAN_CALENDAR,
+  PLAN_DAY,
+  PLAN_TODAY,
   TODAY,
   TRAIN,
 } from "./nav-items";
 
 describe("isActivePath", () => {
+  it("Plan: Today only on /plan, Day on every day, Calendar on its months", () => {
+    expect(isActivePath(PLAN_TODAY, "/plan")).toBe(true);
+    expect(isActivePath(PLAN_TODAY, "/plan/day")).toBe(false);
+    expect(isActivePath(PLAN_DAY, "/plan/day/2026-12-15")).toBe(true);
+    expect(isActivePath(PLAN_CALENDAR, "/plan/calendar")).toBe(true);
+    expect(isActivePath(PLAN_DAY, "/plan/calendar")).toBe(false);
+  });
+
   it("keeps a space's start page active only on itself", () => {
     expect(isActivePath(TODAY, "/")).toBe(true);
     expect(isActivePath(TODAY, "/train")).toBe(false);

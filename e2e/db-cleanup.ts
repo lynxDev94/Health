@@ -377,6 +377,39 @@ export async function seedMoneyPeriods(
   });
 }
 
+/**
+ * Puts the e2e user's Plan back to empty and their spaces to the defaults (Plan off,
+ * reopen where left off). Items are soft-deleted: clients have no hard delete.
+ */
+export async function resetPlan(): Promise<void> {
+  await asE2eUser(async (supabase) => {
+    // RLS keeps every write to this user's own rows.
+    const marks = await supabase
+      .from("plan_occurrences")
+      .delete()
+      .not("item_id", "is", null);
+    if (marks.error)
+      throw new Error(`E2E cleanup failed: ${marks.error.message}`);
+    const items = await supabase
+      .from("plan_items")
+      .update({ deleted_at: new Date().toISOString() })
+      .is("deleted_at", null);
+    if (items.error)
+      throw new Error(`E2E cleanup failed: ${items.error.message}`);
+    const { data, error: userError } = await supabase.auth.getUser();
+    if (userError || !data.user) throw new Error("E2E cleanup: no user.");
+    const profile = await supabase
+      .from("profiles")
+      .update({
+        enabled_spaces: ["health", "life", "money"],
+        start_space: "last",
+      })
+      .eq("user_id", data.user.id);
+    if (profile.error)
+      throw new Error(`E2E cleanup failed: ${profile.error.message}`);
+  });
+}
+
 async function asE2eUser(
   run: (supabase: SupabaseClient) => Promise<void>,
   user: { email: string; password: string } = E2E_USER,

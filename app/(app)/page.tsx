@@ -66,9 +66,11 @@ export default async function TodayPage() {
             <WeighInTile userId={user.id} today={today} />
           </Suspense>
           {/* Last on the page: it streams in without pushing the session or habits down. */}
-          <Suspense fallback={null}>
-            <TodayFocus userId={user.id} today={today} />
-          </Suspense>
+          {user.spaces.enabled.includes("life") ? (
+            <Suspense fallback={null}>
+              <TodayFocus userId={user.id} today={today} />
+            </Suspense>
+          ) : null}
         </Column>
       </Columns>
     </>

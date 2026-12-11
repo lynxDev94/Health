@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   ChartColumn,
   History,
   ListChecks,
@@ -106,6 +107,28 @@ export const MONEY_GOALS: NavItem = {
   Icon: Target,
 };
 
+export const PLAN_TODAY: NavItem = {
+  href: "/plan",
+  label: "Today",
+  Icon: HomeIcon,
+  exact: true,
+};
+export const PLAN_CALENDAR: NavItem = {
+  href: "/plan/calendar",
+  label: "Calendar",
+  Icon: CalendarIcon,
+};
+export const PLAN_DAY: NavItem = {
+  href: "/plan/day",
+  label: "Day",
+  Icon: CalendarClock,
+};
+export const PLAN_COACH: NavItem = {
+  href: "/plan/coach",
+  label: "Coach",
+  Icon: ChatIcon,
+};
+
 /** Sidebar sections (md up), one per space. */
 export const HEALTH_SIDEBAR: NavItem[] = [
   TODAY,
@@ -126,6 +149,12 @@ export const MONEY_SIDEBAR: NavItem[] = [
   MONEY_HISTORY,
   MONEY_CHARTS,
   MONEY_GOALS,
+];
+export const PLAN_SIDEBAR: NavItem[] = [
+  PLAN_TODAY,
+  PLAN_CALENDAR,
+  PLAN_DAY,
+  PLAN_COACH,
 ];
 
 /** `pathname` is null while it streams in (dynamic routes), so nothing is active yet. */

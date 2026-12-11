@@ -3,8 +3,31 @@ import { describe, expect, it } from "vitest";
 import {
   appearanceSchema,
   dayStartHourSchema,
+  spacePrefsSchema,
   timeZoneSchema,
 } from "./settings-schema";
+
+describe("spacePrefsSchema", () => {
+  it("accepts spaces that are on and a start space among them, or last", () => {
+    expect(
+      spacePrefsSchema.safeParse({ enabled: ["health", "plan"], start: "plan" })
+        .success,
+    ).toBe(true);
+    expect(
+      spacePrefsSchema.safeParse({ enabled: ["life"], start: "last" }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    { enabled: [], start: "last" },
+    { enabled: ["health"], start: "plan" },
+    { enabled: ["health", "health"], start: "last" },
+    { enabled: ["budget"], start: "last" },
+    { enabled: ["health"], start: "anywhere" },
+  ])("refuses %j", (value) => {
+    expect(spacePrefsSchema.safeParse(value).success).toBe(false);
+  });
+});
 
 describe("appearanceSchema", () => {
   it("accepts one accent or one colour mode", () => {
@@ -16,7 +39,16 @@ describe("appearanceSchema", () => {
     });
   });
 
-  it.each([{ accent: "pink" }, { colorMode: "sepia" }, {}, null])(
+  it("accepts pink and purple (Plan batch 1)", () => {
+    expect(appearanceSchema.parse({ accent: "pink" })).toEqual({
+      accent: "pink",
+    });
+    expect(appearanceSchema.parse({ accent: "purple" })).toEqual({
+      accent: "purple",
+    });
+  });
+
+  it.each([{ accent: "teal" }, { colorMode: "sepia" }, {}, null])(
     "refuses %j",
     (value) => {
       expect(appearanceSchema.safeParse(value).success).toBe(false);

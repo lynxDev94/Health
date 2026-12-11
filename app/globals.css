@@ -15,6 +15,8 @@
   --accent-volt: #c6f25b;
   --accent-gold: #ffd23f;
   --accent-ice: #7cc4ff;
+  --accent-pink: #ff5fa2;
+  --accent-purple: #b28cff;
 
   --primary: var(--accent-ember);
   --primary-foreground: #111214;
@@ -105,6 +107,12 @@
 }
 [data-accent="ice"] {
   --primary: var(--accent-ice);
+}
+[data-accent="pink"] {
+  --primary: var(--accent-pink);
+}
+[data-accent="purple"] {
+  --primary: var(--accent-purple);
 }
 
 @theme inline {

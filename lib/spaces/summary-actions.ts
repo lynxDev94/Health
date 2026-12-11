@@ -8,6 +8,8 @@ import type { IsoDate } from "@/lib/dates/iso-date";
 import { getDayTotals } from "@/lib/food/queries";
 import { formatNumber } from "@/lib/format";
 import { getOpenLifeTasks } from "@/lib/life/queries";
+import { formatItemTime, itemCount } from "@/lib/plan/format";
+import { getPlanOccurrences } from "@/lib/plan/queries";
 import { formatEurosRounded, formatLeft } from "@/lib/money/amount";
 import { getMoneyOverview } from "@/lib/money/overview";
 import { getUserTargets } from "@/lib/profile/targets";
@@ -17,7 +19,7 @@ import { remaining } from "@/lib/rules/progress";
 import { createClient } from "@/lib/supabase/server";
 import { SESSION_LABELS, SESSION_TYPES } from "@/lib/workouts/constants";
 
-import type { SpaceId } from "./spaces";
+import { SPACE_IDS, type SpaceId } from "./spaces";
 
 /**
  * The space menu's summary lines, loaded when the menu opens (not on every page): one
@@ -28,15 +30,21 @@ export async function loadSpaceSummaries(): Promise<
 > {
   const user = await requireAppUser();
   const today = userToday(user);
-  const [health, life, money] = await Promise.allSettled([
-    healthSummary(user.id, today),
-    lifeSummary(user.id, today),
-    moneySummary(user.id, today),
-  ]);
+  const loaders: Record<SpaceId, () => Promise<string>> = {
+    health: () => healthSummary(user.id, today),
+    life: () => lifeSummary(user.id, today),
+    money: () => moneySummary(user.id, today),
+    plan: () => planSummary(user.id, today),
+  };
+  // Only the spaces in the menu: a space that is off costs no queries.
+  const load = async (id: SpaceId) =>
+    user.spaces.enabled.includes(id) ? loaders[id]().catch(() => null) : null;
+  const [health, life, money, plan] = await Promise.all(SPACE_IDS.map(load));
   return {
-    health: health.status === "fulfilled" ? health.value : null,
-    life: life.status === "fulfilled" ? life.value : null,
-    money: money.status === "fulfilled" ? money.value : null,
+    health: health ?? null,
+    life: life ?? null,
+    money: money ?? null,
+    plan: plan ?? null,
   };
 }
 
@@ -98,4 +106,15 @@ async function moneySummary(userId: string, today: IsoDate): Promise<string> {
       ? ""
       : ` · ~${formatEurosRounded(current.safePerDay)} a day`;
   return `${formatLeft(current.left)} left${perDay}`;
+}
+
+/** "3 items today · next Yoga 10:00" */
+async function planSummary(userId: string, today: IsoDate): Promise<string> {
+  const todays = await getPlanOccurrences(userId, today, today);
+  if (todays.length === 0) return "Nothing today";
+  const next = todays.find((occurrence) => !occurrence.done);
+  const count = `${itemCount(todays.length)} today`;
+  return next
+    ? `${count} · next ${next.item.title} ${formatItemTime(next.item)}`
+    : `${count} · all done`;
 }

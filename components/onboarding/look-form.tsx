@@ -5,19 +5,17 @@ import { useActionState, useEffect, useState } from "react";
 import { Chip, ChipGroup } from "@/components/ui/chip";
 import type { FormState } from "@/lib/forms/fields";
 import { formatNumber } from "@/lib/format-number";
-import { ACCENTS, type Accent, type ColorMode } from "@/lib/theme/accents";
+import {
+  ACCENT_NAMES,
+  ACCENTS,
+  type Accent,
+  type ColorMode,
+} from "@/lib/theme/accents";
 import type { Reentry } from "@/lib/profile/onboarding";
 import { cn } from "@/lib/utils";
 
 import { StepShell } from "./step-shell";
 import { useStepDirty } from "./use-step-dirty";
-
-const ACCENT_NAMES: Record<Accent, string> = {
-  ember: "Ember",
-  volt: "Volt",
-  gold: "Gold",
-  ice: "Ice",
-};
 
 const MODE_LABELS: Record<ColorMode, string> = {
   dark: "Dark",

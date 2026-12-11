@@ -17,6 +17,7 @@ import { SettingsGroup } from "@/components/settings/settings-list";
 import { Chip } from "@/components/ui/chip";
 import type { AppearanceChange } from "@/lib/profile/settings-schema";
 import {
+  ACCENT_NAMES,
   ACCENTS,
   type Accent,
   COLOR_MODES,
@@ -24,13 +25,6 @@ import {
 } from "@/lib/theme/accents";
 import { cn } from "@/lib/utils";
 import { callAction } from "@/lib/workouts/call-action";
-
-const ACCENT_NAMES: Record<Accent, string> = {
-  ember: "Ember",
-  volt: "Volt",
-  gold: "Gold",
-  ice: "Ice",
-};
 
 const MODE_LABELS: Record<ColorMode, string> = {
   dark: "Dark",
@@ -93,7 +87,7 @@ export function ThemeSettings({
         <Column className="lg:gap-7">
           <SettingsGroup id="theme-title" title="THEME">
             <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
-              <fieldset className="flex gap-3">
+              <fieldset className="flex flex-wrap gap-2.5">
                 <legend className="sr-only">Accent colour</legend>
                 {ACCENTS.map((value) => (
                   <label

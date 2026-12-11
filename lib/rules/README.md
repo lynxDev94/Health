@@ -41,3 +41,8 @@ Business rules as pure TypeScript functions. Numbers the app shows (targets, str
   - `effective-list.ts`: a scheduled task counts as Next from its show-from day.
   - `focus.ts`: today's top 3 and the rest of Focus, and the Today card preview.
   - `lists.ts`: list counts, Waiting's follow-up state, Scheduled's week and month groups, grouping by project or tag, project stats (next actions, done, no next action).
+- `plan/`:
+  - `occurrences.ts`: an item's days in a range (daily, weekly on chosen weekdays, monthly with the 31st clamped, `repeat_until`), skipped and done days, the day's order.
+  - `month-grid.ts`: Monday-first weeks, each day's first colour, dots, past and today.
+  - `day-layout.ts`: the Day view's first hour and overlapping items side by side.
+  - `upcoming.ts`: the next 7 days (5 items) and the 14-day "Show more".

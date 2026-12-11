@@ -4,6 +4,15 @@ import { checkAccess } from "@/lib/auth/allowlist";
 import { displayNameFrom } from "@/lib/auth/display-name";
 import { rememberRefusedEmail } from "@/lib/auth/no-access-cookie";
 import { takePostLoginPath } from "@/lib/auth/post-login-cookie";
+import {
+  encodeSpacePrefs,
+  homeSpace,
+  normalizeSpacePrefs,
+  SPACE_COOKIE,
+  SPACE_COOKIE_MAX_AGE,
+  SPACE_PREFS_COOKIE,
+  spaceById,
+} from "@/lib/spaces/spaces";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -45,7 +54,44 @@ export async function GET(request: NextRequest) {
     );
   if (profileError) return redirectTo(origin, "/login?error=1");
 
-  return redirectTo(origin, next);
+  return openHomeSpace(request, supabase, user.id, next);
+}
+
+/**
+ * After sign-in, "/" means the user's home space (their start space, or the space used
+ * last while it is on); a deep link stays as it is. Also stores this device's copy of
+ * their spaces for proxy.ts. A failed read keeps the plain redirect.
+ */
+async function openHomeSpace(
+  request: NextRequest,
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  next: string,
+) {
+  const { data } = await supabase
+    .from("profiles")
+    .select("enabled_spaces, start_space")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) return redirectTo(request.nextUrl.origin, next);
+
+  const prefs = normalizeSpacePrefs({
+    enabled: data.enabled_spaces,
+    start: data.start_space,
+  });
+  const target =
+    next === "/"
+      ? spaceById(homeSpace(prefs, request.cookies.get(SPACE_COOKIE)?.value))
+          .root
+      : next;
+  const response = redirectTo(request.nextUrl.origin, target);
+  response.cookies.set(SPACE_PREFS_COOKIE, encodeSpacePrefs(prefs), {
+    path: "/",
+    maxAge: SPACE_COOKIE_MAX_AGE,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+  });
+  return response;
 }
 
 function redirectTo(origin: string, path: string) {

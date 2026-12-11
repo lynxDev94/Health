@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { CameraIcon, PlusIcon } from "@/components/icons";
 import { openCaptureSheet } from "@/components/life/capture-sheet";
+import { openPlanSheet } from "@/components/plan/plan-sheet";
 import { spaceOfPath } from "@/lib/spaces/spaces";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,10 @@ import {
   MONEY_HISTORY,
   MONEY_HOME,
   type NavItem,
+  PLAN_CALENDAR,
+  PLAN_COACH,
+  PLAN_DAY,
+  PLAN_TODAY,
   TODAY,
   TRAIN,
 } from "./nav-items";
@@ -44,10 +49,15 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
             [MONEY_HOME, MONEY_HISTORY],
             [MONEY_CHARTS, MONEY_GOALS],
           ]
-        : [
-            [TODAY, TRAIN],
-            [COACH, CALENDAR],
-          ];
+        : space === "plan"
+          ? [
+              [PLAN_TODAY, PLAN_CALENDAR],
+              [PLAN_DAY, PLAN_COACH],
+            ]
+          : [
+              [TODAY, TRAIN],
+              [COACH, CALENDAR],
+            ];
 
   return (
     <nav
@@ -73,6 +83,17 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
                 <PlusIcon size={26} strokeWidth={2.2} />
               </CenterIcon>
               Capture
+            </button>
+          ) : space === "plan" ? (
+            <button
+              type="button"
+              onClick={() => openPlanSheet()}
+              className={CENTER_CLASS}
+            >
+              <CenterIcon>
+                <PlusIcon size={26} strokeWidth={2.2} />
+              </CenterIcon>
+              Add
             </button>
           ) : space === "money" ? (
             <Link href="/money/add" className={CENTER_CLASS}>

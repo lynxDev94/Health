@@ -1225,6 +1225,94 @@ export type Database = {
           },
         ];
       };
+      plan_items: {
+        Row: {
+          all_day: boolean;
+          color: string;
+          created_at: string;
+          date: string;
+          deleted_at: string | null;
+          end_time: string | null;
+          id: string;
+          note: string | null;
+          repeat_kind: string;
+          repeat_until: string | null;
+          repeat_weekdays: number[] | null;
+          start_time: string | null;
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          all_day?: boolean;
+          color: string;
+          created_at?: string;
+          date: string;
+          deleted_at?: string | null;
+          end_time?: string | null;
+          id?: string;
+          note?: string | null;
+          repeat_kind?: string;
+          repeat_until?: string | null;
+          repeat_weekdays?: number[] | null;
+          start_time?: string | null;
+          title: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          all_day?: boolean;
+          color?: string;
+          created_at?: string;
+          date?: string;
+          deleted_at?: string | null;
+          end_time?: string | null;
+          id?: string;
+          note?: string | null;
+          repeat_kind?: string;
+          repeat_until?: string | null;
+          repeat_weekdays?: number[] | null;
+          start_time?: string | null;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      plan_occurrences: {
+        Row: {
+          created_at: string;
+          day: string;
+          item_id: string;
+          state: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          day: string;
+          item_id: string;
+          state: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          day?: string;
+          item_id?: string;
+          state?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "plan_occurrences_item_id_user_id_fkey";
+            columns: ["item_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_items";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
       planned_sessions: {
         Row: {
           created_at: string;
@@ -1314,6 +1402,7 @@ export type Database = {
           created_at: string;
           day_start_hour: number;
           deficit_kcal: number;
+          enabled_spaces: string[];
           display_name: string | null;
           equipment: string[];
           goal_context: string | null;
@@ -1325,6 +1414,7 @@ export type Database = {
           onboarded_at: string | null;
           qualities: string[];
           sex: string | null;
+          start_space: string;
           theme: string;
           timezone: string;
           training_days: number | null;
@@ -1341,6 +1431,7 @@ export type Database = {
           created_at?: string;
           day_start_hour?: number;
           deficit_kcal?: number;
+          enabled_spaces?: string[];
           display_name?: string | null;
           equipment?: string[];
           goal_context?: string | null;
@@ -1352,6 +1443,7 @@ export type Database = {
           onboarded_at?: string | null;
           qualities?: string[];
           sex?: string | null;
+          start_space?: string;
           theme?: string;
           timezone?: string;
           training_days?: number | null;
@@ -1367,6 +1459,7 @@ export type Database = {
           created_at?: string;
           day_start_hour?: number;
           deficit_kcal?: number;
+          enabled_spaces?: string[];
           display_name?: string | null;
           equipment?: string[];
           goal_context?: string | null;
@@ -1378,6 +1471,7 @@ export type Database = {
           onboarded_at?: string | null;
           qualities?: string[];
           sex?: string | null;
+          start_space?: string;
           theme?: string;
           timezone?: string;
           training_days?: number | null;
@@ -2232,6 +2326,20 @@ export type Database = {
           p_start_date: string;
         };
         Returns: undefined;
+      };
+      plan_edit_one_day: {
+        Args: {
+          p_all_day: boolean;
+          p_color: string;
+          p_date: string;
+          p_day: string;
+          p_end_time?: string;
+          p_item_id: string;
+          p_note?: string;
+          p_start_time?: string;
+          p_title: string;
+        };
+        Returns: string;
       };
       move_missed_to_today: {
         Args: {

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import {
   SPACE_COOKIE,
   SPACE_COOKIE_MAX_AGE,
+  SPACE_PREFS_COOKIE,
   type SpaceId,
   spaceOfPath,
 } from "@/lib/spaces/spaces";
@@ -26,5 +27,22 @@ export function RememberSpace() {
     const space = spaceOfPath(pathname);
     if (space !== null) writeSpaceCookie(space);
   }, [pathname]);
+  return null;
+}
+
+/**
+ * Keeps this device's copy of the user's spaces (read by proxy.ts when the app opens) in
+ * step with the profile, e.g. after they were changed on another device.
+ */
+export function SpacePrefsCookie({ value }: { value: string }) {
+  useEffect(() => {
+    const current = document.cookie
+      .split("; ")
+      .find((part) => part.startsWith(`${SPACE_PREFS_COOKIE}=`))
+      ?.slice(SPACE_PREFS_COOKIE.length + 1);
+    if (current === value) return;
+    const secure = location.protocol === "https:" ? "; secure" : "";
+    document.cookie = `${SPACE_PREFS_COOKIE}=${value}; path=/; max-age=${SPACE_COOKIE_MAX_AGE}; samesite=lax${secure}`;
+  }, [value]);
   return null;
 }

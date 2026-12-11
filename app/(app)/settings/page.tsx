@@ -7,6 +7,7 @@ import {
   SettingsLink,
 } from "@/components/settings/settings-list";
 import { CoachAccessSetting } from "@/components/money/coach-access-setting";
+import { SpacesSetting } from "@/components/settings/spaces-setting";
 import { ThemeSettings } from "@/components/settings/theme-settings";
 import { DayStartSetting } from "@/components/settings/day-start-setting";
 import { TimeZoneSetting } from "@/components/settings/time-zone-setting";
@@ -28,6 +29,9 @@ export const metadata: Metadata = { title: "Settings · Health" };
 
 export default async function SettingsPage() {
   const user = await requireAppUser();
+  // Sections of a space that is off are hidden (its data is kept).
+  const on = (space: "health" | "life" | "money") =>
+    user.spaces.enabled.includes(space);
 
   return (
     <ThemeSettings
@@ -36,24 +40,29 @@ export default async function SettingsPage() {
       before={
         <>
           <AccountHeader user={user} />
-          <SettingsGroup id="goals-title" title="GOALS & TARGETS">
-            <Suspense fallback={<GoalLinks />}>
-              <GoalLinksWithSummaries user={user} />
-            </Suspense>
-          </SettingsGroup>
+          <SpacesSetting prefs={user.spaces} />
+          {on("health") ? (
+            <SettingsGroup id="goals-title" title="GOALS & TARGETS">
+              <Suspense fallback={<GoalLinks />}>
+                <GoalLinksWithSummaries user={user} />
+              </Suspense>
+            </SettingsGroup>
+          ) : null}
         </>
       }
       after={
         <>
-          <SettingsGroup id="life-title" title="LIFE">
-            <SettingsCard>
-              <SettingsLink
-                href="/settings/capture"
-                label="iPhone capture"
-                summary="Add to the inbox with Siri"
-              />
-            </SettingsCard>
-          </SettingsGroup>
+          {on("life") ? (
+            <SettingsGroup id="life-title" title="LIFE">
+              <SettingsCard>
+                <SettingsLink
+                  href="/settings/capture"
+                  label="iPhone capture"
+                  summary="Add to the inbox with Siri"
+                />
+              </SettingsCard>
+            </SettingsGroup>
+          ) : null}
           <SettingsGroup id="time-title" title="TIME">
             <SettingsCard>
               <TimeZoneSetting
@@ -63,9 +72,11 @@ export default async function SettingsPage() {
               <DayStartSetting hour={user.dayStartHour} />
             </SettingsCard>
           </SettingsGroup>
-          <Suspense fallback={null}>
-            <MoneySettingsGroup userId={user.id} />
-          </Suspense>
+          {on("money") ? (
+            <Suspense fallback={null}>
+              <MoneySettingsGroup userId={user.id} />
+            </Suspense>
+          ) : null}
           {/* POST only (see app/auth/signout/route.ts). */}
           <form
             action="/auth/signout"

@@ -4141,6 +4141,293 @@ exception when insufficient_privilege then null;
 end $$;
 reset role;
 
+-- 31. Plan: per-user spaces on the profile (at least one on, a start space that is on,
+--     the new accents) and plan items with their day marks. The partner (e5) has an
+--     item and a done day; a1 must not see, change or mark them. Field checks; no
+--     hard delete; plan_edit_one_day only on the caller's own live repeating item;
+--     outsider, spoofed email and anon get nothing.
+insert into public.plan_items (id, user_id, title, color, date, start_time, end_time,
+                               repeat_kind, repeat_weekdays)
+values ('00000000-0000-4000-8000-0000000031a1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner yoga', '#B28CFF', current_date, '10:00', '11:00', 'weekly', '{2,6}');
+insert into public.plan_occurrences (item_id, user_id, day, state)
+values ('00000000-0000-4000-8000-0000000031a1', '00000000-0000-4000-8000-0000000000e5',
+        current_date, 'done');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  n int; v_enabled text[]; v_start text; walk uuid; once uuid; copy uuid;
+  partner_item constant uuid := '00000000-0000-4000-8000-0000000031a1';
+begin
+  -- Existing profiles: Health, Life and Money on, Plan off, reopen where left off.
+  select enabled_spaces, start_space into v_enabled, v_start
+  from public.profiles where user_id = auth.uid();
+  if v_enabled <> '{health,life,money}' or v_start <> 'last' then
+    raise exception 'FAIL: profile space defaults are % / %', v_enabled, v_start;
+  end if;
+
+  update public.profiles set enabled_spaces = '{health,plan}', start_space = 'plan'
+  where user_id = auth.uid();
+  update public.profiles set theme = 'pink' where user_id = auth.uid();
+  update public.profiles set theme = 'purple' where user_id = auth.uid();
+  begin
+    update public.profiles set enabled_spaces = '{}' where user_id = auth.uid();
+    raise exception 'FAIL: every space turned off';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.profiles set enabled_spaces = '{health,budget}' where user_id = auth.uid();
+    raise exception 'FAIL: an unknown space';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.profiles set enabled_spaces = '{health}' where user_id = auth.uid();
+    raise exception 'FAIL: the start space (plan) turned off';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.profiles set start_space = 'money' where user_id = auth.uid();
+    raise exception 'FAIL: a start space that is off';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.profiles set theme = 'teal' where user_id = auth.uid();
+    raise exception 'FAIL: an unknown accent';
+  exception when check_violation then null;
+  end;
+  update public.profiles set enabled_spaces = '{health,life,money}', start_space = 'last'
+  where user_id = auth.uid();
+
+  -- Items: field checks.
+  insert into public.plan_items (title, color, date, start_time, end_time, repeat_kind)
+  values ('Walk', '#5BE08A', '2026-12-01', '07:30', '08:00', 'daily') returning id into walk;
+  insert into public.plan_items (title, color, date, all_day)
+  values ('Birthday', '#FF5FA2', '2026-12-16', true) returning id into once;
+  begin
+    insert into public.plan_items (title, color, date, all_day) values (' Padded', '#FF5FA2', current_date, true);
+    raise exception 'FAIL: an untrimmed title';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day) values (repeat('x', 81), '#FF5FA2', current_date, true);
+    raise exception 'FAIL: an 81-character title';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day) values ('Red', '#FF0000', current_date, true);
+    raise exception 'FAIL: a colour outside the palette';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day, start_time, end_time)
+    values ('X', '#FF5FA2', current_date, true, '10:00', '11:00');
+    raise exception 'FAIL: times on an all-day item';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, start_time, end_time)
+    values ('X', '#FF5FA2', current_date, '11:00', '10:00');
+    raise exception 'FAIL: an end before the start';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, start_time)
+    values ('X', '#FF5FA2', current_date, '11:00');
+    raise exception 'FAIL: a timed item without an end';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day, repeat_kind)
+    values ('X', '#FF5FA2', current_date, true, 'weekly');
+    raise exception 'FAIL: weekly without weekdays';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day, repeat_kind, repeat_weekdays)
+    values ('X', '#FF5FA2', current_date, true, 'weekly', '{8}');
+    raise exception 'FAIL: weekday 8';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day, repeat_kind, repeat_weekdays)
+    values ('X', '#FF5FA2', current_date, true, 'daily', '{1}');
+    raise exception 'FAIL: weekdays on a daily item';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day, repeat_kind, repeat_until)
+    values ('X', '#FF5FA2', '2026-12-10', true, 'daily', '2026-12-09');
+    raise exception 'FAIL: a repeat ending before it starts';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (title, color, date, all_day, repeat_until)
+    values ('X', '#FF5FA2', '2026-12-10', true, '2026-12-20');
+    raise exception 'FAIL: repeat_until on a one-off item';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.plan_items (user_id, title, color, date, all_day)
+    values ('00000000-0000-4000-8000-0000000000e5', 'X', '#FF5FA2', current_date, true);
+    raise exception 'FAIL: an item for the partner (user_id is not a client column)';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.plan_items set created_at = now() where id = walk;
+    raise exception 'FAIL: created_at as a client column';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.plan_items where id = once;
+    raise exception 'FAIL: a hard delete';
+  exception when insufficient_privilege then null;
+  end;
+  update public.plan_items set deleted_at = now() where id = once;
+  update public.plan_items set deleted_at = null where id = once;
+
+  -- The partner's item and day: invisible, unchangeable, not markable.
+  select count(*) into n from public.plan_items where id = partner_item;
+  if n <> 0 then raise exception 'FAIL: read the partner''s item'; end if;
+  select count(*) into n from public.plan_occurrences where item_id = partner_item;
+  if n <> 0 then raise exception 'FAIL: read the partner''s day marks'; end if;
+  update public.plan_items set title = 'Hacked', deleted_at = now() where id = partner_item;
+  update public.plan_occurrences set state = 'skipped' where item_id = partner_item;
+  delete from public.plan_occurrences where item_id = partner_item;
+  begin
+    insert into public.plan_occurrences (item_id, day, state)
+    values (partner_item, current_date + 1, 'skipped');
+    raise exception 'FAIL: a day mark on the partner''s item';
+  exception when foreign_key_violation then null;
+  end;
+  if public.plan_edit_one_day(partner_item, current_date, 'Hacked', '#FF5FA2', current_date, true) is not null then
+    raise exception 'FAIL: plan_edit_one_day on the partner''s item';
+  end if;
+
+  -- Day marks: done / skipped only, one per item and day.
+  insert into public.plan_occurrences (item_id, day, state) values (walk, '2026-12-02', 'done');
+  update public.plan_occurrences set state = 'skipped' where item_id = walk and day = '2026-12-02';
+  begin
+    insert into public.plan_occurrences (item_id, day, state) values (walk, '2026-12-02', 'done');
+    raise exception 'FAIL: two marks on one day';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.plan_occurrences (item_id, day, state) values (walk, '2026-12-03', 'maybe');
+    raise exception 'FAIL: an unknown day state';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.plan_occurrences set day = '2026-12-04' where item_id = walk;
+    raise exception 'FAIL: day as an updatable column';
+  exception when insufficient_privilege then null;
+  end;
+  delete from public.plan_occurrences where item_id = walk and day = '2026-12-02';
+
+  -- "Only this day": the day skipped and a one-off copy, in one go.
+  copy := public.plan_edit_one_day(walk, '2026-12-05', 'Late walk', '#5BE08A', '2026-12-05',
+                                   false, null, '19:00', '19:30');
+  if copy is null then raise exception 'FAIL: plan_edit_one_day on a1''s own item'; end if;
+  select count(*) into n from public.plan_occurrences
+  where item_id = walk and day = '2026-12-05' and state = 'skipped';
+  if n <> 1 then raise exception 'FAIL: the edited day was not skipped'; end if;
+  select count(*) into n from public.plan_items
+  where id = copy and repeat_kind = 'none' and start_time = '19:00' and title = 'Late walk';
+  if n <> 1 then raise exception 'FAIL: the one-off copy is wrong'; end if;
+  if public.plan_edit_one_day(walk, '2026-11-30', 'X', '#5BE08A', '2026-11-30', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day before the item starts';
+  end if;
+  if public.plan_edit_one_day(once, '2026-12-16', 'X', '#5BE08A', '2026-12-16', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day on a one-off item';
+  end if;
+  begin
+    perform public.plan_edit_one_day(walk, '2026-12-06', 'X', '#FF0000', '2026-12-06', true);
+    raise exception 'FAIL: plan_edit_one_day with a colour outside the palette';
+  exception when check_violation then null;
+  end;
+end $$;
+reset role;
+
+-- The partner's rows are untouched.
+do $$
+declare n int;
+begin
+  select count(*) into n from public.plan_items
+  where id = '00000000-0000-4000-8000-0000000031a1' and title = 'Partner yoga' and deleted_at is null;
+  if n <> 1 then raise exception 'FAIL: the partner''s item changed'; end if;
+  select count(*) into n from public.plan_occurrences
+  where item_id = '00000000-0000-4000-8000-0000000031a1' and state = 'done';
+  if n <> 1 then raise exception 'FAIL: the partner''s day mark changed'; end if;
+end $$;
+
+-- Spoofed email and outsider: no rows, no writes, no copies.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.plan_items;
+  if n <> 0 then raise exception 'FAIL: a spoofed email sees % plan items', n; end if;
+  begin
+    insert into public.plan_items (title, color, date, all_day) values ('X', '#FF5FA2', current_date, true);
+    raise exception 'FAIL: a spoofed email added a plan item';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.plan_items;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % plan items', n; end if;
+  select count(*) into n from public.plan_occurrences;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % day marks', n; end if;
+  begin
+    insert into public.plan_items (title, color, date, all_day) values ('X', '#FF5FA2', current_date, true);
+    raise exception 'FAIL: an outsider added a plan item';
+  exception when insufficient_privilege then null;
+  end;
+  if public.plan_edit_one_day('00000000-0000-4000-8000-0000000031a1', current_date, 'X',
+                              '#FF5FA2', current_date, true) is not null then
+    raise exception 'FAIL: an outsider used plan_edit_one_day';
+  end if;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.plan_items;
+    raise exception 'FAIL: anon can query plan_items';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.plan_occurrences;
+    raise exception 'FAIL: anon can query plan_occurrences';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.plan_edit_one_day(gen_random_uuid(), current_date, 'X', '#FF5FA2', current_date, true);
+    raise exception 'FAIL: anon can call plan_edit_one_day';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+do $$
+begin
+  if has_function_privilege('public',
+       'public.plan_edit_one_day(uuid, date, text, text, date, boolean, text, time, time)',
+       'execute') then
+    raise exception 'FAIL: PUBLIC can execute plan_edit_one_day';
+  end if;
+end $$;
+
 do $$ begin raise notice 'RLS check passed'; end $$;
 
 rollback;

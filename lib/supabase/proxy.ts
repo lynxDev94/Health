@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { APP_PATH_HEADER } from "@/lib/auth/app-path";
 import { isPublicPath } from "@/lib/auth/public-paths";
 
 import type { Database } from "./database.types";
@@ -27,7 +28,7 @@ export async function updateSession(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (isPublicPath(pathname) && !hasAuthCookie(request)) {
-    return NextResponse.next({ request });
+    return forwardRequest(request);
   }
 
   const { hasUser, response, cookieHeaders } = await resolveSession(request);
@@ -47,6 +48,13 @@ export async function updateSession(request: NextRequest) {
   return redirect;
 }
 
+/** Passes the request on, with the path it renders for requireAppUser(). */
+function forwardRequest(request: NextRequest): NextResponse {
+  const headers = new Headers(request.headers);
+  headers.set(APP_PATH_HEADER, request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers } });
+}
+
 function hasAuthCookie(request: NextRequest): boolean {
   return request.cookies
     .getAll()
@@ -56,7 +64,7 @@ function hasAuthCookie(request: NextRequest): boolean {
 async function resolveSession(request: NextRequest): Promise<SessionResult> {
   const result: SessionResult = {
     hasUser: false,
-    response: NextResponse.next({ request }),
+    response: forwardRequest(request),
     cookieHeaders: {},
   };
 
@@ -71,7 +79,7 @@ async function resolveSession(request: NextRequest): Promise<SessionResult> {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
-          result.response = NextResponse.next({ request });
+          result.response = forwardRequest(request);
           cookiesToSet.forEach(({ name, value, options }) =>
             result.response.cookies.set(name, value, options),
           );
