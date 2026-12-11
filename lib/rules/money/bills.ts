@@ -39,6 +39,11 @@ export function billFirstDue(dueDay: number, today: IsoDate): IsoDate {
     : dayInMonth(year, month + 1, dueDay);
 }
 
+/** The same month as `date`, on `dueDay` (the month's last day when shorter). */
+export function withDueDay(date: IsoDate, dueDay: number): IsoDate {
+  return dayInMonth(Number(date.slice(0, 4)), Number(date.slice(5, 7)), dueDay);
+}
+
 /** The due day after `due`: one, two or twelve months on, on `dueDay`. */
 export function billNextDue(
   due: IsoDate,

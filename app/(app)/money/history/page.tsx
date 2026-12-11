@@ -79,7 +79,7 @@ export default async function HistoryPage({
   const from = first === null ? null : (periods[first]?.startDate ?? null);
   const limit = HISTORY_LIMIT * (params.more + 1);
 
-  const [rows, totals] = await Promise.all([
+  const [fetched, totals] = await Promise.all([
     getMoneyHistory(user.id, {
       from,
       to: null,
@@ -87,12 +87,14 @@ export default async function HistoryPage({
       billsOnly,
       query,
       amountRange: amountSearchRange(query),
-      limit,
+      // One more than shown: tells whether there is more.
+      limit: limit + 1,
     }),
     // Period totals from the database: right even when the list is cut at `limit`.
     from && !billsOnly ? getPeriodSpend(from) : Promise.resolve(null),
   ]);
-  const hasMore = rows.length === limit;
+  const hasMore = fetched.length > limit;
+  const rows = fetched.slice(0, limit);
   const items = rows.map((row) => transactionItem(row, categories, user));
   const sections: Section[] =
     first === null

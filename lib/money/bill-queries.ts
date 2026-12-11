@@ -16,6 +16,8 @@ export type MoneyBill = {
   name: string;
   categoryId: string;
   dueDay: number;
+  /** the cycle the open task is for */
+  nextDue: IsoDate;
   repeat: BillRepeat;
   amountVaries: boolean;
   usualAmountCents: number | null;
@@ -38,6 +40,7 @@ const billRowSchema = z.object({
   name: z.string(),
   category_id: z.string(),
   due_day: z.number().int(),
+  next_due: z.string(),
   repeat: z.enum(["monthly", "every_2_months", "yearly"]),
   amount_varies: z.boolean(),
   usual_amount_cents: z.number().int().nullable(),
@@ -45,7 +48,7 @@ const billRowSchema = z.object({
 });
 
 const BILL_COLUMNS =
-  "id, name, category_id, due_day, repeat, amount_varies, usual_amount_cents, life_task_id";
+  "id, name, category_id, due_day, next_due, repeat, amount_varies, usual_amount_cents, life_task_id";
 
 /** The user's live bills by name, with their open task's due day. */
 export async function getMoneyBills(userId: string): Promise<MoneyBill[]> {
@@ -78,6 +81,7 @@ export async function getMoneyBills(userId: string): Promise<MoneyBill[]> {
     name: row.name,
     categoryId: row.category_id,
     dueDay: row.due_day,
+    nextDue: row.next_due,
     repeat: row.repeat,
     amountVaries: row.amount_varies,
     usualAmountCents: row.usual_amount_cents,

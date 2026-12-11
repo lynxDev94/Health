@@ -6,6 +6,7 @@ import { type FormEvent, useId, useState, useTransition } from "react";
 import { deleteBill, saveBill } from "@/app/(app)/money/bills/actions";
 import { Field, inputClass } from "@/components/ui/field";
 import { Sheet } from "@/components/workouts/sheet";
+import type { IsoDate } from "@/lib/dates/iso-date";
 import type { MoneyCategory } from "@/lib/money/categories";
 import {
   BILL_NAME_MAX,
@@ -14,43 +15,58 @@ import {
   type BillRepeat,
   billScheduleLabel,
   ordinalDay,
+  withDueDay,
 } from "@/lib/rules/money/bills";
 import { cn } from "@/lib/utils";
 
-import { MoneyLabel } from "./money-header";
+import { FreshOnReturn } from "./fresh-on-return";
+import { MoneyLabel } from "./money-label";
 import { ColorDot, pillClass } from "./pill";
 
 export type BillFormValues = {
   name: string;
   categoryId: string | null;
   dueDay: number;
+  /** the day the next payment is due (the open task's cycle) */
+  nextDue: IsoDate;
   repeat: BillRepeat;
   amountVaries: boolean;
   usualAmount: string;
 };
 
-type FieldName = "name" | "categoryId" | "usualAmount";
+type FieldName = "name" | "categoryId" | "nextDue" | "usualAmount";
 
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 
 /**
  * New bill / edit bill (24b). Saving creates (or keeps) the Life task "Pay <name>";
- * `taskId` turns an existing task into the bill's task instead.
+ * `taskId` turns an existing task into the bill's task instead. Starts fresh on every
+ * visit (Next keeps a left screen mounted).
  */
-export function BillForm({
-  billId = null,
-  taskId = null,
-  initial,
-  categories,
-  doneHref,
-}: {
+export function BillForm(props: BillFormProps) {
+  return (
+    <FreshOnReturn>
+      <BillFormFields {...props} />
+    </FreshOnReturn>
+  );
+}
+
+type BillFormProps = {
   billId?: string | null;
   taskId?: string | null;
   initial: BillFormValues;
   categories: readonly MoneyCategory[];
   /** where Save and Delete go; null: back to where the form was opened from */
   doneHref: string | null;
-}) {
+};
+
+function BillFormFields({
+  billId = null,
+  taskId = null,
+  initial,
+  categories,
+  doneHref,
+}: BillFormProps) {
   const id = useId();
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -151,7 +167,15 @@ export function BillForm({
             <select
               id={`${id}-day`}
               value={values.dueDay}
-              onChange={(event) => set("dueDay", Number(event.target.value))}
+              onChange={(event) => {
+                const day = Number(event.target.value);
+                // The next due day moves to the new day within its month.
+                setValues((current) => ({
+                  ...current,
+                  dueDay: day,
+                  nextDue: withDueDay(current.nextDue, day),
+                }));
+              }}
               className={inputClass}
             >
               {DAYS.map((day) => (
@@ -178,6 +202,31 @@ export function BillForm({
             </select>
           </Field>
         </div>
+
+        <Field
+          label="NEXT DUE"
+          htmlFor={`${id}-next`}
+          error={fieldError("nextDue")}
+        >
+          <input
+            id={`${id}-next`}
+            type="date"
+            required
+            value={values.nextDue}
+            onChange={(event) => {
+              const date = event.target.value;
+              if (!date) return;
+              // Picking a day picks the due day too.
+              setValues((current) => ({
+                ...current,
+                nextDue: date,
+                dueDay: Number(date.slice(8, 10)),
+              }));
+            }}
+            aria-invalid={fieldError("nextDue") ? true : undefined}
+            className={inputClass}
+          />
+        </Field>
 
         <div className="flex min-h-14 items-center gap-3 rounded-[14px] bg-muted px-3.5 py-2">
           <span className="flex flex-1 flex-col">
@@ -243,7 +292,9 @@ export function BillForm({
         </p>
 
         {error &&
-        !["name", "categoryId", "usualAmount"].includes(error.field ?? "") ? (
+        !["name", "categoryId", "nextDue", "usualAmount"].includes(
+          error.field ?? "",
+        ) ? (
           <p role="alert" className="text-sm text-destructive">
             {error.message}
           </p>

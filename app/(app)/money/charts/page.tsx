@@ -87,7 +87,9 @@ export default async function MoneyChartsPage({
           <p className="rounded-[20px] bg-surface p-4 text-sm text-muted-foreground">
             {params.range === "year"
               ? "Nothing spent in the last 12 months."
-              : "Not enough finished periods yet for this view."}
+              : params.range === "last" && overview.finishedPeriods > 0
+                ? "Nothing spent in the last period."
+                : "Not enough finished periods yet for this view."}
           </p>
         ) : (
           <>

@@ -33,6 +33,7 @@ export default async function EditBillPage({
           name: bill.name,
           categoryId: bill.categoryId,
           dueDay: bill.dueDay,
+          nextDue: bill.nextDue,
           repeat: bill.repeat,
           amountVaries: bill.amountVaries,
           usualAmount:

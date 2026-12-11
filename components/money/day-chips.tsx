@@ -8,7 +8,7 @@ import { addDays } from "@/lib/dates/iso-date-math";
 import { whenLabel } from "@/lib/money/format";
 import { cn } from "@/lib/utils";
 
-import { MoneyLabel } from "./money-header";
+import { MoneyLabel } from "./money-label";
 import { pillClass } from "./pill";
 
 /**

@@ -238,6 +238,22 @@ function TaskForm({
     });
   }
 
+  /** "This is a bill": keep the edits made so far, then leave for New bill. */
+  async function saveBeforeLeaving(): Promise<boolean> {
+    setError(null);
+    if (badSchedule(edit)) {
+      keepPreviousList();
+      return false;
+    }
+    const result = await updateTask(task.id, edit);
+    if (!result.ok) {
+      setError(result.error);
+      return false;
+    }
+    onDone();
+    return true;
+  }
+
   function convert() {
     setError(null);
     startTransition(async () => {
@@ -332,7 +348,11 @@ function TaskForm({
         </button>
       </div>
       {task.completedAt === null ? (
-        <TaskBillSwitch taskId={task.id} onLeave={onDone} />
+        <TaskBillSwitch
+          taskId={task.id}
+          billId={task.billId}
+          onLeave={saveBeforeLeaving}
+        />
       ) : null}
 
       <div className="flex flex-col divide-y divide-border rounded-[14px] bg-muted">

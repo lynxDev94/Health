@@ -357,7 +357,8 @@ export function WorthKnowing({
   );
 }
 
-const NEUTRAL = "#A3A6AB";
+/** A category deleted since: the muted text colour. */
+const NEUTRAL = "var(--muted-foreground)";
 
 function insightRow(
   insight: Insight,

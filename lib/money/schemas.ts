@@ -110,6 +110,8 @@ export const billSchema = z.object({
     ),
   categoryId: z.uuid("Pick a category."),
   dueDay: z.number().int().min(1).max(31),
+  /** the cycle the bill's open task is for */
+  nextDue: isoDateSchema,
   repeat: z.enum(["monthly", "every_2_months", "yearly"]),
   amountVaries: z.boolean(),
   /** "" = none */
@@ -142,4 +144,5 @@ export const billUndoSchema = z.object({
   expenseId: z.uuid().nullable(),
   paidTaskId: z.uuid(),
   nextTaskId: z.uuid(),
+  paidDue: isoDateSchema,
 });

@@ -33,6 +33,8 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 /** money_bill_task_guard: a bill's task is ticked by paying the bill ("How much?"). */
 const BILL_TASK = "MB001";
+/** money_bill_task_guard: a paid bill task can't be reopened while a newer one is open. */
+const BILL_PAID = "MB002";
 const PAY_IN_MONEY = "This task pays a bill: pay it in Money.";
 
 const taskIdSchema = z.uuid();
@@ -140,6 +142,12 @@ export async function reopenTask(
     p_task_id: id.data,
     p_remove_next: options.undo === true,
   });
+  if (error?.code === BILL_PAID)
+    return {
+      ok: false,
+      error:
+        "This bill is paid. To change it, edit or delete the payment in Money.",
+    };
   if (error) return { ok: false, error: SAVE_FAILED };
 
   refresh();

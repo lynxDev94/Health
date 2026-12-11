@@ -85,6 +85,7 @@ as $$
   where t.user_id = (select auth.uid())
     and t.deleted_at is null
     and t.kind = 'expense'
+    and t.bill_id is null
     and t.note is not null
     and btrim(t.note) <> ''
     and t.occurred_on >= p_from
@@ -96,7 +97,9 @@ $$;
 create table public.money_bills (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  name text not null check (name = btrim(name) and char_length(name) between 1 and 60),
+  name text not null check (
+    name = btrim(name) and char_length(name) between 1 and 60 and name !~ '[[:cntrl:]]'
+  ),
   category_id uuid not null,
   -- the 31st means the month's last day in shorter months
   due_day smallint not null check (due_day between 1 and 31),
@@ -106,13 +109,23 @@ create table public.money_bills (
   usual_amount_cents integer check (usual_amount_cents between 1 and 100000000),
   -- the bill's open "Pay …" task; null after it was deleted in Life
   life_task_id uuid,
+  -- the cycle the open task is for (the task's own day can be moved in Life)
+  next_due date not null,
+  -- the task deleted in Life, linked again if it is restored (Undo)
+  released_task_id uuid,
+  -- the task of the last payment: it can't be reopened while a newer task is open
+  last_paid_task_id uuid,
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, user_id),
   foreign key (category_id, user_id) references public.money_categories (id, user_id),
   foreign key (life_task_id, user_id)
-    references public.life_tasks (id, user_id) on delete set null (life_task_id)
+    references public.life_tasks (id, user_id) on delete set null (life_task_id),
+  foreign key (released_task_id, user_id)
+    references public.life_tasks (id, user_id) on delete set null (released_task_id),
+  foreign key (last_paid_task_id, user_id)
+    references public.life_tasks (id, user_id) on delete set null (last_paid_task_id)
 );
 
 create index money_bills_user_idx on public.money_bills (user_id) where deleted_at is null;
@@ -151,7 +164,7 @@ immutable
 set search_path = ''
 as $$
   with target as (
-    select (date_trunc('month', p_due)
+    select (date_trunc('month', p_due::timestamp)
       + make_interval(months => case p_repeat
           when 'monthly' then 1 when 'every_2_months' then 2 else 12 end))::date as first_day
   )
@@ -165,38 +178,60 @@ $$;
 -- A bill's task appears in Life a few days before it is due.
 -- (show_from = due - 5; a Scheduled task counts as Next from that day.)
 
--- A bill's open task: refuse completing it outside money_pay_bill (MB001, the app asks
--- "How much?"), and let go of the bill when the task is deleted in Life.
+-- A bill's tasks in Life:
+--   completing its open task outside money_pay_bill is refused (MB001: the app asks
+--   "How much?");
+--   reopening its last paid task while a newer one is open is refused (MB002: Undo the
+--   payment instead, or the bill would have two open tasks);
+--   deleting the open task lets go of the bill, and restoring it (Undo) links it again.
+-- money_pay_bill / money_unpay_bill set money.paying_bill to the task they change.
 create function public.money_bill_task_guard()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_paying text := coalesce(current_setting('money.paying_bill', true), '');
 begin
   if old.completed_at is null and new.completed_at is not null
-    and coalesce(current_setting('money.paying_bill', true), '') = ''
+    and v_paying <> new.id::text
     and exists (
       select 1 from public.money_bills
       where life_task_id = new.id and user_id = new.user_id and deleted_at is null
     ) then
     raise exception 'a bill''s task is completed by paying the bill' using errcode = 'MB001';
   end if;
+  if old.completed_at is not null and new.completed_at is null
+    and v_paying <> new.id::text
+    and exists (
+      select 1 from public.money_bills
+      where last_paid_task_id = new.id and user_id = new.user_id and deleted_at is null
+        and life_task_id is distinct from new.id
+    ) then
+    raise exception 'a paid bill task is reopened by undoing the payment' using errcode = 'MB002';
+  end if;
   if old.deleted_at is null and new.deleted_at is not null then
-    update public.money_bills set life_task_id = null
-    where life_task_id = new.id and user_id = new.user_id;
+    update public.money_bills set life_task_id = null, released_task_id = new.id
+    where life_task_id = new.id and user_id = new.user_id and deleted_at is null;
+  elsif old.deleted_at is not null and new.deleted_at is null then
+    update public.money_bills set life_task_id = new.id, released_task_id = null
+    where released_task_id = new.id and user_id = new.user_id and deleted_at is null
+      and life_task_id is null;
   end if;
   return new;
 end;
 $$;
+
 create trigger money_bill_task_guard
   before update of completed_at, deleted_at on public.life_tasks
   for each row execute function public.money_bill_task_guard();
 
--- Create (p_bill_id null) or edit a bill. A new bill gets its task: a new "Pay <name>"
--- due on p_first_due, or the existing task p_task_id ("This is a bill" in Life), which
--- then stops repeating on its own and is due on p_first_due. Editing renames a task
--- still called "Pay <old name>", and makes a task again if the old one was deleted.
+-- Create (p_bill_id null) or edit a bill. p_next_due is the cycle the open task is for.
+-- A new bill gets its task: a new "Pay <name>" due on p_next_due, or the existing task
+-- p_task_id ("This is a bill" in Life), which then stops repeating on its own. Editing
+-- renames a task still called "Pay <old name>", moves the open task to a new p_next_due,
+-- and makes a task again if the old one was deleted.
 create function public.money_save_bill(
   p_bill_id uuid,
   p_name text,
@@ -205,7 +240,7 @@ create function public.money_save_bill(
   p_repeat text,
   p_amount_varies boolean,
   p_usual_amount_cents integer,
-  p_first_due date,
+  p_next_due date,
   p_task_id uuid default null
 )
 returns uuid
@@ -222,28 +257,28 @@ begin
   if v_user_id is null or not public.is_allowed() then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
+  if p_next_due is null
+    or p_next_due < current_date - 400 or p_next_due > current_date + 400 then
+    raise exception 'next due day out of range' using errcode = 'invalid_parameter_value';
+  end if;
   if not exists (
     select 1 from public.money_categories
     where id = p_category_id and user_id = v_user_id and deleted_at is null
   ) then
     raise exception 'category not found' using errcode = 'no_data_found';
   end if;
-  if p_first_due is not null
-    and (p_first_due < current_date - 400 or p_first_due > current_date + 400) then
-    raise exception 'first due day out of range' using errcode = 'invalid_parameter_value';
-  end if;
+  -- One save at a time per user, so two at once can't pass the cap together.
+  perform pg_advisory_xact_lock(hashtextextended('money_bills:' || v_user_id::text, 0));
 
   if p_bill_id is null then
     if (select count(*) from public.money_bills
         where user_id = v_user_id and deleted_at is null) >= 50 then
-      raise exception 'up to 50 bills' using errcode = 'invalid_parameter_value';
-    end if;
-    if p_first_due is null then
-      raise exception 'first due day required' using errcode = 'invalid_parameter_value';
+      raise exception 'up to 50 bills' using errcode = 'MB003';
     end if;
     if p_task_id is not null then
       update public.life_tasks
-      set due_date = p_first_due,
+      set due_date = p_next_due,
+          show_from = case when list = 'scheduled' then p_next_due - 5 else show_from end,
           repeat_kind = null, repeat_weekdays = null,
           repeat_month_day = null, repeat_every_days = null
       where id = p_task_id and user_id = v_user_id
@@ -254,15 +289,15 @@ begin
       end if;
     else
       insert into public.life_tasks (user_id, title, list, show_from, due_date)
-      values (v_user_id, 'Pay ' || v_name, 'scheduled', p_first_due - 5, p_first_due)
+      values (v_user_id, 'Pay ' || v_name, 'scheduled', p_next_due - 5, p_next_due)
       returning id into v_task_id;
     end if;
     insert into public.money_bills (
       user_id, name, category_id, due_day, repeat, amount_varies, usual_amount_cents,
-      life_task_id
+      life_task_id, next_due
     ) values (
       v_user_id, v_name, p_category_id, p_due_day, p_repeat, p_amount_varies,
-      p_usual_amount_cents, v_task_id
+      p_usual_amount_cents, v_task_id, p_next_due
     ) returning id into p_bill_id;
     return p_bill_id;
   end if;
@@ -275,37 +310,25 @@ begin
   end if;
   v_task_id := v_bill.life_task_id;
   if v_task_id is null then
-    if p_first_due is null then
-      raise exception 'first due day required' using errcode = 'invalid_parameter_value';
-    end if;
     insert into public.life_tasks (user_id, title, list, show_from, due_date)
-    values (v_user_id, 'Pay ' || v_name, 'scheduled', p_first_due - 5, p_first_due)
+    values (v_user_id, 'Pay ' || v_name, 'scheduled', p_next_due - 5, p_next_due)
     returning id into v_task_id;
   else
     if v_name <> v_bill.name then
       update public.life_tasks set title = 'Pay ' || v_name
       where id = v_task_id and user_id = v_user_id and title = 'Pay ' || v_bill.name;
     end if;
-    -- A new due day moves the open task within its month.
-    if p_due_day <> v_bill.due_day then
-      update public.life_tasks t
-      set due_date = d.due, show_from = d.due - 5
-      from (
-        select make_date(
-          extract(year from due_date)::int, extract(month from due_date)::int,
-          least(p_due_day, extract(day from
-            date_trunc('month', due_date) + interval '1 month - 1 day')::int)
-        ) as due
-        from public.life_tasks
-        where id = v_task_id and due_date is not null
-      ) d
-      where t.id = v_task_id and t.user_id = v_user_id and t.completed_at is null;
+    if p_next_due <> v_bill.next_due then
+      update public.life_tasks
+      set due_date = p_next_due,
+          show_from = case when list = 'scheduled' then p_next_due - 5 else show_from end
+      where id = v_task_id and user_id = v_user_id and completed_at is null;
     end if;
   end if;
   update public.money_bills
   set name = v_name, category_id = p_category_id, due_day = p_due_day, repeat = p_repeat,
       amount_varies = p_amount_varies, usual_amount_cents = p_usual_amount_cents,
-      life_task_id = v_task_id
+      life_task_id = v_task_id, next_due = p_next_due, released_task_id = null
   where id = p_bill_id;
   return p_bill_id;
 end;
@@ -331,7 +354,8 @@ begin
   if not found then
     raise exception 'bill not found' using errcode = 'no_data_found';
   end if;
-  update public.money_bills set deleted_at = now(), life_task_id = null
+  update public.money_bills
+  set deleted_at = now(), life_task_id = null, released_task_id = null
   where id = p_bill_id;
   if p_delete_task and v_task_id is not null then
     update public.life_tasks set deleted_at = now()
@@ -340,15 +364,16 @@ begin
 end;
 $$;
 
--- Pay a bill: the expense (none when p_amount_cents is null: "Skip this time"), its task
--- completed, and the next "Pay …" task on the next due day after this one (moved on
--- past the payment day when paid very late). Returns what Undo (money_unpay_bill) needs.
+-- Pay a bill's current cycle: the expense (none when p_amount_cents is null: "Skip this
+-- time"), its task completed, and the next "Pay …" task one cycle on from the bill's
+-- next_due (not from the task's day, which may have been moved in Life). A bill paid
+-- several cycles late asks once per cycle. Returns what Undo (money_unpay_bill) needs.
 create function public.money_pay_bill(
   p_bill_id uuid,
   p_amount_cents integer,
   p_paid_on date
 )
-returns table (expense_id uuid, paid_task_id uuid, next_task_id uuid)
+returns table (expense_id uuid, paid_task_id uuid, next_task_id uuid, paid_due date)
 language plpgsql
 security definer
 set search_path = ''
@@ -390,35 +415,33 @@ begin
     ) returning id into v_expense_id;
   end if;
 
-  perform set_config('money.paying_bill', v_bill.id::text, true);
+  perform set_config('money.paying_bill', v_task.id::text, true);
   update public.life_tasks set completed_at = now() where id = v_task.id;
   perform set_config('money.paying_bill', '', true);
 
-  v_next := public.money_bill_next_due(
-    coalesce(v_task.due_date, p_paid_on), v_bill.due_day, v_bill.repeat
-  );
-  while v_next <= p_paid_on loop
-    v_next := public.money_bill_next_due(v_next, v_bill.due_day, v_bill.repeat);
-  end loop;
+  v_next := public.money_bill_next_due(v_bill.next_due, v_bill.due_day, v_bill.repeat);
   insert into public.life_tasks (
     user_id, title, notes, project_id, list, show_from, due_date, sort_order
   ) values (
     v_user_id, v_task.title, v_task.notes, v_task.project_id, 'scheduled', v_next - 5,
     v_next, v_task.sort_order
   ) returning id into v_next_task_id;
-  update public.money_bills set life_task_id = v_next_task_id where id = v_bill.id;
-
-  return query select v_expense_id, v_task.id, v_next_task_id;
+  update public.money_bills
+  set life_task_id = v_next_task_id, next_due = v_next, last_paid_task_id = v_task.id
+  where id = v_bill.id;
+  return query select v_expense_id, v_task.id, v_next_task_id, v_bill.next_due;
 end;
 $$;
 
--- Undo of money_pay_bill: removes the next task (if still untouched and open) and the
--- expense, and reopens the paid task as the bill's task.
+-- Undo of money_pay_bill, within 15 minutes and while the bill is as the payment left
+-- it: removes the next task and the expense, reopens the paid task (without its top 3
+-- rank if another task took it) and puts the cycle back.
 create function public.money_unpay_bill(
   p_bill_id uuid,
   p_expense_id uuid,
   p_paid_task_id uuid,
-  p_next_task_id uuid
+  p_next_task_id uuid,
+  p_paid_due date
 )
 returns void
 language plpgsql
@@ -427,29 +450,51 @@ set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
+  v_bill public.money_bills%rowtype;
+  v_rank smallint;
+  v_date date;
 begin
   if v_user_id is null or not public.is_allowed() then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
-  perform 1 from public.money_bills
+  select * into v_bill from public.money_bills
   where id = p_bill_id and user_id = v_user_id and deleted_at is null
-    and life_task_id = p_next_task_id
+    and life_task_id = p_next_task_id and last_paid_task_id = p_paid_task_id
   for update;
-  if not found then
+  if not found
+    or p_paid_due is null
+    or public.money_bill_next_due(p_paid_due, v_bill.due_day, v_bill.repeat)
+       <> v_bill.next_due then
     raise exception 'nothing to undo' using errcode = 'no_data_found';
   end if;
   perform 1 from public.life_tasks
-  where id = p_paid_task_id and user_id = v_user_id and completed_at is not null
-    and deleted_at is null;
+  where id = p_paid_task_id and user_id = v_user_id and deleted_at is null
+    and completed_at > now() - interval '15 minutes';
   if not found then
     raise exception 'nothing to undo' using errcode = 'no_data_found';
   end if;
 
   delete from public.life_tasks
   where id = p_next_task_id and user_id = v_user_id and completed_at is null;
-  update public.life_tasks set completed_at = null
+  perform set_config('money.paying_bill', p_paid_task_id::text, true);
+  select top3_rank, top3_date into v_rank, v_date
+  from public.life_tasks where id = p_paid_task_id;
+  if v_rank is not null and exists (
+    select 1 from public.life_tasks o
+    where o.user_id = v_user_id and o.id <> p_paid_task_id
+      and o.completed_at is null and o.deleted_at is null
+      and o.top3_rank = v_rank and o.top3_date = v_date
+  ) then
+    v_rank := null;
+    v_date := null;
+  end if;
+  update public.life_tasks
+  set completed_at = null, top3_rank = v_rank, top3_date = v_date
   where id = p_paid_task_id and user_id = v_user_id;
-  update public.money_bills set life_task_id = p_paid_task_id where id = p_bill_id;
+  perform set_config('money.paying_bill', '', true);
+  update public.money_bills
+  set life_task_id = p_paid_task_id, next_due = p_paid_due, last_paid_task_id = null
+  where id = p_bill_id;
   if p_expense_id is not null then
     delete from public.money_transactions
     where id = p_expense_id and user_id = v_user_id and bill_id = p_bill_id;
@@ -524,12 +569,12 @@ grant execute on function public.money_delete_bill(uuid, boolean) to authenticat
 revoke execute on function public.money_pay_bill(uuid, integer, date)
   from public, anon, authenticated, service_role;
 grant execute on function public.money_pay_bill(uuid, integer, date) to authenticated;
-revoke execute on function public.money_unpay_bill(uuid, uuid, uuid, uuid)
+revoke execute on function public.money_unpay_bill(uuid, uuid, uuid, uuid, date)
   from public, anon, authenticated, service_role;
-grant execute on function public.money_unpay_bill(uuid, uuid, uuid, uuid) to authenticated;
+grant execute on function public.money_unpay_bill(uuid, uuid, uuid, uuid, date) to authenticated;
 
 -- Migrations roll forward only. To undo while building:
---   drop function public.money_unpay_bill(uuid, uuid, uuid, uuid);
+--   drop function public.money_unpay_bill(uuid, uuid, uuid, uuid, date);
 --   drop function public.money_pay_bill(uuid, integer, date);
 --   drop function public.money_delete_bill(uuid, boolean);
 --   drop function public.money_save_bill(uuid, text, uuid, integer, text, boolean, integer, date, uuid);

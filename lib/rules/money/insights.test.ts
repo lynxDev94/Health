@@ -240,11 +240,13 @@ describe("worth knowing", () => {
     ).toBeNull();
   });
 
-  it("fastest-growing: the biggest rise vs the same days, at least 15 % and €10", () => {
+  it("fastest-growing: the biggest rise vs the same days, at least 15 % and €10, from a usual of €20", () => {
     const sameDays = spendTable([
       ...rows("food", [0, 10000, 10000, 10000, 0]),
       ...rows("fun", [0, 2000, 2000, 2000, 0]),
       ...rows("car", [0, 100, 100, 100, 0]),
+      // day 1: usual €2, now €14 (+600 %): too little to go on
+      ...rows("cafe", [0, 200, 200, 200, 0]),
     ]);
     const full = spendTable([
       ...rows("food", [0, 0, 0, 0, 14100]),
@@ -252,6 +254,7 @@ describe("worth knowing", () => {
       ...rows("fun", [0, 0, 0, 0, 3000]),
       // +900 % but €9 more
       ...rows("car", [0, 0, 0, 0, 1000]),
+      ...rows("cafe", [0, 0, 0, 0, 1400]),
     ]);
     expect(
       worthKnowing({
@@ -259,7 +262,7 @@ describe("worth knowing", () => {
         current: CURRENT,
         full,
         sameDays,
-        categoryIds: ["food", "fun", "car"],
+        categoryIds: ["food", "fun", "car", "cafe"],
         notes: noNotes,
       }),
     ).toEqual([{ kind: "fastest", categoryId: "fun", percent: 50 }]);

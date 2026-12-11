@@ -266,6 +266,8 @@ export function changeDirection(cents: number): "up" | "down" | "same" {
 
 /** A rise this big (and at least €10) makes "fastest-growing". */
 const GROWTH_MIN_CENTS = 1000;
+/** Below this usual amount (early in a period, a rare category) a rise is noise. */
+const GROWTH_MIN_USUAL_CENTS = 2000;
 /** Repeating charges: amounts within ±10 % of each other. */
 const REPEAT_TOLERANCE = 0.1;
 /** Consecutive periods with the same charge before it counts as repeating. */
@@ -332,7 +334,8 @@ function fastestGrowing(input: {
     for (let i = input.current - USUAL_PERIODS; i < input.current; i++)
       base += spentIn(input.sameDays, input.starts[i], categoryId);
     const usual = base / USUAL_PERIODS;
-    if (usual <= 0 || now - usual < GROWTH_MIN_CENTS) continue;
+    if (usual < GROWTH_MIN_USUAL_CENTS || now - usual < GROWTH_MIN_CENTS)
+      continue;
     const percent = Math.round(((now - usual) / usual) * 100);
     if (percent < UP_PERCENT) continue;
     if (!best || percent > best.percent) best = { categoryId, percent };

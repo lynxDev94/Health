@@ -4,17 +4,13 @@ import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
+import { addDays } from "@/lib/dates/iso-date-math";
 import { userToday } from "@/lib/dates/user-today";
-import {
-  type BillPrompt,
-  getBillPromptForTask,
-} from "@/lib/money/bill-queries";
 import {
   billPaymentSchema,
   billSchema,
   billUndoSchema,
 } from "@/lib/money/schemas";
-import { billFirstDue } from "@/lib/rules/money/bills";
 import { createClient } from "@/lib/supabase/server";
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
@@ -22,6 +18,11 @@ const INVALID = "Invalid request.";
 const NO_DATA_FOUND = "P0002";
 const UNIQUE_VIOLATION = "23505";
 const INVALID_PARAMETER = "22023";
+/** money_save_bill: up to 50 live bills. */
+const TOO_MANY_BILLS = "MB003";
+/** How far back a bill's next due day may be (an overdue bill turned into a bill). */
+const NEXT_DUE_PAST_DAYS = 60;
+const NEXT_DUE_AHEAD_DAYS = 400;
 
 /** A bill shows in Money (Home, History, Bills) and its task in Life and Today. */
 function refreshBills() {
@@ -44,6 +45,7 @@ export async function saveBill(input: {
   name: string;
   categoryId: string;
   dueDay: number;
+  nextDue: string;
   repeat: string;
   amountVaries: boolean;
   usualAmount: string;
@@ -63,6 +65,16 @@ export async function saveBill(input: {
     };
   }
   const bill = parsed.data;
+  const today = userToday(user);
+  if (
+    bill.nextDue < addDays(today, -NEXT_DUE_PAST_DAYS) ||
+    bill.nextDue > addDays(today, NEXT_DUE_AHEAD_DAYS)
+  )
+    return {
+      ok: false,
+      error: "Pick a day from the last two months to a year ahead.",
+      field: "nextDue",
+    };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("money_save_bill", {
@@ -74,14 +86,20 @@ export async function saveBill(input: {
     p_repeat: bill.repeat,
     p_amount_varies: bill.amountVaries,
     p_usual_amount_cents: bill.usualAmount,
-    p_first_due: billFirstDue(bill.dueDay, userToday(user)),
+    p_next_due: bill.nextDue,
   });
   if (error?.code === NO_DATA_FOUND)
     return { ok: false, error: "That bill, task or category was deleted." };
   if (error?.code === UNIQUE_VIOLATION)
     return { ok: false, error: "That task already pays a bill." };
-  if (error?.code === INVALID_PARAMETER)
+  if (error?.code === TOO_MANY_BILLS)
     return { ok: false, error: "You can keep up to 50 bills." };
+  if (error?.code === INVALID_PARAMETER)
+    return {
+      ok: false,
+      error: "Pick a day from the last two months to a year ahead.",
+      field: "nextDue",
+    };
   if (error || !data) return { ok: false, error: SAVE_FAILED };
   refreshBills();
   return { ok: true, billId: data };
@@ -153,6 +171,7 @@ export async function payBill(input: {
       expenseId: data.expense_id,
       paidTaskId: data.paid_task_id,
       nextTaskId: data.next_task_id,
+      paidDue: data.paid_due,
     },
   };
 }
@@ -168,18 +187,14 @@ export async function unpayBill(paid: PaidBill): Promise<BillActionResult> {
     p_expense_id: parsed.data.expenseId,
     p_paid_task_id: parsed.data.paidTaskId,
     p_next_task_id: parsed.data.nextTaskId,
+    p_paid_due: parsed.data.paidDue,
   });
   if (error?.code === NO_DATA_FOUND)
-    return { ok: false, error: "The next bill task changed since." };
+    return {
+      ok: false,
+      error: "Too late to undo: the bill changed since. Fix it in History.",
+    };
   if (error) return { ok: false, error: SAVE_FAILED };
   refreshBills();
   return { ok: true };
-}
-
-/** The bill a Life task pays (task sheet, Home card); null for a plain task. */
-export async function billForTask(taskId: string): Promise<BillPrompt | null> {
-  const user = await requireAppUser();
-  const id = z.uuid().safeParse(taskId);
-  if (!id.success) return null;
-  return getBillPromptForTask(user.id, id.data, userToday(user));
 }

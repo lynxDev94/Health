@@ -2,10 +2,9 @@
 
 import { Receipt } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 
-import { billForTask, deleteBill } from "@/app/(app)/money/bills/actions";
-import type { BillPrompt } from "@/lib/money/bill-queries";
+import { deleteBill } from "@/app/(app)/money/bills/actions";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,57 +13,45 @@ import { cn } from "@/lib/utils";
  */
 export function TaskBillSwitch({
   taskId,
+  billId: initialBillId,
   onLeave,
 }: {
   taskId: string;
-  /** closes the sheet before New bill opens */
-  onLeave: () => void;
+  billId: string | null;
+  /** saves the sheet's edits and closes it before New bill opens */
+  onLeave: () => Promise<boolean>;
 }) {
   const id = useId();
   const router = useRouter();
-  // undefined while loading
-  const [bill, setBill] = useState<BillPrompt | null | undefined>(undefined);
+  const [billId, setBillId] = useState(initialBillId);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    let current = true;
-    billForTask(taskId)
-      .then((found) => {
-        if (current) setBill(found);
-      })
-      .catch(() => {
-        if (current) setBill(null);
-      });
-    return () => {
-      current = false;
-    };
-  }, [taskId]);
-
   function toggle() {
-    if (bill === undefined || pending) return;
-    if (bill === null) {
-      onLeave();
-      router.push(`/money/bills/new?task=${taskId}`);
+    if (pending) return;
+    if (billId === null) {
+      startTransition(async () => {
+        if (await onLeave()) router.push(`/money/bills/new?task=${taskId}`);
+      });
       return;
     }
     setConfirming(true);
   }
 
   function stop() {
-    if (!bill) return;
+    if (!billId) return;
     setError(null);
     startTransition(async () => {
-      const result = await deleteBill(bill.billId, false);
+      const result = await deleteBill(billId, false);
       if (result.ok) {
-        setBill(null);
+        setBillId(null);
         setConfirming(false);
       } else setError(result.error);
     });
   }
 
-  const on = Boolean(bill);
+  const on = billId !== null;
   return (
     <div className="flex flex-col gap-2 rounded-[14px] bg-muted px-3.5 py-1.5">
       <div className="flex min-h-11 items-center gap-3">
@@ -82,7 +69,6 @@ export function TaskBillSwitch({
           aria-checked={on}
           aria-labelledby={`${id}-label`}
           aria-describedby={`${id}-hint`}
-          aria-busy={bill === undefined || undefined}
           onClick={toggle}
           className="flex h-11 w-15 items-center"
         >
@@ -90,7 +76,6 @@ export function TaskBillSwitch({
             className={cn(
               "flex h-7.5 w-13 items-center rounded-full p-0.75 transition-colors",
               on ? "justify-end bg-primary" : "bg-track",
-              bill === undefined && "opacity-50",
             )}
           >
             <span className="size-6 rounded-full bg-foreground" />

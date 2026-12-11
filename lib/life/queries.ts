@@ -36,6 +36,8 @@ export type LifeTask = FocusTask & {
   repeat: RepeatRule | null;
   /** checklist items in order */
   checklist: ChecklistItem[];
+  /** the Money bill this open task pays (ticking it asks "How much?") */
+  billId: string | null;
 };
 
 export type ChecklistItem = { id: string; text: string; done: boolean };
@@ -123,6 +125,7 @@ function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
     checklist: row.checklist
       .toSorted((a, b) => a.position - b.position)
       .map(({ id, text, done }) => ({ id, text, done })),
+    billId: null,
   };
 }
 
@@ -137,17 +140,33 @@ function parseTasks(data: unknown): LifeTask[] {
 export const getOpenLifeTasks = cache(
   async (userId: string): Promise<LifeTask[]> => {
     const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("life_tasks")
-      .select(TASK_COLUMNS)
-      .eq("user_id", userId)
-      .is("completed_at", null)
-      .is("deleted_at", null)
-      .order("sort_order")
-      .order("created_at")
-      .order("id");
-    if (error) throw new Error("Could not load tasks.");
-    return parseTasks(data);
+    const [{ data, error }, { data: bills, error: billsError }] =
+      await Promise.all([
+        supabase
+          .from("life_tasks")
+          .select(TASK_COLUMNS)
+          .eq("user_id", userId)
+          .is("completed_at", null)
+          .is("deleted_at", null)
+          .order("sort_order")
+          .order("created_at")
+          .order("id"),
+        // Bills' open tasks (up to 50), so the task sheet knows without asking.
+        supabase
+          .from("money_bills")
+          .select("id, life_task_id")
+          .eq("user_id", userId)
+          .is("deleted_at", null)
+          .not("life_task_id", "is", null),
+      ]);
+    if (error || billsError) throw new Error("Could not load tasks.");
+    const billByTask = new Map(
+      bills.map((bill) => [bill.life_task_id, bill.id] as const),
+    );
+    return parseTasks(data).map((task) => ({
+      ...task,
+      billId: billByTask.get(task.id) ?? null,
+    }));
   },
 );
 

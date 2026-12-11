@@ -4,7 +4,9 @@ import { z } from "zod";
 import { BillForm } from "@/components/money/bill-form";
 import { FlowHeader, MoneyColumn } from "@/components/money/money-header";
 import { requireAppUser } from "@/lib/auth/session";
+import { userToday } from "@/lib/dates/user-today";
 import { getMoneyCategories } from "@/lib/money/queries";
+import { billFirstDue } from "@/lib/rules/money/bills";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "New bill · Money" };
@@ -35,7 +37,9 @@ export default async function NewBillPage({
     openTask(user.id, typeof taskParam === "string" ? taskParam : undefined),
   ]);
   const name = task ? task.title.replace(/^pay\s+/i, "").slice(0, 60) : "";
-  const dueDay = task?.due_date ? Number(task.due_date.slice(8, 10)) : 1;
+  // A task keeps its own due day (an overdue one too); else the 1st coming up.
+  const nextDue = task?.due_date ?? billFirstDue(1, userToday(user));
+  const dueDay = Number(nextDue.slice(8, 10));
 
   return (
     <MoneyColumn>
@@ -50,6 +54,7 @@ export default async function NewBillPage({
           name,
           categoryId: null,
           dueDay,
+          nextDue,
           repeat: "monthly",
           amountVaries: true,
           usualAmount: "",

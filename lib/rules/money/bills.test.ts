@@ -7,6 +7,7 @@ import {
   billScheduleLabel,
   billsThisPeriod,
   ordinalDay,
+  withDueDay,
 } from "./bills";
 
 describe("bill due days", () => {
@@ -165,5 +166,13 @@ describe("bill labels", () => {
     expect(billScheduleLabel(15, "monthly")).toBe("15th monthly");
     expect(billScheduleLabel(1, "every_2_months")).toBe("1st every 2 months");
     expect(billScheduleLabel(31, "yearly")).toBe("31st yearly");
+  });
+});
+
+describe("withDueDay", () => {
+  it("keeps the month, clamps to its length", () => {
+    expect(withDueDay("2027-03-20", 5)).toBe("2027-03-05");
+    expect(withDueDay("2027-02-10", 31)).toBe("2027-02-28");
+    expect(withDueDay("2026-12-01", 31)).toBe("2026-12-31");
   });
 });

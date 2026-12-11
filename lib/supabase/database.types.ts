@@ -794,6 +794,9 @@ export type Database = {
           due_day: number;
           id: string;
           life_task_id: string | null;
+          last_paid_task_id: string | null;
+          next_due: string;
+          released_task_id: string | null;
           name: string;
           repeat: string;
           updated_at: string;
@@ -808,6 +811,9 @@ export type Database = {
           due_day: number;
           id?: string;
           life_task_id?: string | null;
+          last_paid_task_id?: string | null;
+          next_due: string;
+          released_task_id?: string | null;
           name: string;
           repeat: string;
           updated_at?: string;
@@ -822,6 +828,9 @@ export type Database = {
           due_day?: number;
           id?: string;
           life_task_id?: string | null;
+          last_paid_task_id?: string | null;
+          next_due?: string;
+          released_task_id?: string | null;
           name?: string;
           repeat?: string;
           updated_at?: string;
@@ -1860,6 +1869,7 @@ export type Database = {
         Returns: {
           expense_id: string | null;
           next_task_id: string;
+          paid_due: string;
           paid_task_id: string;
         }[];
       };
@@ -1894,7 +1904,7 @@ export type Database = {
           p_bill_id: string | null;
           p_category_id: string;
           p_due_day: number;
-          p_first_due: string | null;
+          p_next_due: string;
           p_name: string;
           p_repeat: string;
           p_task_id?: string | null;
@@ -1921,6 +1931,7 @@ export type Database = {
           p_bill_id: string;
           p_expense_id: string | null;
           p_next_task_id: string;
+          p_paid_due: string;
           p_paid_task_id: string;
         };
         Returns: undefined;

@@ -30,7 +30,11 @@ test.beforeEach(async ({ context, baseURL }) => {
   await skipTop3Prompt(context, baseURL);
 });
 
-/** The e2e user's day of the month (UTC, see supabase/tests/e2e_seed.sql). */
+/** The e2e user's today (UTC, see supabase/tests/e2e_seed.sql). */
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function todayDay(): number {
   return new Date().getUTCDate();
 }
@@ -56,7 +60,11 @@ test("new bill → Life tick → How much? → expense in History's Bills, with 
   await expect(page).toHaveURL(/\/money\/bills\/new$/);
   await visible(page.getByLabel("NAME")).fill("E2E Power");
   await page.getByRole("button", { name: "Utilities", exact: true }).click();
-  await visible(page.getByLabel("DUE DAY")).selectOption(String(todayDay()));
+  // Due today (picking the next due day sets the due day too).
+  await visible(page.getByLabel("NEXT DUE")).fill(today());
+  await expect(visible(page.getByLabel("DUE DAY"))).toHaveValue(
+    String(todayDay()),
+  );
   await visible(page.getByLabel("USUAL AMOUNT (€, OPTIONAL)")).fill("48");
   await expect(
     visible(
@@ -127,12 +135,15 @@ test("This is a bill: a Life task becomes a bill, Skip this time logs nothing", 
   await page.getByRole("button", { name: "Open: E2E bill Water" }).click();
   const taskSheet = page.getByRole("dialog", { name: "Task" });
   const toggle = taskSheet.getByRole("switch", { name: "This is a bill" });
-  await expect(toggle).not.toHaveAttribute("aria-busy", "true");
   await toggle.click();
   await expect(page).toHaveURL(/\/money\/bills\/new\?task=/);
   await expect(visible(page.getByLabel("NAME"))).toHaveValue("E2E bill Water");
   await page.getByRole("button", { name: "Utilities", exact: true }).click();
-  await visible(page.getByLabel("DUE DAY")).selectOption(String(todayDay()));
+  // Due today (picking the next due day sets the due day too).
+  await visible(page.getByLabel("NEXT DUE")).fill(today());
+  await expect(visible(page.getByLabel("DUE DAY"))).toHaveValue(
+    String(todayDay()),
+  );
   await page.getByRole("button", { name: "Save bill" }).click();
   await expect(page).toHaveURL(/\/life\/lists\/next$/);
 
