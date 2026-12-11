@@ -144,7 +144,7 @@ export const getPeriodSpend = cache(
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("money_period_spend", {
       p_from: from,
-      p_days: days,
+      p_days: days ?? undefined,
     });
     if (error) throw new Error("Could not load spending.");
     return z

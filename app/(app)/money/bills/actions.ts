@@ -11,6 +11,7 @@ import {
   billSchema,
   billUndoSchema,
 } from "@/lib/money/schemas";
+import { rpcArgs } from "@/lib/supabase/rpc-args";
 import { createClient } from "@/lib/supabase/server";
 
 const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
@@ -79,17 +80,23 @@ export async function saveBill(input: {
     };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("money_save_bill", {
-    p_bill_id: ids.data.billId,
-    p_task_id: ids.data.taskId,
-    p_name: bill.name,
-    p_category_id: bill.categoryId,
-    p_due_day: bill.dueDay,
-    p_repeat: bill.repeat,
-    p_amount_varies: bill.amountVaries,
-    p_usual_amount_cents: bill.usualAmount,
-    p_next_due: bill.nextDue,
-  });
+  const { data, error } = await supabase.rpc(
+    "money_save_bill",
+    rpcArgs<
+      "money_save_bill",
+      "p_bill_id" | "p_task_id" | "p_usual_amount_cents"
+    >({
+      p_bill_id: ids.data.billId,
+      p_task_id: ids.data.taskId,
+      p_name: bill.name,
+      p_category_id: bill.categoryId,
+      p_due_day: bill.dueDay,
+      p_repeat: bill.repeat,
+      p_amount_varies: bill.amountVaries,
+      p_usual_amount_cents: bill.usualAmount,
+      p_next_due: bill.nextDue,
+    }),
+  );
   if (error?.code === NO_DATA_FOUND)
     return { ok: false, error: "That bill, task or category was deleted." };
   if (error?.code === UNIQUE_VIOLATION)
@@ -157,12 +164,15 @@ export async function payBill(input: {
 
   const supabase = await createClient();
   const { data, error } = await supabase
-    .rpc("money_pay_bill", {
-      p_bill_id: parsed.data.billId,
-      p_due: parsed.data.due,
-      p_amount_cents: parsed.data.amount,
-      p_paid_on: parsed.data.paidOn,
-    })
+    .rpc(
+      "money_pay_bill",
+      rpcArgs<"money_pay_bill", "p_amount_cents">({
+        p_bill_id: parsed.data.billId,
+        p_due: parsed.data.due,
+        p_amount_cents: parsed.data.amount,
+        p_paid_on: parsed.data.paidOn,
+      }),
+    )
     .single();
   if (error?.code === NO_DATA_FOUND)
     return { ok: false, error: "That bill was paid or deleted." };
@@ -186,13 +196,16 @@ export async function unpayBill(paid: PaidBill): Promise<BillActionResult> {
   const parsed = billUndoSchema.safeParse(paid);
   if (!parsed.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("money_unpay_bill", {
-    p_bill_id: parsed.data.billId,
-    p_expense_id: parsed.data.expenseId,
-    p_paid_task_id: parsed.data.paidTaskId,
-    p_next_task_id: parsed.data.nextTaskId,
-    p_paid_due: parsed.data.paidDue,
-  });
+  const { error } = await supabase.rpc(
+    "money_unpay_bill",
+    rpcArgs<"money_unpay_bill", "p_expense_id">({
+      p_bill_id: parsed.data.billId,
+      p_expense_id: parsed.data.expenseId,
+      p_paid_task_id: parsed.data.paidTaskId,
+      p_next_task_id: parsed.data.nextTaskId,
+      p_paid_due: parsed.data.paidDue,
+    }),
+  );
   if (error?.code === NO_DATA_FOUND)
     return {
       ok: false,
