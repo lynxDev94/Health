@@ -83,7 +83,7 @@ export const startPeriodSchema = z.object({
 
 /** A deleted period, as its Undo puts it back. */
 export const periodSnapshotSchema = z.object({
-  startDate: isoDateSchema,
+  startDate: isoDateSchema.refine((date) => date >= "2000-01-01"),
   salaryCents: centsSchema(1),
   savingsCents: centsSchema(0),
 });

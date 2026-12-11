@@ -163,6 +163,24 @@ describe("salary date bounds", () => {
     });
   });
 
+  it("a single salary: anything up to today", () => {
+    expect(
+      salaryDateBounds([{ startDate: "2026-12-01" }], 0, "2026-12-11"),
+    ).toEqual({
+      min: null,
+      max: "2026-12-11",
+    });
+  });
+
+  it("next salary today: up to yesterday; previous yesterday: from today", () => {
+    const tight = [{ startDate: "2026-12-10" }, { startDate: "2026-12-11" }];
+    expect(salaryDateBounds(tight, 0, "2026-12-11").max).toBe("2026-12-10");
+    expect(salaryDateBounds(tight, 1, "2026-12-11")).toEqual({
+      min: "2026-12-11",
+      max: "2026-12-11",
+    });
+  });
+
   it("the first has no lower bound; the latest stops at today", () => {
     expect(salaryDateBounds(periods, 0, "2026-12-11")).toEqual({
       min: null,

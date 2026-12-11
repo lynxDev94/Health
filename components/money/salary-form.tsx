@@ -6,7 +6,6 @@ import { type FormEvent, useId, useState, useTransition } from "react";
 import {
   deletePeriod,
   type PeriodResult,
-  restorePeriod,
   startPeriod,
   updatePeriod,
 } from "@/app/(app)/money/actions";
@@ -25,6 +24,7 @@ import { DayChips } from "./day-chips";
 import { FreshOnReturn } from "./fresh-on-return";
 import { MoneyLabel } from "./money-header";
 import { Stepper } from "./pill";
+import { undoPeriodDelete } from "./undo-period";
 
 /** Savings move in €50 steps. */
 const SAVINGS_STEP_CENTS = 5000;
@@ -96,7 +96,10 @@ function SalaryFields({
         setError(result);
         return;
       }
-      router.push(existing ? "/money/history" : "/money");
+      // An edit replaces itself, so Back doesn't return to it (after a delete and Undo
+      // its id would be gone).
+      if (existing) router.replace("/money/history");
+      else router.push("/money");
       showMessageToast(existing ? "Salary saved" : "New period started");
     });
   }
@@ -110,10 +113,10 @@ function SalaryFields({
         setError({ ok: false, error: result.error });
         return;
       }
-      router.push("/money/history");
+      router.replace("/money/history");
       showUndoToast(
         `Deleted: Salary ${formatEuros(result.snapshot.salaryCents)}`,
-        () => restorePeriod(result.snapshot),
+        () => undoPeriodDelete(result.snapshot),
       );
     });
   }

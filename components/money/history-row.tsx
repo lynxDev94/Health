@@ -7,7 +7,6 @@ import { useState, useTransition } from "react";
 import {
   deletePeriod,
   deleteTransaction,
-  restorePeriod,
   restoreTransaction,
 } from "@/app/(app)/money/actions";
 import {
@@ -16,6 +15,8 @@ import {
   SwipeRow,
 } from "@/components/life/swipe-row";
 import { showMessageToast, showUndoToast } from "@/components/ui/undo-toast";
+
+import { undoPeriodDelete } from "./undo-period";
 
 /** What a row opens and deletes: an expense or income, or a salary (its period). */
 export type HistoryTarget =
@@ -36,7 +37,7 @@ export type HistoryRowView = {
 async function deleteTarget(
   target: HistoryTarget,
 ): Promise<
-  | { ok: true; undo: () => Promise<{ ok: boolean }> }
+  | { ok: true; undo: () => Promise<{ ok: boolean; undoError?: string }> }
   | { ok: false; error: string }
 > {
   if (target.kind === "transaction") {
@@ -47,7 +48,7 @@ async function deleteTarget(
   }
   const result = await deletePeriod(target.periodId);
   return result.ok
-    ? { ok: true, undo: () => restorePeriod(result.snapshot) }
+    ? { ok: true, undo: () => undoPeriodDelete(result.snapshot) }
     : result;
 }
 

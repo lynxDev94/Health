@@ -5,8 +5,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 /** Long enough to read and reach the button, short enough not to linger. */
 export const UNDO_TOAST_MS = 5000;
 
-/** What Undo runs; a result with ok: false shows "Couldn't undo" instead of failing silently. */
-type UndoAction = () => void | Promise<{ ok: boolean } | void>;
+/**
+ * What Undo runs; a result with ok: false shows "Couldn't undo" instead of failing
+ * silently, or `undoError` when the Undo knows a more useful reason.
+ */
+type UndoAction = () => void | Promise<{
+  ok: boolean;
+  undoError?: string;
+} | void>;
 
 type Toast = {
   id: number;
@@ -79,7 +85,9 @@ export function UndoToastHost() {
     if (result && !result.ok) {
       setCurrent({
         id: nextId++,
-        message: UNDO_FAILED,
+        message: result.undoError
+          ? `Couldn't undo: ${result.undoError}`
+          : UNDO_FAILED,
         undo: null,
         returnFocus: null,
       });

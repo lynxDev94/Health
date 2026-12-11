@@ -28,7 +28,8 @@ const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 const INVALID = "Invalid request.";
 const UNIQUE_VIOLATION = "23505";
 const NO_DATA_FOUND = "P0002";
-const CHECK_VIOLATION = "23514";
+/** money_update_period: the day isn't between the neighbouring salaries. */
+const OUTSIDE_NEIGHBOURS = "MP001";
 /** Live categories per user (reorder takes the whole list, up to 100). */
 const MAX_CATEGORIES = 50;
 /** Deleted transactions stay restorable (Undo) this long, then they are purged. */
@@ -186,7 +187,7 @@ export async function updatePeriod(
     p_salary_cents: parsed.salary,
     p_savings_cents: parsed.savingsCents,
   });
-  if (error?.code === CHECK_VIOLATION)
+  if (error?.code === OUTSIDE_NEIGHBOURS)
     return {
       ok: false,
       error: "Pick a day after the previous salary and before the next one.",
