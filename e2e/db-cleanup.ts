@@ -162,9 +162,9 @@ export async function clearLifeReview(weekStart: string): Promise<void> {
 }
 
 /**
- * Clears the e2e user's Money space, so setup starts fresh: transactions, periods and
- * settings are deleted; categories (never hard-deleted by their owner) are deleted
- * through money_delete_category, all but Other.
+ * Clears the e2e user's Money space, so setup starts fresh: transactions and settings
+ * are deleted; periods, goals and accounts (only soft-deleted by their owner) are
+ * deleted their way; categories through money_delete_category, all but Other.
  */
 export async function resetMoney(): Promise<void> {
   await asE2eUser(async (supabase) => {
@@ -188,9 +188,29 @@ export async function resetMoney(): Promise<void> {
       .delete()
       .or("title.like.Pay E2E%,title.like.E2E bill%");
     if (taskError) throw new Error(`E2E cleanup failed: ${taskError.message}`);
+    const { data: periods, error: periodsError } = await supabase
+      .from("money_periods")
+      .select("id");
+    if (periodsError)
+      throw new Error(`E2E cleanup failed: ${periodsError.message}`);
+    for (const period of periods) {
+      const { error: periodError } = await supabase.rpc("money_delete_period", {
+        p_period_id: period.id,
+      });
+      if (periodError)
+        throw new Error(`E2E cleanup failed: ${periodError.message}`);
+    }
+    const now = new Date().toISOString();
+    for (const table of ["money_goals", "money_accounts"] as const) {
+      const { error } = await supabase
+        .from(table)
+        .update({ deleted_at: now })
+        .is("deleted_at", null);
+      if (error) throw new Error(`E2E cleanup failed: ${error.message}`);
+    }
     for (const table of [
+      "money_goal_entries",
       "money_transactions",
-      "money_periods",
       "money_settings",
     ] as const) {
       const { error } = await supabase

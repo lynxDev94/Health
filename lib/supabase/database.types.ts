@@ -785,6 +785,65 @@ export type Database = {
           },
         ];
       };
+      money_account_balances: {
+        Row: {
+          account_id: string;
+          as_of: string;
+          balance_cents: number;
+          created_at: string;
+          id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id: string;
+          as_of: string;
+          balance_cents: number;
+          created_at?: string;
+          id?: string;
+          user_id?: string;
+        };
+        Update: {
+          account_id?: string;
+          as_of?: string;
+          balance_cents?: number;
+          created_at?: string;
+          id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      money_accounts: {
+        Row: {
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       money_bill_paid_tasks: {
         Row: {
           bill_id: string;
@@ -943,9 +1002,87 @@ export type Database = {
         };
         Relationships: [];
       };
+      money_goal_entries: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          deleted_at: string | null;
+          goal_id: string;
+          id: string;
+          occurred_on: string;
+          period_id: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          deleted_at?: string | null;
+          goal_id: string;
+          id?: string;
+          occurred_on: string;
+          period_id?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          deleted_at?: string | null;
+          goal_id?: string;
+          id?: string;
+          occurred_on?: string;
+          period_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      money_goals: {
+        Row: {
+          color: string;
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          on_payday: boolean;
+          sort_order: number;
+          target_cents: number;
+          target_month: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          color: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name: string;
+          on_payday?: boolean;
+          sort_order?: number;
+          target_cents: number;
+          target_month?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          color?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name?: string;
+          on_payday?: boolean;
+          sort_order?: number;
+          target_cents?: number;
+          target_month?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       money_periods: {
         Row: {
           created_at: string;
+          deleted_at: string | null;
           id: string;
           salary_cents: number;
           savings_cents: number;
@@ -955,6 +1092,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          deleted_at?: string | null;
           id?: string;
           salary_cents: number;
           savings_cents: number;
@@ -963,6 +1101,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          deleted_at?: string | null;
           id?: string;
           salary_cents?: number;
           savings_cents?: number;
@@ -973,6 +1112,7 @@ export type Database = {
       };
       money_settings: {
         Row: {
+          coach_access: boolean;
           created_at: string;
           limits_prompt_hidden_until: string | null;
           payday_day: number;
@@ -983,6 +1123,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          coach_access?: boolean;
           created_at?: string;
           limits_prompt_hidden_until?: string | null;
           payday_day: number;
@@ -992,6 +1133,7 @@ export type Database = {
           usual_savings_cents: number;
         };
         Update: {
+          coach_access?: boolean;
           created_at?: string;
           limits_prompt_hidden_until?: string | null;
           payday_day?: number;
@@ -1922,6 +2064,7 @@ export type Database = {
         Args: { p_due: string; p_due_day: number; p_repeat: string };
         Returns: string;
       };
+      money_coach_summary: { Args: never; Returns: Json };
       money_category_usage: {
         Args: { p_category_id: string };
         Returns: {
@@ -1929,12 +2072,28 @@ export type Database = {
           total_cents: number;
         }[];
       };
+      money_create_goal: {
+        Args: {
+          p_already_saved_cents: number;
+          p_color: string;
+          p_name: string;
+          p_on_payday: boolean;
+          p_target_cents: number;
+          p_target_month: string;
+          p_today: string;
+        };
+        Returns: string;
+      };
       money_delete_bill: {
         Args: { p_bill_id: string; p_delete_task: boolean };
         Returns: undefined;
       };
       money_delete_category: {
         Args: { p_category_id: string; p_move_to: string };
+        Returns: undefined;
+      };
+      money_delete_period: {
+        Args: { p_period_id: string };
         Returns: undefined;
       };
       money_pay_bill: {
@@ -1976,6 +2135,10 @@ export type Database = {
         Args: { p_category_ids: string[] };
         Returns: undefined;
       };
+      money_restore_period: {
+        Args: { p_period_id: string };
+        Returns: undefined;
+      };
       money_save_bill: {
         Args: {
           p_amount_varies: boolean;
@@ -1994,6 +2157,14 @@ export type Database = {
         Args: { p_category_ids: string[]; p_limits: number[] };
         Returns: undefined;
       };
+      money_set_period_split: {
+        Args: {
+          p_amounts: number[];
+          p_goal_ids: string[];
+          p_period_id: string;
+        };
+        Returns: undefined;
+      };
       money_setup: {
         Args: {
           p_colors: string[];
@@ -2003,6 +2174,16 @@ export type Database = {
           p_usual_savings_cents: number;
         };
         Returns: undefined;
+      };
+      money_start_period: {
+        Args: {
+          p_amounts: number[];
+          p_goal_ids: string[];
+          p_salary_cents: number;
+          p_savings_cents: number;
+          p_start_date: string;
+        };
+        Returns: string;
       };
       money_unpay_bill: {
         Args: {
@@ -2016,6 +2197,8 @@ export type Database = {
       };
       money_update_period: {
         Args: {
+          p_amounts: number[];
+          p_goal_ids: string[];
           p_period_id: string;
           p_salary_cents: number;
           p_savings_cents: number;

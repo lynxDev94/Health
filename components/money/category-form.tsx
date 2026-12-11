@@ -12,14 +12,14 @@ import type { CategoryResult } from "@/app/(app)/money/actions";
 import { Field, inputClass } from "@/components/ui/field";
 import { amountInputValue, parseAmountCents } from "@/lib/money/amount";
 import {
-  CATEGORY_COLOR_NAMES,
-  CATEGORY_COLORS,
   CATEGORY_DUPLICATE,
   CATEGORY_NAME_MAX,
   type CategoryColor,
   firstFreeColor,
   hasCategoryNamed,
 } from "@/lib/money/categories";
+
+import { ColorChoice } from "./color-choice";
 
 type Input = { name: string; color: CategoryColor; limitCents: number | null };
 type FieldName = "name" | "color" | "limit";
@@ -98,41 +98,7 @@ export function CategoryForm({
           className={inputClass}
         />
       </Field>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-[11px] font-bold tracking-[0.1em] text-muted-foreground">
-          COLOUR
-        </legend>
-        <div className="-ml-1.5 flex flex-wrap gap-0.5">
-          {CATEGORY_COLORS.map((swatch) => (
-            <label
-              key={swatch}
-              className="relative flex size-11 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/60"
-            >
-              <input
-                type="radio"
-                name={`${id}-color`}
-                value={swatch}
-                checked={color === swatch}
-                onChange={() => setColor(swatch)}
-                aria-label={CATEGORY_COLOR_NAMES[swatch]}
-                className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
-              />
-              <span
-                aria-hidden="true"
-                // The category's own colour is data (one of eight), not a theme colour.
-                style={{
-                  backgroundColor: swatch,
-                  boxShadow:
-                    color === swatch
-                      ? `0 0 0 3px var(--surface), 0 0 0 5px ${swatch}`
-                      : undefined,
-                }}
-                className="pointer-events-none block size-8 rounded-full"
-              />
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <ColorChoice value={color} onChange={setColor} />
       <Field
         label="LIMIT PER PERIOD (€, OPTIONAL)"
         htmlFor={`${id}-limit`}

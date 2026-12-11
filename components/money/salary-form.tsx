@@ -18,12 +18,14 @@ import {
   parseAmountCents,
 } from "@/lib/money/amount";
 import { formatShortDate } from "@/lib/money/format";
+import type { SplitRow } from "@/lib/money/goal-view";
+import { SPLIT_STEP_CENTS } from "@/lib/rules/money/goals";
 import { cn } from "@/lib/utils";
 
 import { DayChips } from "./day-chips";
 import { FreshOnReturn } from "./fresh-on-return";
 import { MoneyLabel } from "./money-header";
-import { Stepper } from "./pill";
+import { ColorDot, Stepper } from "./pill";
 import { undoPeriodDelete } from "./undo-period";
 
 /** Savings move in €50 steps. */
@@ -40,6 +42,8 @@ type SalaryFormProps = {
   today: IsoDate;
   /** editing a salary from History (its amount comes in `lastSalaryCents`) */
   existing?: SalaryDraft;
+  /** the goals' rows in "Put aside this time", with what they get */
+  goals: readonly SplitRow[];
 };
 
 export type SalaryDraft = {
@@ -53,8 +57,8 @@ export type SalaryDraft = {
 };
 
 /**
- * Salary arrived (23b, without the goals split): the amount (prefilled with the last
- * salary), its day, what's put aside, and the planned spending that follows.
+ * Salary arrived (23b): the amount (prefilled with the last salary), its day, what's put
+ * aside (and the goals' share of it, in €10 steps), and the planned spending that follows.
  */
 export function SalaryForm(props: SalaryFormProps) {
   return (
@@ -71,12 +75,17 @@ function SalaryFields({
   previousLeftCents,
   today,
   existing,
+  goals,
 }: SalaryFormProps) {
   const id = useId();
   const router = useRouter();
   const [amount, setAmount] = useState(amountInputValue(lastSalaryCents));
-  const [savings, setSavings] = useState(
-    existing?.savingsCents ?? usualSavingsCents,
+  const [split, setSplit] = useState<Record<string, number>>(() =>
+    Object.fromEntries(goals.map((goal) => [goal.id, goal.cents])),
+  );
+  const splitSum = Object.values(split).reduce((sum, cents) => sum + cents, 0);
+  const [savings, setSavings] = useState(() =>
+    Math.max(existing?.savingsCents ?? usualSavingsCents, splitSum),
   );
   const [date, setDate] = useState<IsoDate>(existing?.startDate ?? today);
   const [error, setError] = useState<Failure | null>(null);
@@ -88,7 +97,14 @@ function SalaryFields({
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const input = { salary: amount, savingsCents: savings, startDate: date };
+      const input = {
+        salary: amount,
+        savingsCents: savings,
+        startDate: date,
+        split: goals
+          .map((goal) => ({ goalId: goal.id, cents: split[goal.id] ?? 0 }))
+          .filter((part) => part.cents > 0),
+      };
       const result = existing
         ? await updatePeriod(existing.periodId, input)
         : await startPeriod(input);
@@ -114,9 +130,8 @@ function SalaryFields({
         return;
       }
       router.replace("/money/history");
-      showUndoToast(
-        `Deleted: Salary ${formatEuros(result.snapshot.salaryCents)}`,
-        () => undoPeriodDelete(result.snapshot),
+      showUndoToast(`Deleted: Salary ${formatEuros(lastSalaryCents)}`, () =>
+        undoPeriodDelete(existing.periodId),
       );
     });
   }
@@ -190,17 +205,67 @@ function SalaryFields({
             label="Savings"
             value={formatEuros(savings)}
             onLess={() =>
-              setSavings((value) => Math.max(0, value - SAVINGS_STEP_CENTS))
+              setSavings((value) =>
+                Math.max(splitSum, value - SAVINGS_STEP_CENTS),
+              )
             }
             onMore={() =>
               setSavings((value) =>
                 Math.min(salary ?? value, value + SAVINGS_STEP_CENTS),
               )
             }
-            lessDisabled={savings === 0}
+            lessDisabled={savings <= splitSum}
             moreDisabled={salary !== null && savings >= salary}
           />
         </div>
+        {goals.map((goal) => {
+          const cents = split[goal.id] ?? 0;
+          return (
+            <div key={goal.id} className="flex min-h-15 items-center gap-2.5">
+              <ColorDot color={goal.color} size={10} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-[15px] font-semibold">
+                  {goal.name}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {goal.hint}
+                </span>
+              </span>
+              <Stepper
+                label={goal.name}
+                value={formatEuros(cents)}
+                onLess={() =>
+                  setSplit((current) => ({
+                    ...current,
+                    [goal.id]: Math.max(0, cents - SPLIT_STEP_CENTS),
+                  }))
+                }
+                onMore={() => {
+                  setSplit((current) => ({
+                    ...current,
+                    [goal.id]: cents + SPLIT_STEP_CENTS,
+                  }));
+                  // The savings grow with the goals when they'd overflow.
+                  setSavings((value) =>
+                    Math.max(value, splitSum + SPLIT_STEP_CENTS),
+                  );
+                }}
+                lessDisabled={cents === 0}
+                moreDisabled={
+                  salary !== null && splitSum + SPLIT_STEP_CENTS > salary
+                }
+              />
+            </div>
+          );
+        })}
+        {goals.length > 0 ? (
+          <p className="flex justify-between border-t border-border pt-2.5 text-sm">
+            <span className="text-muted-foreground">Not in a goal</span>
+            <span className="font-semibold">
+              {formatEuros(savings - splitSum)}
+            </span>
+          </p>
+        ) : null}
         {fieldError("savings") ? (
           <p className="text-xs text-destructive">{fieldError("savings")}</p>
         ) : null}

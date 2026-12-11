@@ -48,7 +48,7 @@ async function deleteTarget(
   }
   const result = await deletePeriod(target.periodId);
   return result.ok
-    ? { ok: true, undo: () => undoPeriodDelete(result.snapshot) }
+    ? { ok: true, undo: () => undoPeriodDelete(target.periodId) }
     : result;
 }
 

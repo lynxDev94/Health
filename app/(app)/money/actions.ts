@@ -13,7 +13,6 @@ import {
   categorySchema,
   centsSchema,
   idsSchema,
-  periodSnapshotSchema,
   setupSchema,
   startPeriodSchema,
   transactionSchema,
@@ -91,84 +90,119 @@ export type PeriodResult =
   | { ok: true }
   | { ok: false; error: string; field?: "salary" | "savings" | "date" };
 
-type PeriodInput = { salary: string; savingsCents: number; startDate: string };
+type PeriodInput = {
+  salary: string;
+  savingsCents: number;
+  startDate: string;
+  /** the goals' share of the savings (23b) */
+  split: { goalId: string; cents: number }[];
+};
 
 const PERIOD_TAKEN = "A period already starts on that day.";
+/** The split adds up to more than the savings. */
+const SPLIT_ABOVE_SAVINGS = "MG002";
+
+type ParsedPeriod = {
+  salary: number;
+  savingsCents: number;
+  startDate: string;
+  goalIds: string[];
+  amounts: number[];
+};
 
 /** The salary form's fields, checked: savings within the salary, a day up to today. */
 function parsePeriodInput(
   input: PeriodInput,
   today: string,
-):
-  | { ok: true; salary: number; savingsCents: number; startDate: string }
-  | Exclude<PeriodResult, { ok: true }> {
+): ({ ok: true } & ParsedPeriod) | Exclude<PeriodResult, { ok: true }> {
   const parsed = startPeriodSchema.safeParse(input);
   if (!parsed.success) {
     const issue = firstIssue(parsed.error);
     return {
       ok: false,
-      error: issue.message,
+      error: issue.field === "split" ? INVALID : issue.message,
       field:
         issue.field === "salary"
           ? "salary"
           : issue.field === "startDate"
             ? "date"
-            : "savings",
+            : issue.field === "split"
+              ? undefined
+              : "savings",
     };
   }
-  const { salary, savingsCents, startDate } = parsed.data;
+  const { salary, savingsCents, startDate, split } = parsed.data;
   if (savingsCents > salary)
     return {
       ok: false,
       error: "Savings can't be more than the salary.",
       field: "savings",
     };
+  if (split.reduce((sum, part) => sum + part.cents, 0) > savingsCents)
+    return { ok: false, error: GOALS_ABOVE_SAVINGS, field: "savings" };
   if (startDate > today)
     return { ok: false, error: "Pick today or an earlier day.", field: "date" };
-  return { ok: true, salary, savingsCents, startDate };
+  return {
+    ok: true,
+    salary,
+    savingsCents,
+    startDate,
+    goalIds: split.map((part) => part.goalId),
+    amounts: split.map((part) => part.cents),
+  };
 }
 
-/** Salary arrived (23b): starts a new period on its date. */
+const GOALS_ABOVE_SAVINGS = "The goals add up to more than the savings.";
+
+/** The salary functions' errors, as the form shows them. */
+function periodFailure(
+  code: string | undefined,
+  outsideNeighbours: string,
+): Exclude<PeriodResult, { ok: true }> {
+  switch (code) {
+    case OUTSIDE_NEIGHBOURS:
+      return { ok: false, error: outsideNeighbours, field: "date" };
+    case UNIQUE_VIOLATION:
+      return { ok: false, error: PERIOD_TAKEN, field: "date" };
+    case SPLIT_ABOVE_SAVINGS:
+      return { ok: false, error: GOALS_ABOVE_SAVINGS, field: "savings" };
+    case NO_DATA_FOUND:
+      return {
+        ok: false,
+        error:
+          "That salary or one of its goals was deleted. Reload and try again.",
+      };
+    default:
+      return { ok: false, error: SAVE_FAILED };
+  }
+}
+
+/** Salary arrived (23b): starts a new period on its date, with the goals' split. */
 export async function startPeriod(input: PeriodInput): Promise<PeriodResult> {
   const user = await requireAppUser();
   const parsed = parsePeriodInput(input, userToday(user));
   if (!parsed.ok) return parsed;
-  const { salary, savingsCents, startDate } = parsed;
-
   const supabase = await createClient();
-  const { data: latest, error: readError } = await supabase
-    .from("money_periods")
-    .select("start_date")
-    .eq("user_id", user.id)
-    .order("start_date", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (readError) return { ok: false, error: SAVE_FAILED };
-  if (latest && startDate <= latest.start_date)
-    return {
-      ok: false,
-      error:
-        startDate === latest.start_date
-          ? PERIOD_TAKEN
-          : "Pick a day after the current period started.",
-      field: "date",
-    };
-
-  const { error } = await supabase.from("money_periods").insert({
-    start_date: startDate,
-    salary_cents: salary,
-    savings_cents: savingsCents,
+  const { error } = await supabase.rpc("money_start_period", {
+    p_start_date: parsed.startDate,
+    p_salary_cents: parsed.salary,
+    p_savings_cents: parsed.savingsCents,
+    p_goal_ids: parsed.goalIds,
+    p_amounts: parsed.amounts,
   });
-  if (error?.code === UNIQUE_VIOLATION)
-    return { ok: false, error: PERIOD_TAKEN, field: "date" };
-  if (error) return { ok: false, error: SAVE_FAILED };
+  if (error)
+    return periodFailure(
+      error.code,
+      "Pick a day after the current period started.",
+    );
   refreshMoney();
   return { ok: true };
 }
 
 /**
- * Edit a salary from History: amount, savings and day. The day stays after the previous
- * salary and before the next one (money_update_period checks it with the periods locked).
+ * Edit a salary from History: amount, savings, day and split. The day stays after the
+ * previous salary and before the next one (money_update_period checks it with the
+ * periods locked).
  */
 export async function updatePeriod(
   periodId: string,
@@ -186,79 +220,69 @@ export async function updatePeriod(
     p_start_date: parsed.startDate,
     p_salary_cents: parsed.salary,
     p_savings_cents: parsed.savingsCents,
+    p_goal_ids: parsed.goalIds,
+    p_amounts: parsed.amounts,
   });
-  if (error?.code === OUTSIDE_NEIGHBOURS)
-    return {
-      ok: false,
-      error: "Pick a day after the previous salary and before the next one.",
-      field: "date",
-    };
+  if (error)
+    return periodFailure(
+      error.code,
+      "Pick a day after the previous salary and before the next one.",
+    );
+  refreshMoney();
+  return { ok: true };
+}
+
+/**
+ * Delete a salary (its period, soft): the days fall back into the period before it, or
+ * before the first salary. Undo (restorePeriod) brings back the same period and split.
+ */
+export async function deletePeriod(
+  periodId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAppUser();
+  const id = z.uuid().safeParse(periodId);
+  if (!id.success) return { ok: false, error: INVALID };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("money_delete_period", {
+    p_period_id: id.data,
+  });
   if (error?.code === NO_DATA_FOUND)
-    return { ok: false, error: "That salary was deleted." };
+    return { ok: false, error: "That salary was already deleted." };
   if (error) return { ok: false, error: SAVE_FAILED };
   refreshMoney();
   return { ok: true };
 }
 
-export type PeriodSnapshot = {
-  startDate: string;
-  salaryCents: number;
-  savingsCents: number;
-};
-
-/**
- * Delete a salary (its period): the days fall back into the period before it, or before
- * the first salary. Returns what Undo (restorePeriod) puts back.
- */
-export async function deletePeriod(
-  periodId: string,
-): Promise<
-  { ok: true; snapshot: PeriodSnapshot } | { ok: false; error: string }
-> {
-  const user = await requireAppUser();
+/** Undo of deletePeriod: the same salary on the same day, unless a period starts there now. */
+export async function restorePeriod(periodId: string): Promise<ActionResult> {
+  await requireAppUser();
   const id = z.uuid().safeParse(periodId);
   if (!id.success) return { ok: false, error: INVALID };
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("money_periods")
-    .delete()
-    .eq("id", id.data)
-    .eq("user_id", user.id)
-    .select("start_date, salary_cents, savings_cents")
-    .maybeSingle();
-  if (error) return { ok: false, error: SAVE_FAILED };
-  if (!data) return { ok: false, error: "That salary was already deleted." };
-  refreshMoney();
-  return {
-    ok: true,
-    snapshot: {
-      startDate: data.start_date,
-      salaryCents: data.salary_cents,
-      savingsCents: data.savings_cents,
-    },
-  };
-}
-
-/** Undo of deletePeriod: the same salary on the same day, unless a period starts there now. */
-export async function restorePeriod(
-  snapshot: PeriodSnapshot,
-): Promise<ActionResult> {
-  const user = await requireAppUser();
-  const parsed = periodSnapshotSchema.safeParse(snapshot);
-  if (!parsed.success) return { ok: false, error: INVALID };
-  const { startDate, salaryCents, savingsCents } = parsed.data;
-  if (savingsCents > salaryCents || startDate > userToday(user))
-    return { ok: false, error: INVALID };
-  const supabase = await createClient();
-  const { error } = await supabase.from("money_periods").insert({
-    start_date: startDate,
-    salary_cents: salaryCents,
-    savings_cents: savingsCents,
+  const { error } = await supabase.rpc("money_restore_period", {
+    p_period_id: id.data,
   });
   if (error?.code === UNIQUE_VIOLATION)
     return { ok: false, error: PERIOD_TAKEN };
+  if (error?.code === NO_DATA_FOUND)
+    return { ok: false, error: "Too late to undo." };
   if (error) return { ok: false, error: SAVE_FAILED };
   refreshMoney();
+  return { ok: true };
+}
+
+/** "Include Money in coach reviews" (Settings): off by default. */
+export async function setCoachAccess(on: boolean): Promise<ActionResult> {
+  const user = await requireAppUser();
+  if (typeof on !== "boolean") return { ok: false, error: INVALID };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("money_settings")
+    .update({ coach_access: on })
+    .eq("user_id", user.id)
+    .select("user_id");
+  if (error || !data?.length) return { ok: false, error: SAVE_FAILED };
+  revalidatePath("/settings");
   return { ok: true };
 }
 

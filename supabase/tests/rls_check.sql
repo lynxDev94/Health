@@ -2865,11 +2865,20 @@ begin
   select count(*) into n from public.money_transactions;
   if n <> 0 then raise exception 'FAIL: a1 sees % transactions of another user', n; end if;
   update public.money_settings set payday_day = 1 where user_id = '00000000-0000-4000-8000-0000000000e5';
-  update public.money_periods set salary_cents = 1 where id = partner_period;
+  -- Periods change only through the salary functions (batch 3).
+  begin
+    update public.money_periods set salary_cents = 1 where id = partner_period;
+    raise exception 'FAIL: periods are updatable directly';
+  exception when insufficient_privilege then null;
+  end;
   update public.money_categories set name = 'Hacked' where id = partner_food;
   update public.money_transactions set amount_cents = 1 where id = partner_tx;
   delete from public.money_transactions where id = partner_tx;
-  delete from public.money_periods where id = partner_period;
+  begin
+    delete from public.money_periods where id = partner_period;
+    raise exception 'FAIL: periods are deletable directly';
+  exception when insufficient_privilege then null;
+  end;
   delete from public.money_settings where user_id = '00000000-0000-4000-8000-0000000000e5';
   begin
     insert into public.money_transactions (kind, amount_cents, category_id, occurred_on)
@@ -3161,8 +3170,8 @@ values ('00000000-0000-4000-8000-0000000028a1', '00000000-0000-4000-8000-0000000
         current_date - 355, 300000, 50000);
 do $$
 begin
-  if has_function_privilege('anon', 'public.money_update_period(uuid, date, integer, integer)', 'execute')
-     or has_function_privilege('public', 'public.money_update_period(uuid, date, integer, integer)', 'execute') then
+  if has_function_privilege('anon', 'public.money_update_period(uuid, date, integer, integer, uuid[], integer[])', 'execute')
+     or has_function_privilege('public', 'public.money_update_period(uuid, date, integer, integer, uuid[], integer[])', 'execute') then
     raise exception 'FAIL: anon or public can execute money_update_period';
   end if;
 end $$;
@@ -3181,7 +3190,7 @@ begin
   insert into public.money_periods (start_date, salary_cents, savings_cents)
   values (current_date - 340, 200000, 0) returning id into last_p;
 
-  perform public.money_update_period(middle, current_date - 365, 210000, 30000);
+  perform public.money_update_period(middle, current_date - 365, 210000, 30000, '{}', '{}');
   select start_date, salary_cents into v_start, v_salary
   from public.money_periods where id = middle;
   if v_start <> current_date - 365 or v_salary <> 210000 then
@@ -3189,47 +3198,47 @@ begin
   end if;
 
   begin
-    perform public.money_update_period(middle, current_date - 340, 210000, 0);
+    perform public.money_update_period(middle, current_date - 340, 210000, 0, '{}', '{}');
     raise exception 'FAIL: a salary moved onto the next one';
   exception when sqlstate 'MP001' then null;
   end;
   begin
-    perform public.money_update_period(middle, current_date - 330, 210000, 0);
+    perform public.money_update_period(middle, current_date - 330, 210000, 0, '{}', '{}');
     raise exception 'FAIL: a salary moved past the next one';
   exception when sqlstate 'MP001' then null;
   end;
   begin
-    perform public.money_update_period(middle, current_date - 400, 210000, 0);
+    perform public.money_update_period(middle, current_date - 400, 210000, 0, '{}', '{}');
     raise exception 'FAIL: a salary moved onto the previous one';
   exception when sqlstate 'MP001' then null;
   end;
   begin
-    perform public.money_update_period(middle, current_date - 365, 1000, 2000);
+    perform public.money_update_period(middle, current_date - 365, 1000, 2000, '{}', '{}');
     raise exception 'FAIL: savings above the salary';
   exception when check_violation then null;
   end;
   begin
-    perform public.money_update_period(middle, null, 210000, 0);
+    perform public.money_update_period(middle, null, 210000, 0, '{}', '{}');
     raise exception 'FAIL: a salary without a day';
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.money_update_period(last_p, current_date + 5, 210000, 0);
+    perform public.money_update_period(last_p, current_date + 5, 210000, 0, '{}', '{}');
     raise exception 'FAIL: a salary moved into the future';
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.money_update_period(gen_random_uuid(), current_date - 365, 210000, 0);
+    perform public.money_update_period(gen_random_uuid(), current_date - 365, 210000, 0, '{}', '{}');
     raise exception 'FAIL: an unknown period was edited';
   exception when no_data_found then null;
   end;
   -- The partner's salary on -355 is not a neighbour of a1's.
-  perform public.money_update_period(middle, current_date - 355, 210000, 0);
+  perform public.money_update_period(middle, current_date - 355, 210000, 0, '{}', '{}');
   -- The first salary has no lower neighbour.
-  perform public.money_update_period(first_p, current_date - 500, 200000, 0);
+  perform public.money_update_period(first_p, current_date - 500, 200000, 0, '{}', '{}');
 
   begin
-    perform public.money_update_period(partner_period, current_date - 6, 1, 0);
+    perform public.money_update_period(partner_period, current_date - 6, 1, 0, '{}', '{}');
     raise exception 'FAIL: a1 edited the partner''s salary';
   exception when no_data_found then null;
   end;
@@ -3238,7 +3247,9 @@ begin
     raise exception 'FAIL: start_date is a client column';
   exception when insufficient_privilege then null;
   end;
-  delete from public.money_periods where id in (first_p, middle, last_p);
+  perform public.money_delete_period(first_p);
+  perform public.money_delete_period(middle);
+  perform public.money_delete_period(last_p);
 end $$;
 reset role;
 
@@ -3255,7 +3266,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
 do $$
 begin
-  perform public.money_update_period('00000000-0000-4000-8000-0000000027a1', current_date, 1, 0);
+  perform public.money_update_period('00000000-0000-4000-8000-0000000027a1', current_date, 1, 0, '{}', '{}');
   raise exception 'FAIL: a spoofed email called money_update_period';
 exception when insufficient_privilege then null;
 end $$;
@@ -3265,7 +3276,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
 do $$
 begin
-  perform public.money_update_period('00000000-0000-4000-8000-0000000027a1', current_date, 1, 0);
+  perform public.money_update_period('00000000-0000-4000-8000-0000000027a1', current_date, 1, 0, '{}', '{}');
   raise exception 'FAIL: an outsider called money_update_period';
 exception when insufficient_privilege then null;
 end $$;
@@ -3274,7 +3285,7 @@ reset role;
 set local role anon;
 do $$
 begin
-  perform public.money_update_period(gen_random_uuid(), current_date, 1, 0);
+  perform public.money_update_period(gen_random_uuid(), current_date, 1, 0, '{}', '{}');
   raise exception 'FAIL: anon can call money_update_period';
 exception when insufficient_privilege then null;
 end $$;
@@ -3654,6 +3665,425 @@ do $$
 begin
   perform public.money_period_spend(current_date);
   raise exception 'FAIL: anon can call money_period_spend';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+-- 30. Money batch 3: goals, the payday split, salary soft delete, accounts and the coach
+--     summary. Own rows only; goals are made by money_create_goal and payday entries
+--     only by the salary functions (within the savings, live own goals, each once);
+--     deleting a salary hides it with its entries and Undo brings back the same id while
+--     its day is free; deleted salaries older than a day are purged; up to 20 goals and
+--     20 accounts; the coach summary is null until opted in and holds no notes or other
+--     users' data; only authenticated may execute.
+insert into public.money_goals (id, user_id, name, target_cents, color)
+values ('00000000-0000-4000-8000-0000000030a1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner trip', 100000, '#7CC4FF');
+insert into public.money_goal_entries (id, user_id, goal_id, amount_cents, occurred_on)
+values ('00000000-0000-4000-8000-0000000030a2', '00000000-0000-4000-8000-0000000000e5',
+        '00000000-0000-4000-8000-0000000030a1', 5000, current_date);
+insert into public.money_accounts (id, user_id, name)
+values ('00000000-0000-4000-8000-0000000030b1', '00000000-0000-4000-8000-0000000000e5',
+        'Partner bank');
+insert into public.money_account_balances (id, user_id, account_id, balance_cents, as_of)
+values ('00000000-0000-4000-8000-0000000030b2', '00000000-0000-4000-8000-0000000000e5',
+        '00000000-0000-4000-8000-0000000030b1', 100000, current_date);
+update public.money_settings set coach_access = true
+where user_id = '00000000-0000-4000-8000-0000000000e5';
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public.money_create_goal(text, integer, date, text, boolean, integer, date)',
+    'public.money_set_period_split(uuid, uuid[], integer[])',
+    'public.money_start_period(date, integer, integer, uuid[], integer[])',
+    'public.money_delete_period(uuid)',
+    'public.money_restore_period(uuid)',
+    'public.money_coach_summary()',
+    'public.money_purge_periods(uuid)'
+  ] loop
+    if has_function_privilege('anon', f, 'execute')
+       or has_function_privilege('public', f, 'execute') then
+      raise exception 'FAIL: anon or public can execute %', f;
+    end if;
+  end loop;
+  foreach f in array array[
+    'public.money_purge_periods(uuid)',
+    'public.money_goal_entries_live_goal()',
+    'public.money_accounts_limit()',
+    'public.money_account_balances_live()'
+  ] loop
+    if has_function_privilege('authenticated', f, 'execute') then
+      raise exception 'FAIL: clients can execute %', f;
+    end if;
+  end loop;
+  foreach f in array array[
+    'public.money_goals', 'public.money_goal_entries',
+    'public.money_accounts', 'public.money_account_balances'
+  ] loop
+    if has_table_privilege('anon', f, 'select') then
+      raise exception 'FAIL: anon can read %', f;
+    end if;
+  end loop;
+  if has_table_privilege('authenticated', 'public.money_goals', 'insert')
+     or has_column_privilege('authenticated', 'public.money_goal_entries', 'period_id', 'insert')
+     or has_column_privilege('authenticated', 'public.money_goal_entries', 'amount_cents', 'update')
+     or has_table_privilege('authenticated', 'public.money_periods', 'update')
+     or has_table_privilege('authenticated', 'public.money_periods', 'delete') then
+    raise exception 'FAIL: clients can write goals, payday entries or periods directly';
+  end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+declare
+  n int; g1 uuid; g2 uuid; p uuid; q uuid; acc uuid; v_day date; v_sum int; s jsonb;
+  i int;
+  partner_goal constant uuid := '00000000-0000-4000-8000-0000000030a1';
+  partner_entry constant uuid := '00000000-0000-4000-8000-0000000030a2';
+  partner_account constant uuid := '00000000-0000-4000-8000-0000000030b1';
+  partner_period constant uuid := '00000000-0000-4000-8000-0000000027a1';
+begin
+  -- The partner's goals, entries and accounts: invisible, unchangeable, unusable.
+  select count(*) into n from public.money_goals where id = partner_goal;
+  if n <> 0 then raise exception 'FAIL: a1 sees the partner''s goal'; end if;
+  select count(*) into n from public.money_goal_entries;
+  if n <> 0 then raise exception 'FAIL: a1 sees % goal entries of another user', n; end if;
+  select count(*) into n from public.money_accounts;
+  if n <> 0 then raise exception 'FAIL: a1 sees % accounts of another user', n; end if;
+  select count(*) into n from public.money_account_balances;
+  if n <> 0 then raise exception 'FAIL: a1 sees % balances of another user', n; end if;
+  update public.money_goals set name = 'Hacked' where id = partner_goal;
+  delete from public.money_goal_entries where id = partner_entry;
+  update public.money_accounts set name = 'Hacked' where id = partner_account;
+  update public.money_settings set coach_access = false
+  where user_id = '00000000-0000-4000-8000-0000000000e5';
+  begin
+    insert into public.money_goal_entries (goal_id, amount_cents, occurred_on)
+    values (partner_goal, 100, current_date);
+    raise exception 'FAIL: money into the partner''s goal';
+  exception when no_data_found or foreign_key_violation then null;
+  end;
+  begin
+    insert into public.money_account_balances (account_id, balance_cents, as_of)
+    values (partner_account, 1, current_date);
+    raise exception 'FAIL: a balance on the partner''s account';
+  exception when no_data_found or foreign_key_violation then null;
+  end;
+  begin
+    perform public.money_set_period_split(partner_period, '{}', '{}');
+    raise exception 'FAIL: a1 split the partner''s salary';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_delete_period(partner_period);
+    raise exception 'FAIL: a1 deleted the partner''s salary';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_purge_periods('00000000-0000-4000-8000-0000000000e5');
+    raise exception 'FAIL: a1 can call money_purge_periods';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Goals: made with what's already saved; palette colours; whole months; up to 20.
+  g1 := public.money_create_goal('Trip', 200000,
+    date_trunc('month', current_date + 90)::date, '#7CC4FF', true, 5000, current_date);
+  select coalesce(sum(amount_cents), 0) into v_sum from public.money_goal_entries
+  where goal_id = g1;
+  if v_sum <> 5000 then raise exception 'FAIL: already saved recorded as %', v_sum; end if;
+  g2 := public.money_create_goal('Fund', 500000, null, '#C6F25B', true, 0, current_date);
+  select count(*) into n from public.money_goal_entries where goal_id = g2;
+  if n <> 0 then raise exception 'FAIL: a goal with nothing saved got an entry'; end if;
+  begin
+    perform public.money_create_goal('Bad', 1000, null, '#000000', true, 0, current_date);
+    raise exception 'FAIL: a goal colour outside the palette';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.money_create_goal('Bad', 1000, current_date + 1, '#C6F25B', true, 0, current_date);
+    raise exception 'FAIL: a goal date that isn''t a month';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.money_create_goal('Bad', 1000, null, '#C6F25B', true, 0, current_date - 30);
+    raise exception 'FAIL: a goal made on another day';
+  exception when invalid_parameter_value then null;
+  end;
+  for i in 3..20 loop
+    perform public.money_create_goal('Goal ' || i, 1000, null, '#A3A6AB', false, 0, current_date);
+  end loop;
+  begin
+    perform public.money_create_goal('Goal 21', 1000, null, '#A3A6AB', false, 0, current_date);
+    raise exception 'FAIL: a 21st goal';
+  exception when sqlstate 'MG001' then null;
+  end;
+  update public.money_goals set deleted_at = now() where name like 'Goal %';
+  begin
+    insert into public.money_goals (name, target_cents, color) values ('X', 1000, '#C6F25B');
+    raise exception 'FAIL: goals insertable without money_create_goal';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.money_goals set user_id = '00000000-0000-4000-8000-0000000000e5' where id = g1;
+    raise exception 'FAIL: user_id is a client column on goals';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.money_goal_entries (goal_id, amount_cents, occurred_on, period_id)
+    values (g1, 100, current_date, partner_period);
+    raise exception 'FAIL: period_id is a client column on goal entries';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Salary arrived with its split: within the savings, live own goals, each once.
+  p := public.money_start_period(current_date - 2, 300000, 40000,
+    array[g1, g2], array[20000, 10000]);
+  select count(*), min(occurred_on) into n, v_day from public.money_goal_entries
+  where period_id = p;
+  if n <> 2 or v_day <> current_date - 2 then
+    raise exception 'FAIL: the payday split saved % entries on %', n, v_day;
+  end if;
+  begin
+    perform public.money_set_period_split(p, array[g1], array[50000]);
+    raise exception 'FAIL: a split above the savings';
+  exception when sqlstate 'MG002' then null;
+  end;
+  begin
+    perform public.money_set_period_split(p, array[g1, g1], array[1000, 1000]);
+    raise exception 'FAIL: a goal twice in a split';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.money_set_period_split(p, array[g1], array[0]);
+    raise exception 'FAIL: a zero share';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.money_set_period_split(p, array[partner_goal], array[1000]);
+    raise exception 'FAIL: the partner''s goal in a1''s split';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_start_period(current_date - 3, 300000, 0, '{}', '{}');
+    raise exception 'FAIL: a salary before the current period';
+  exception when sqlstate 'MP001' then null;
+  end;
+  begin
+    perform public.money_start_period(current_date - 2, 300000, 0, '{}', '{}');
+    raise exception 'FAIL: two salaries on one day';
+  exception when unique_violation then null;
+  end;
+  -- A payday's entries go only with its salary.
+  delete from public.money_goal_entries where period_id = p;
+  select count(*) into n from public.money_goal_entries where period_id = p;
+  if n <> 2 then raise exception 'FAIL: a payday entry deleted directly'; end if;
+
+  -- Editing the salary moves its split to the new day; savings can't drop below it.
+  perform public.money_update_period(p, current_date - 1, 300000, 30000, array[g1], array[10000]);
+  select count(*), min(occurred_on), sum(amount_cents) into n, v_day, v_sum
+  from public.money_goal_entries where period_id = p;
+  if n <> 1 or v_day <> current_date - 1 or v_sum <> 10000 then
+    raise exception 'FAIL: the edited split is % entries on % (%)', n, v_day, v_sum;
+  end if;
+  begin
+    perform public.money_update_period(p, current_date - 1, 300000, 5000, array[g1], array[10000]);
+    raise exception 'FAIL: savings below the split';
+  exception when sqlstate 'MG002' then null;
+  end;
+
+  -- Delete (soft) and Undo: the same id and split, while the day is free.
+  perform public.money_delete_period(p);
+  select count(*) into n from public.money_periods where id = p;
+  if n <> 0 then raise exception 'FAIL: a deleted salary is still visible'; end if;
+  select count(*) into n from public.money_goal_entries where period_id = p;
+  if n <> 0 then raise exception 'FAIL: a deleted salary''s split is still visible'; end if;
+  begin
+    perform public.money_delete_period(p);
+    raise exception 'FAIL: a salary deleted twice';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.money_update_period(p, current_date - 1, 300000, 0, '{}', '{}');
+    raise exception 'FAIL: a deleted salary was edited';
+  exception when no_data_found then null;
+  end;
+  perform public.money_restore_period(p);
+  select count(*) into n from public.money_goal_entries where period_id = p;
+  if n <> 1 then raise exception 'FAIL: Undo brought back % split entries', n; end if;
+  perform public.money_delete_period(p);
+  q := public.money_start_period(current_date - 1, 300000, 0, '{}', '{}');
+  begin
+    perform public.money_restore_period(p);
+    raise exception 'FAIL: a salary restored onto a taken day';
+  exception when unique_violation then null;
+  end;
+  perform public.money_delete_period(q);
+  perform public.money_restore_period(p);
+  begin
+    perform public.money_restore_period(p);
+    raise exception 'FAIL: a live salary restored';
+  exception when no_data_found then null;
+  end;
+
+  -- A deleted goal takes no money.
+  update public.money_goals set deleted_at = now() where id = g2;
+  begin
+    insert into public.money_goal_entries (goal_id, amount_cents, occurred_on)
+    values (g2, 100, current_date);
+    raise exception 'FAIL: money into a deleted goal';
+  exception when no_data_found then null;
+  end;
+  update public.money_goals set deleted_at = null where id = g2;
+  insert into public.money_goal_entries (goal_id, amount_cents, occurred_on)
+  values (g2, -100, current_date);
+  delete from public.money_goal_entries where goal_id = g2 and period_id is null;
+  select count(*) into n from public.money_goal_entries where goal_id = g2 and period_id is null;
+  if n <> 0 then raise exception 'FAIL: Add money''s Undo didn''t delete'; end if;
+
+  -- Accounts: one balance per day, live accounts only, up to 20.
+  insert into public.money_accounts (name) values ('Bank') returning id into acc;
+  insert into public.money_account_balances (account_id, balance_cents, as_of)
+  values (acc, -35000, current_date);
+  begin
+    insert into public.money_account_balances (account_id, balance_cents, as_of)
+    values (acc, 1, current_date);
+    raise exception 'FAIL: two balances on one day';
+  exception when unique_violation then null;
+  end;
+  update public.money_account_balances set balance_cents = 120000 where account_id = acc;
+  begin
+    update public.money_account_balances set as_of = current_date - 1 where account_id = acc;
+    raise exception 'FAIL: as_of is updatable';
+  exception when insufficient_privilege then null;
+  end;
+  update public.money_accounts set deleted_at = now() where id = acc;
+  begin
+    insert into public.money_account_balances (account_id, balance_cents, as_of)
+    values (acc, 1, current_date - 1);
+    raise exception 'FAIL: a balance on a deleted account';
+  exception when no_data_found then null;
+  end;
+  for i in 1..20 loop
+    insert into public.money_accounts (name) values ('Account ' || i);
+  end loop;
+  begin
+    insert into public.money_accounts (name) values ('Account 21');
+    raise exception 'FAIL: a 21st account';
+  exception when sqlstate 'MA001' then null;
+  end;
+  begin
+    insert into public.money_accounts (name, user_id)
+    values ('X', '00000000-0000-4000-8000-0000000000e5');
+    raise exception 'FAIL: user_id is a client column on accounts';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- The coach summary: null until opted in; own goals and totals, no notes.
+  if public.money_coach_summary() is not null then
+    raise exception 'FAIL: the coach summary before opting in';
+  end if;
+  update public.money_settings set coach_access = true;
+  s := public.money_coach_summary();
+  if s is null or jsonb_array_length(s -> 'goals') <> 2
+     or jsonb_array_length(s -> 'periods') < 1 then
+    raise exception 'FAIL: the coach summary is %', s;
+  end if;
+  if s::text like '%Partner%' or s::text like '%"note%' then
+    raise exception 'FAIL: the coach summary leaks notes or the partner''s data: %', s;
+  end if;
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.money_goals
+  where id = '00000000-0000-4000-8000-0000000030a1' and name = 'Partner trip';
+  if n <> 1 then raise exception 'FAIL: the partner''s goal changed'; end if;
+  select count(*) into n from public.money_goal_entries
+  where id = '00000000-0000-4000-8000-0000000030a2';
+  if n <> 1 then raise exception 'FAIL: the partner''s goal entry was deleted'; end if;
+  select count(*) into n from public.money_settings
+  where user_id = '00000000-0000-4000-8000-0000000000e5' and coach_access;
+  if n <> 1 then raise exception 'FAIL: a1 changed the partner''s coach setting'; end if;
+  -- Make a1's deleted salaries older than a day: the next delete purges them.
+  update public.money_periods set deleted_at = now() - interval '2 days'
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and deleted_at is not null;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.money_delete_period(public.money_start_period(current_date, 1000, 0, '{}', '{}'));
+end $$;
+reset role;
+
+do $$
+declare n int;
+begin
+  select count(*) into n from public.money_periods
+  where user_id = '00000000-0000-4000-8000-0000000000a1'
+    and deleted_at < now() - interval '1 day';
+  if n <> 0 then raise exception 'FAIL: % old deleted salaries were not purged', n; end if;
+  select count(*) into n from public.money_periods
+  where user_id = '00000000-0000-4000-8000-0000000000a1' and deleted_at is not null;
+  if n <> 1 then raise exception 'FAIL: % recently deleted salaries (expected 1)', n; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000c3","email":"rls-allowed@example.test","role":"authenticated"}';
+do $$
+begin
+  perform public.money_create_goal('X', 1000, null, '#C6F25B', true, 0, current_date);
+  raise exception 'FAIL: a spoofed email called money_create_goal';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000b2","email":"rls-outsider@example.test","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  begin
+    perform public.money_start_period(current_date, 1000, 0, '{}', '{}');
+    raise exception 'FAIL: an outsider called money_start_period';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.money_restore_period(gen_random_uuid());
+    raise exception 'FAIL: an outsider called money_restore_period';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.money_goals;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % goals', n; end if;
+  select count(*) into n from public.money_accounts;
+  if n <> 0 then raise exception 'FAIL: an outsider sees % accounts', n; end if;
+  begin
+    insert into public.money_accounts (name) values ('X');
+    raise exception 'FAIL: an outsider added an account';
+  exception when insufficient_privilege then null;
+  end;
+  if public.money_coach_summary() is not null then
+    raise exception 'FAIL: an outsider got a coach summary';
+  end if;
+end $$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  perform public.money_coach_summary();
+  raise exception 'FAIL: anon can call money_coach_summary';
+exception when insufficient_privilege then null;
+end $$;
+do $$
+begin
+  perform public.money_delete_period(gen_random_uuid());
+  raise exception 'FAIL: anon can call money_delete_period';
 exception when insufficient_privilege then null;
 end $$;
 reset role;
