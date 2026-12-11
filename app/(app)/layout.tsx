@@ -10,6 +10,7 @@ import { Sidebar, SidebarView } from "@/components/nav/sidebar";
 import { RememberSpace } from "@/components/spaces/remember-space";
 import { UndoToastHost } from "@/components/ui/undo-toast";
 import { requireAppUser } from "@/lib/auth/session";
+import { userToday } from "@/lib/dates/user-today";
 import { userInitial } from "@/lib/profile/user-initial";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -42,7 +43,11 @@ async function AuthenticatedShell({ children }: { children: ReactNode }) {
       displayName={user.displayName?.trim() || null}
     >
       <ColorModeSync mode={user.colorMode} />
-      <ForegroundRefresh />
+      <ForegroundRefresh
+        today={userToday(user)}
+        timezone={user.timezone}
+        dayStartHour={user.dayStartHour}
+      />
       <UndoToastHost />
       <CaptureSheetHost />
       <BillPayHost />

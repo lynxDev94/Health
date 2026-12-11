@@ -25,6 +25,7 @@ export default async function SalaryPage() {
     <MoneyColumn>
       <FlowHeader title="Salary arrived" />
       <SalaryForm
+        key={today}
         lastSalaryCents={
           last?.salaryCents ?? overview.settings.usualSalaryCents
         }
