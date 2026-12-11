@@ -21,7 +21,7 @@ import {
 
 import type { MoneyCategory } from "./categories";
 import {
-  getExpensesSince,
+  getPeriodSpend,
   getMoneyCategories,
   getMoneyPeriods,
   getMoneySettings,
@@ -80,7 +80,7 @@ export const getMoneyOverview = cache(
     // The current period and the three before it ("usual" amounts).
     const firstNeeded = periods[Math.max(0, index - USUAL_PERIODS)];
     const expenses = firstNeeded
-      ? await getExpensesSince(userId, firstNeeded.startDate)
+      ? await getPeriodSpend(firstNeeded.startDate)
       : [];
     const known = periods.slice(0, index + 1);
 

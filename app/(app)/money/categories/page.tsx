@@ -6,7 +6,7 @@ import { FlowHeader, MoneyColumn } from "@/components/money/money-header";
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
 import { getMoneyOverview } from "@/lib/money/overview";
-import { getExpensesSince } from "@/lib/money/queries";
+import { getPeriodSpend } from "@/lib/money/queries";
 
 export const metadata: Metadata = { title: "Categories · Money" };
 
@@ -17,10 +17,13 @@ export default async function CategoriesPage() {
   if (!overview) redirect("/money/setup");
   const start = overview.current?.period.startDate ?? null;
   // The current period is the latest one, so everything since its start is in it.
-  const expenses = start ? await getExpensesSince(user.id, start) : [];
+  const totals = start ? await getPeriodSpend(start) : [];
   const counts = new Map<string, number>();
-  for (const expense of expenses)
-    counts.set(expense.categoryId, (counts.get(expense.categoryId) ?? 0) + 1);
+  for (const total of totals)
+    counts.set(
+      total.categoryId,
+      (counts.get(total.categoryId) ?? 0) + total.expenses,
+    );
 
   return (
     <MoneyColumn>

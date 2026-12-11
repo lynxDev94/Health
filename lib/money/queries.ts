@@ -124,31 +124,37 @@ export const getMoneyCategories = cache(
   },
 );
 
-const expenseRowSchema = z.object({
-  amount_cents: z.number().int(),
+const spendRowSchema = z.object({
+  period_start: z.string(),
   category_id: z.string(),
-  occurred_on: z.string(),
+  spent_cents: z.number().int(),
+  expenses: z.number().int(),
 });
 
-/** Expenses (not deleted) from `from` on, for period totals and "usual" amounts. */
-export const getExpensesSince = cache(
-  async (userId: string, from: IsoDate): Promise<Expense[]> => {
+/**
+ * Spent per period and category from `from` on, summed in the database
+ * (money_period_spend). Each total is dated at its period's start, so the rules in
+ * lib/rules/money read it like one expense of that period. With `days`, only the first
+ * `days` days of each period count. Always the signed-in user's own rows (RLS).
+ */
+export type PeriodSpend = Expense & { expenses: number };
+
+export const getPeriodSpend = cache(
+  async (from: IsoDate, days: number | null = null): Promise<PeriodSpend[]> => {
     const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("money_transactions")
-      .select("amount_cents, category_id, occurred_on")
-      .eq("user_id", userId)
-      .eq("kind", "expense")
-      .is("deleted_at", null)
-      .gte("occurred_on", from);
-    if (error) throw new Error("Could not load expenses.");
+    const { data, error } = await supabase.rpc("money_period_spend", {
+      p_from: from,
+      p_days: days,
+    });
+    if (error) throw new Error("Could not load spending.");
     return z
-      .array(expenseRowSchema)
+      .array(spendRowSchema)
       .parse(data)
       .map((row) => ({
-        amountCents: row.amount_cents,
+        occurredOn: row.period_start,
         categoryId: row.category_id,
-        occurredOn: row.occurred_on,
+        amountCents: row.spent_cents,
+        expenses: row.expenses,
       }));
   },
 );
@@ -224,7 +230,7 @@ export async function getMoneyTransaction(
   return data ? toTransaction(transactionRowSchema.parse(data)) : null;
 }
 
-/** History rows shown at most (a search across all periods stops here). */
+/** History rows per page ("Show more" loads the next page). */
 export const HISTORY_LIMIT = 300;
 
 /**
@@ -238,8 +244,12 @@ export async function getMoneyHistory(
     from: IsoDate | null;
     to: IsoDate | null;
     categoryId: string | null;
+    /** only bill payments */
+    billsOnly: boolean;
     query: string;
     amountRange: { min: number; max: number } | null;
+    /** rows at most (pages of HISTORY_LIMIT) */
+    limit: number;
   },
 ): Promise<MoneyTransaction[]> {
   const supabase = await createClient();
@@ -251,6 +261,7 @@ export async function getMoneyHistory(
   if (filter.from) request = request.gte("occurred_on", filter.from);
   if (filter.to) request = request.lt("occurred_on", filter.to);
   if (filter.categoryId) request = request.eq("category_id", filter.categoryId);
+  if (filter.billsOnly) request = request.not("bill_id", "is", null);
   const pattern = likePattern(filter.query);
   if (pattern) {
     const amount = filter.amountRange
@@ -261,7 +272,7 @@ export async function getMoneyHistory(
   const { data, error } = await request
     .order("occurred_on", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(HISTORY_LIMIT);
+    .limit(filter.limit);
   if (error) throw new Error("Could not load history.");
   return z.array(transactionRowSchema).parse(data).map(toTransaction);
 }

@@ -785,6 +785,51 @@ export type Database = {
           },
         ];
       };
+      money_bills: {
+        Row: {
+          amount_varies: boolean;
+          category_id: string;
+          created_at: string;
+          deleted_at: string | null;
+          due_day: number;
+          id: string;
+          life_task_id: string | null;
+          name: string;
+          repeat: string;
+          updated_at: string;
+          usual_amount_cents: number | null;
+          user_id: string;
+        };
+        Insert: {
+          amount_varies?: boolean;
+          category_id: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          due_day: number;
+          id?: string;
+          life_task_id?: string | null;
+          name: string;
+          repeat: string;
+          updated_at?: string;
+          usual_amount_cents?: number | null;
+          user_id?: string;
+        };
+        Update: {
+          amount_varies?: boolean;
+          category_id?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          due_day?: number;
+          id?: string;
+          life_task_id?: string | null;
+          name?: string;
+          repeat?: string;
+          updated_at?: string;
+          usual_amount_cents?: number | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       money_categories: {
         Row: {
           color: string;
@@ -884,6 +929,7 @@ export type Database = {
       money_transactions: {
         Row: {
           amount_cents: number;
+          bill_id: string | null;
           category_id: string | null;
           created_at: string;
           deleted_at: string | null;
@@ -896,6 +942,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           amount_cents: number;
+          bill_id?: string | null;
           category_id?: string | null;
           created_at?: string;
           deleted_at?: string | null;
@@ -907,6 +954,7 @@ export type Database = {
         };
         Update: {
           amount_cents?: number;
+          bill_id?: string | null;
           category_id?: string | null;
           created_at?: string;
           deleted_at?: string | null;
@@ -1787,13 +1835,72 @@ export type Database = {
         Args: { p_date: string; p_meal_type: string; p_saved_meal_id: string };
         Returns: string;
       };
+      money_bill_next_due: {
+        Args: { p_due: string; p_due_day: number; p_repeat: string };
+        Returns: string;
+      };
+      money_category_usage: {
+        Args: { p_category_id: string };
+        Returns: { expenses: number; total_cents: number }[];
+      };
+      money_delete_bill: {
+        Args: { p_bill_id: string; p_delete_task: boolean };
+        Returns: undefined;
+      };
       money_delete_category: {
         Args: { p_category_id: string; p_move_to: string };
         Returns: undefined;
       };
+      money_pay_bill: {
+        Args: {
+          p_amount_cents: number | null;
+          p_bill_id: string;
+          p_paid_on: string;
+        };
+        Returns: {
+          expense_id: string | null;
+          next_task_id: string;
+          paid_task_id: string;
+        }[];
+      };
+      money_period_notes: {
+        Args: { p_from: string };
+        Returns: {
+          category_id: string;
+          charges: number;
+          max_cents: number;
+          min_cents: number;
+          note: string;
+          note_key: string;
+          period_start: string;
+        }[];
+      };
+      money_period_spend: {
+        Args: { p_days?: number | null; p_from: string };
+        Returns: {
+          category_id: string;
+          expenses: number;
+          period_start: string;
+          spent_cents: number;
+        }[];
+      };
       money_reorder_categories: {
         Args: { p_category_ids: string[] };
         Returns: undefined;
+      };
+      money_save_bill: {
+        Args: {
+          p_amount_varies: boolean;
+          p_bill_id: string | null;
+          p_category_id: string;
+          p_due_day: number;
+          p_first_due: string | null;
+          p_name: string;
+          p_repeat: string;
+          p_task_id?: string | null;
+          p_usual_amount_cents: number | null;
+        };
+        Returns: string;
       };
       money_set_limits: {
         Args: { p_category_ids: string[]; p_limits: number[] };
@@ -1806,6 +1913,15 @@ export type Database = {
           p_payday_day: number;
           p_usual_salary_cents: number;
           p_usual_savings_cents: number;
+        };
+        Returns: undefined;
+      };
+      money_unpay_bill: {
+        Args: {
+          p_bill_id: string;
+          p_expense_id: string | null;
+          p_next_task_id: string;
+          p_paid_task_id: string;
         };
         Returns: undefined;
       };
