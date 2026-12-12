@@ -145,16 +145,19 @@ export function toggleSpace(
   };
 }
 
-/** SpacePrefs as the proxy's cookie value: "plan:health,plan". */
+/**
+ * SpacePrefs as the proxy's cookie value: "plan.health-plan". Only characters a cookie
+ * value may hold unescaped, so the server's and the browser's copies compare equal.
+ */
 export function encodeSpacePrefs(prefs: SpacePrefs): string {
-  return `${prefs.start}:${prefs.enabled.join(",")}`;
+  return `${prefs.start}.${prefs.enabled.join("-")}`;
 }
 
 export function decodeSpacePrefs(value: string | undefined): SpacePrefs | null {
   if (!value) return null;
-  const [start, enabled] = value.split(":");
+  const [start, enabled] = value.split(".");
   if (start === undefined || enabled === undefined) return null;
-  return normalizeSpacePrefs({ start, enabled: enabled.split(",") });
+  return normalizeSpacePrefs({ start, enabled: enabled.split("-") });
 }
 
 /**
@@ -190,6 +193,19 @@ export function offSpaceRedirect(
   const space = spaceOfPath(pathname);
   if (space === null || prefs.enabled.includes(space)) return null;
   return spaceById(homeSpace(prefs, lastSpace)).root;
+}
+
+/**
+ * The space whose nav a page shows: its own, or for pages of no space (Settings) and
+ * while the path streams in, Health if it is on, else the first space that is on.
+ */
+export function navSpace(
+  pathname: string | null,
+  enabled: readonly SpaceId[],
+): SpaceId {
+  const own = pathname === null ? null : spaceOfPath(pathname);
+  if (own !== null) return own;
+  return enabled.includes("health") ? "health" : (enabled[0] ?? "health");
 }
 
 function isUnder(pathname: string, root: string): boolean {

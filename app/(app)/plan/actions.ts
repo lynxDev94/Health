@@ -4,8 +4,8 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { requireAppUser } from "@/lib/auth/session";
-import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import {
+  planDateSchema,
   type PlanItemInput,
   planItemColumns,
   planItemInputSchema,
@@ -62,6 +62,17 @@ export async function updatePlanItem(
     .select("id");
   if (error) return { ok: false, error: SAVE_FAILED };
   if (data.length === 0) return { ok: false, error: GONE };
+
+  // No longer repeating: its skipped days would hide the one day it now has.
+  if (parsed.data.repeatKind === "none") {
+    const { error: marksError } = await supabase
+      .from("plan_occurrences")
+      .delete()
+      .eq("item_id", id.data)
+      .eq("user_id", user.id)
+      .eq("state", "skipped");
+    if (marksError) return { ok: false, error: SAVE_FAILED };
+  }
   refresh();
   return { ok: true };
 }
@@ -77,7 +88,7 @@ export async function updatePlanDay(
   input: PlanItemInput,
 ): Promise<PlanActionResult> {
   const id = idSchema.safeParse(itemId);
-  const date = isoDateSchema.safeParse(day);
+  const date = planDateSchema.safeParse(day);
   if (!id.success || !date.success)
     return { ok: false, error: "Invalid request." };
   const parsed = planItemInputSchema.safeParse({
@@ -146,7 +157,7 @@ export async function setPlanDayState(
   on: boolean,
 ): Promise<PlanActionResult> {
   const id = idSchema.safeParse(itemId);
-  const date = isoDateSchema.safeParse(day);
+  const date = planDateSchema.safeParse(day);
   const mark = z.enum(["done", "skipped"]).safeParse(state);
   if (!id.success || !date.success || !mark.success)
     return { ok: false, error: "Invalid request." };
@@ -179,9 +190,15 @@ async function markDay(
     .from("plan_occurrences")
     .insert({ item_id: itemId, day, state });
   if (inserted.error?.code !== UNIQUE_VIOLATION) return inserted;
-  return supabase
+  const updated = await supabase
     .from("plan_occurrences")
     .update({ state })
     .eq("item_id", itemId)
-    .eq("day", day);
+    .eq("day", day)
+    .select("item_id");
+  if (updated.error) return updated;
+  // Nothing changed: not the caller's item (RLS) or gone meanwhile.
+  return updated.data.length === 0
+    ? { error: { code: "PGRST116", message: "No row." } }
+    : { error: null };
 }

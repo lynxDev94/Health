@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 
 import { CameraIcon, PlusIcon } from "@/components/icons";
 import { openCaptureSheet } from "@/components/life/capture-sheet";
-import { openPlanSheet } from "@/components/plan/plan-sheet";
+import { openPlanSheet } from "@/components/plan/plan-sheet-store";
 import { useEnabledSpaces } from "@/components/spaces/spaces-context";
-import { type SpaceId, spaceOfPath } from "@/lib/spaces/spaces";
+import { navSpace, type SpaceId } from "@/lib/spaces/spaces";
 import { cn } from "@/lib/utils";
 
 import {
@@ -62,7 +62,7 @@ export function SidebarView({
   const settingsActive =
     isActivePath({ href: "/settings" }, pathname) ||
     isActivePath({ href: "/body" }, pathname);
-  const space = pathname === null ? null : spaceOfPath(pathname);
+  const space = navSpace(pathname, spaces);
 
   return (
     <nav

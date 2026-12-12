@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import type { IsoDate } from "@/lib/dates/iso-date";
+import { type IsoDate, isIsoDate } from "@/lib/dates/iso-date";
 import { expandOccurrences } from "@/lib/rules/plan/occurrences";
 import {
   type Occurrence,
@@ -72,6 +72,9 @@ export async function getPlanOccurrences(
   from: IsoDate,
   to: IsoDate,
 ): Promise<Occurrence[]> {
+  // The dates go into a PostgREST filter string: only plain dates may.
+  if (!isIsoDate(from) || !isIsoDate(to))
+    throw new Error("Invalid Plan range.");
   const supabase = await createClient();
   const [items, states] = await Promise.all([
     supabase

@@ -9,16 +9,18 @@ import {
   DAY_END_HOUR,
   dayStartHour,
   layoutDay,
+  MIN_ITEM_MINUTES,
 } from "@/lib/rules/plan/day-layout";
 import type { Occurrence } from "@/lib/rules/plan/types";
 import { cn } from "@/lib/utils";
 
-import { openPlanSheet } from "./plan-sheet";
+import { openPlanSheet } from "./plan-sheet-store";
 
 /** One hour row's height: an empty hour is a tap target, so at least 44 px. */
 const HOUR_PX = 48;
 const GUTTER_PX = 46;
-const MIN_ITEM_PX = 22;
+/** The drawn minimum (MIN_ITEM_MINUTES), less the 2 px gap between items. */
+const MIN_ITEM_PX = (MIN_ITEM_MINUTES / 60) * HOUR_PX - 2;
 
 /**
  * The Day view's hours (25b): an all-day row, hours from 06:00 (earlier if an item is),
@@ -74,6 +76,7 @@ export function DayView({
                       mode: "edit",
                       item: occurrence.item,
                       day: date,
+                      done: occurrence.done,
                     })
                   }
                   // The item's colour is data (one of eight), not a theme colour.
@@ -137,7 +140,12 @@ export function DayView({
                 <button
                   type="button"
                   onClick={() =>
-                    openPlanSheet({ mode: "edit", item, day: date })
+                    openPlanSheet({
+                      mode: "edit",
+                      item,
+                      day: date,
+                      done: occurrence.done,
+                    })
                   }
                   style={{ backgroundColor: item.color }}
                   className={cn(

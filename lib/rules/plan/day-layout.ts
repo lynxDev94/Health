@@ -5,6 +5,12 @@ export const DAY_START_HOUR = 6;
 export const DAY_END_HOUR = 24;
 /** Items shorter than this show their time on the title's line. */
 export const SHORT_ITEM_MINUTES = 45;
+/**
+ * Items are drawn at least this tall (in minutes of the grid), so a 10-minute item stays
+ * readable; overlaps are worked out at this size too, so back-to-back short items sit
+ * side by side instead of covering each other.
+ */
+export const MIN_ITEM_MINUTES = 30;
 
 export type PlacedItem = {
   occurrence: Occurrence;
@@ -60,13 +66,14 @@ export function layoutDay(occurrences: readonly Occurrence[]): PlacedItem[] {
   };
 
   for (const { occurrence, start, end } of timed) {
+    const drawnEnd = Math.max(end, start + MIN_ITEM_MINUTES);
     if (start >= groupEnd) closeGroup();
     let column = columnEnds.findIndex((columnEnd) => columnEnd <= start);
     if (column === -1) {
       column = columnEnds.length;
-      columnEnds.push(end);
+      columnEnds.push(drawnEnd);
     } else {
-      columnEnds[column] = end;
+      columnEnds[column] = drawnEnd;
     }
     const item: PlacedItem = {
       occurrence,
@@ -78,7 +85,7 @@ export function layoutDay(occurrences: readonly Occurrence[]): PlacedItem[] {
     };
     group.push(item);
     placed.push(item);
-    groupEnd = Math.max(groupEnd, end);
+    groupEnd = Math.max(groupEnd, drawnEnd);
   }
   closeGroup();
   return placed;

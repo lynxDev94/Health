@@ -4159,6 +4159,7 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000000a1","e
 do $$
 declare
   n int; v_enabled text[]; v_start text; walk uuid; once uuid; copy uuid;
+  weekly uuid; monthly uuid;
   partner_item constant uuid := '00000000-0000-4000-8000-0000000031a1';
 begin
   -- Existing profiles: Health, Life and Money on, Plan off, reopen where left off.
@@ -4346,6 +4347,51 @@ begin
     raise exception 'FAIL: plan_edit_one_day with a colour outside the palette';
   exception when check_violation then null;
   end;
+
+  -- Only the item's own days, once each; a done day stays done on its copy.
+  if public.plan_edit_one_day(walk, '2026-12-05', 'X', '#5BE08A', '2026-12-05', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day twice on one day';
+  end if;
+  insert into public.plan_items (title, color, date, all_day, repeat_kind, repeat_weekdays)
+  values ('Swim', '#7CC4FF', '2026-12-07', true, 'weekly', '{1,3}') returning id into weekly;
+  if public.plan_edit_one_day(weekly, '2026-12-08', 'X', '#7CC4FF', '2026-12-08', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day on a weekday the item skips';
+  end if;
+  insert into public.plan_occurrences (item_id, day, state) values (weekly, '2026-12-09', 'done');
+  copy := public.plan_edit_one_day(weekly, '2026-12-09', 'Swim late', '#7CC4FF', '2026-12-10', true);
+  select count(*) into n from public.plan_occurrences
+  where (item_id = weekly and day = '2026-12-09' and state = 'skipped')
+     or (item_id = copy and day = '2026-12-10' and state = 'done');
+  if n <> 2 then raise exception 'FAIL: a done day did not carry over to its copy'; end if;
+  insert into public.plan_items (title, color, date, all_day, repeat_kind)
+  values ('Rent day', '#FFD23F', '2027-01-31', true, 'monthly') returning id into monthly;
+  if public.plan_edit_one_day(monthly, '2027-02-27', 'X', '#FFD23F', '2027-02-27', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day on a day a monthly item skips';
+  end if;
+  if public.plan_edit_one_day(monthly, '2027-02-28', 'X', '#FFD23F', '2027-02-28', true) is null then
+    raise exception 'FAIL: the 31st falls on February''s last day';
+  end if;
+  update public.plan_items set repeat_until = '2027-03-01' where id = monthly;
+  if public.plan_edit_one_day(monthly, '2027-03-31', 'X', '#FFD23F', '2027-03-31', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day after repeat_until';
+  end if;
+  update public.plan_items set deleted_at = now() where id = weekly;
+  if public.plan_edit_one_day(weekly, '2026-12-14', 'X', '#7CC4FF', '2026-12-14', true) is not null then
+    raise exception 'FAIL: plan_edit_one_day on a deleted item';
+  end if;
+
+  -- A mark on the partner's own marked day, and a mark that names its owner.
+  begin
+    insert into public.plan_occurrences (item_id, day, state) values (partner_item, current_date, 'done');
+    raise exception 'FAIL: a day mark on the partner''s marked day';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.plan_occurrences (item_id, user_id, day, state)
+    values (walk, '00000000-0000-4000-8000-0000000000e5', '2026-12-20', 'done');
+    raise exception 'FAIL: user_id as a client column on day marks';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 reset role;
 
@@ -4374,6 +4420,10 @@ begin
     raise exception 'FAIL: a spoofed email added a plan item';
   exception when insufficient_privilege then null;
   end;
+  if public.plan_edit_one_day('00000000-0000-4000-8000-0000000031a1', current_date, 'X',
+                              '#FF5FA2', current_date, true) is not null then
+    raise exception 'FAIL: a spoofed email used plan_edit_one_day';
+  end if;
 end $$;
 reset role;
 
@@ -4425,6 +4475,10 @@ begin
        'public.plan_edit_one_day(uuid, date, text, text, date, boolean, text, time, time)',
        'execute') then
     raise exception 'FAIL: PUBLIC can execute plan_edit_one_day';
+  end if;
+  if exists (select 1 from pg_proc where oid = 'public.plan_edit_one_day(uuid, date, text, text, date, boolean, text, time, time)'::regprocedure
+             and (prosecdef or not coalesce('search_path=""' = any (proconfig), false))) then
+    raise exception 'FAIL: plan_edit_one_day must be security invoker with an empty search_path';
   end if;
 end $$;
 

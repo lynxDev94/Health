@@ -6,7 +6,8 @@
 alter table public.profiles
   add column enabled_spaces text[] not null default '{health,life,money}'
     check (
-      cardinality(enabled_spaces) between 1 and 4
+      array_ndims(enabled_spaces) = 1
+      and cardinality(enabled_spaces) between 1 and 4
       and enabled_spaces <@ array['health', 'life', 'money', 'plan']::text[]
     ),
   add column start_space text not null default 'last'
@@ -31,7 +32,10 @@ alter table public.profiles
 create table public.plan_items (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  title text not null check (title = btrim(title) and char_length(title) between 1 and 80),
+  -- one line, no leading or trailing white space (tabs and line breaks included)
+  title text not null check (
+    title ~ '^\S(.*\S)?$' and title !~ '[\r\n]' and char_length(title) between 1 and 80
+  ),
   note text check (char_length(note) <= 500),
   color text not null check (color in (
     '#FF5FA2', '#FF5C5C', '#FF9F43', '#FFD23F', '#5BE08A', '#4FD1C5', '#7CC4FF', '#B28CFF'
@@ -100,10 +104,12 @@ create policy "plan_items: update own" on public.plan_items for update to authen
 create table public.plan_occurrences (
   item_id uuid not null,
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  day date not null,
+  day date not null check (day between '2000-01-01' and '2100-12-31'),
   state text not null check (state in ('done', 'skipped')),
   created_at timestamptz not null default now(),
-  primary key (item_id, day),
+  -- The owner is in the key, so a mark on someone else's item never meets their row
+  -- (it fails the foreign key instead of revealing that their mark exists).
+  primary key (item_id, user_id, day),
   foreign key (item_id, user_id) references public.plan_items (id, user_id) on delete cascade
 );
 
@@ -131,9 +137,10 @@ create policy "plan_occurrences: delete own" on public.plan_occurrences for dele
   using (user_id = (select auth.uid()) and (select public.is_allowed()));
 
 -- 4. "Only this day" edit of a repeating item, in one transaction: that day is skipped and
---    a one-off copy with the changes takes its place. Security invoker, so RLS decides
---    which items the caller can touch. Returns the copy's id, or null when the item isn't
---    the caller's live repeating item or the day is outside its range.
+--    a one-off copy with the changes takes its place (done if the day was). Security
+--    invoker, so RLS decides which items the caller can touch. Returns the copy's id, or
+--    null when the item isn't the caller's live repeating item, the day isn't one of its
+--    days, or the day was already replaced or deleted (a second tab, a retry).
 create function public.plan_edit_one_day(
   p_item_id uuid,
   p_day date,
@@ -152,7 +159,9 @@ set search_path = ''
 as $$
 declare
   v_item public.plan_items;
+  v_state text;
   v_copy uuid;
+  v_month_day int;
 begin
   select * into v_item from public.plan_items
   where id = p_item_id and deleted_at is null and repeat_kind <> 'none'
@@ -163,13 +172,44 @@ begin
     return null;
   end if;
 
-  insert into public.plan_occurrences (item_id, day, state)
-  values (p_item_id, p_day, 'skipped')
-  on conflict (item_id, day) do update set state = 'skipped';
+  -- One of the item's days (lib/rules/plan/occurrences.ts): weekly on its weekdays,
+  -- monthly on its day of the month (the 31st = a shorter month's last day).
+  if v_item.repeat_kind = 'weekly'
+     and not (extract(isodow from p_day)::smallint = any (v_item.repeat_weekdays)) then
+    return null;
+  end if;
+  if v_item.repeat_kind = 'monthly' then
+    v_month_day := least(
+      extract(day from v_item.date)::int,
+      extract(day from (date_trunc('month', p_day) + interval '1 month - 1 day'))::int
+    );
+    if extract(day from p_day)::int <> v_month_day then
+      return null;
+    end if;
+  end if;
+
+  select state into v_state from public.plan_occurrences
+  where item_id = p_item_id and day = p_day
+  for update;
+  if v_state = 'skipped' then
+    return null;
+  end if;
+
+  if v_state = 'done' then
+    update public.plan_occurrences set state = 'skipped'
+    where item_id = p_item_id and day = p_day;
+  else
+    insert into public.plan_occurrences (item_id, day, state)
+    values (p_item_id, p_day, 'skipped');
+  end if;
 
   insert into public.plan_items (title, note, color, date, all_day, start_time, end_time)
   values (p_title, p_note, p_color, p_date, p_all_day, p_start_time, p_end_time)
   returning id into v_copy;
+
+  if v_state = 'done' then
+    insert into public.plan_occurrences (item_id, day, state) values (v_copy, p_date, 'done');
+  end if;
   return v_copy;
 end;
 $$;

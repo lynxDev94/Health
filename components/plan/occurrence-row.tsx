@@ -8,7 +8,7 @@ import { showUndoToast } from "@/components/ui/undo-toast";
 import type { Occurrence } from "@/lib/rules/plan/types";
 import { cn } from "@/lib/utils";
 
-import { openPlanSheet } from "./plan-sheet";
+import { openPlanSheet } from "./plan-sheet-store";
 
 /**
  * One item on one day (25a): colour bar, title with a repeat icon, when, and a done
@@ -51,7 +51,7 @@ export function OccurrenceRow({
     <li className="flex min-h-15 items-center gap-3 rounded-2xl bg-surface pr-1">
       <button
         type="button"
-        onClick={() => openPlanSheet({ mode: "edit", item, day })}
+        onClick={() => openPlanSheet({ mode: "edit", item, day, done })}
         className="flex min-h-15 min-w-0 flex-1 items-center gap-3 self-stretch text-left"
       >
         <span

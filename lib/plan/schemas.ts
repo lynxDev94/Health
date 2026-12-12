@@ -3,10 +3,12 @@ import { z } from "zod";
 import { isoDateSchema } from "@/lib/dates/iso-date-schema";
 import { PLAN_COLORS, PLAN_REPEAT_KINDS } from "@/lib/rules/plan/types";
 
-export const PLAN_TITLE_MAX = 80;
-export const PLAN_NOTE_MAX = 500;
+import { PLAN_NOTE_MAX, PLAN_TITLE_MAX } from "./constants";
 
-const dateSchema = isoDateSchema.refine(
+export { PLAN_NOTE_MAX, PLAN_TITLE_MAX };
+
+/** A day the database accepts (2000–2100). */
+export const planDateSchema = isoDateSchema.refine(
   (date) => date >= "2000-01-01" && date <= "2100-12-31",
   "Pick a date between 2000 and 2100.",
 );
@@ -22,6 +24,7 @@ export const planItemInputSchema = z
       .string()
       .trim()
       .min(1, "Give it a title.")
+      .refine((title) => !/[\r\n]/.test(title), "Keep the title on one line.")
       .max(
         PLAN_TITLE_MAX,
         `Keep the title under ${PLAN_TITLE_MAX} characters.`,
@@ -33,13 +36,13 @@ export const planItemInputSchema = z
       .transform((note) => (note === "" ? null : note))
       .nullable(),
     color: z.enum(PLAN_COLORS),
-    date: dateSchema,
+    date: planDateSchema,
     allDay: z.boolean(),
     startTime: wallTimeSchema.nullable(),
     endTime: wallTimeSchema.nullable(),
     repeatKind: z.enum(PLAN_REPEAT_KINDS),
     repeatWeekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
-    repeatUntil: dateSchema.nullable(),
+    repeatUntil: planDateSchema.nullable(),
   })
   .transform((input) => ({
     ...input,

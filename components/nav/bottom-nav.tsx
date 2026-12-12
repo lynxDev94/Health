@@ -6,8 +6,13 @@ import type { ReactNode } from "react";
 
 import { CameraIcon, PlusIcon } from "@/components/icons";
 import { openCaptureSheet } from "@/components/life/capture-sheet";
-import { openPlanSheet } from "@/components/plan/plan-sheet";
-import { spaceOfPath } from "@/lib/spaces/spaces";
+import { openPlanSheet } from "@/components/plan/plan-sheet-store";
+import { useEnabledSpaces } from "@/components/spaces/spaces-context";
+import {
+  DEFAULT_SPACE_PREFS,
+  navSpace,
+  type SpaceId,
+} from "@/lib/spaces/spaces";
 import { cn } from "@/lib/utils";
 
 import {
@@ -32,12 +37,19 @@ import {
 } from "./nav-items";
 
 export function BottomNav() {
-  return <BottomNavView pathname={usePathname()} />;
+  return <BottomNavView pathname={usePathname()} spaces={useEnabledSpaces()} />;
 }
 
 /** Phones only: from md up the sidebar takes over (components/nav/sidebar.tsx). */
-export function BottomNavView({ pathname }: { pathname: string | null }) {
-  const space = pathname === null ? "health" : spaceOfPath(pathname);
+export function BottomNavView({
+  pathname,
+  spaces = DEFAULT_SPACE_PREFS.enabled,
+}: {
+  pathname: string | null;
+  /** the spaces that are on: Settings shows the first one's nav */
+  spaces?: readonly SpaceId[];
+}) {
+  const space = navSpace(pathname, spaces);
   const [left, right]: [NavItem[], NavItem[]] =
     space === "life"
       ? [

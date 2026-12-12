@@ -45,6 +45,8 @@ const profileSchema = z.object({
 });
 
 export const ONBOARDING_START = "/onboarding/about";
+/** app/auth/space-home/route.ts */
+const SPACE_HOME_PATH = "/auth/space-home";
 
 export type AppUser = {
   id: string;
@@ -130,7 +132,8 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
 
 /**
  * A page of a space the user turned off goes to their home space instead (the data is
- * kept). The path comes from proxy.ts; without it (no proxy run) nothing moves.
+ * kept), through /auth/space-home, which also fixes this device's space_prefs cookie.
+ * The path comes from proxy.ts; without it (no proxy run) nothing moves.
  */
 async function leaveSpaceThatIsOff(spaces: SpacePrefs): Promise<void> {
   const [headerList, cookieStore] = await Promise.all([headers(), cookies()]);
@@ -141,5 +144,5 @@ async function leaveSpaceThatIsOff(spaces: SpacePrefs): Promise<void> {
     spaces,
     cookieStore.get(SPACE_COOKIE)?.value,
   );
-  if (target !== null) redirect(target);
+  if (target !== null) redirect(SPACE_HOME_PATH);
 }

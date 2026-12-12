@@ -5,6 +5,7 @@ import {
   DEFAULT_SPACE_PREFS,
   encodeSpacePrefs,
   homeSpace,
+  navSpace,
   normalizeSpacePrefs,
   offSpaceRedirect,
   parseSpaceId,
@@ -116,7 +117,7 @@ describe("toggleSpace", () => {
 describe("the prefs cookie", () => {
   it("round-trips and refuses junk", () => {
     const p = prefs(["health", "plan"], "plan");
-    expect(encodeSpacePrefs(p)).toBe("plan:health,plan");
+    expect(encodeSpacePrefs(p)).toBe("plan.health-plan");
     expect(decodeSpacePrefs(encodeSpacePrefs(p))).toEqual(p);
     expect(decodeSpacePrefs(undefined)).toBeNull();
     expect(decodeSpacePrefs("junk")).toBeNull();
@@ -140,12 +141,12 @@ describe("startPageRedirect", () => {
   });
 
   it("a start space wins; a last space that is off doesn't count", () => {
-    expect(startPageRedirect({ ...open, prefs: "plan:health,plan" })).toBe(
+    expect(startPageRedirect({ ...open, prefs: "plan.health-plan" })).toBe(
       "/plan",
     );
-    expect(startPageRedirect({ ...open, prefs: "last:plan" })).toBe("/plan");
+    expect(startPageRedirect({ ...open, prefs: "last.plan" })).toBe("/plan");
     expect(
-      startPageRedirect({ ...open, prefs: "health:health,life" }),
+      startPageRedirect({ ...open, prefs: "health.health-life" }),
     ).toBeNull();
   });
 
@@ -175,5 +176,17 @@ describe("offSpaceRedirect", () => {
     expect(
       offSpaceRedirect("/settings", prefs(["plan"], "plan"), null),
     ).toBeNull();
+  });
+});
+
+describe("navSpace", () => {
+  it("a space's own pages show its nav", () => {
+    expect(navSpace("/plan/day", ["health", "plan"])).toBe("plan");
+  });
+
+  it("Settings and a streaming path: Health if on, else the first space on", () => {
+    expect(navSpace("/settings", ["health", "plan"])).toBe("health");
+    expect(navSpace("/settings", ["life", "plan"])).toBe("life");
+    expect(navSpace(null, ["plan"])).toBe("plan");
   });
 });

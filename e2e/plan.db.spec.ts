@@ -79,6 +79,15 @@ async function appToday(page: Page): Promise<string> {
   return date;
 }
 
+/** The next Server Action reply (a POST with a Next-Action header). */
+function actionReply(page: Page) {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.request().headers()["next-action"] !== undefined,
+  );
+}
+
 let today = "";
 const TITLE = "Pottery";
 
@@ -86,14 +95,17 @@ test("Plan on in Settings, and the app opens in it", async ({ page }) => {
   await page.goto("/settings");
   const planSwitch = page.getByRole("switch", { name: "Plan" });
   await expect(planSwitch).toHaveAttribute("aria-checked", "false");
+  const switched = actionReply(page);
   await planSwitch.click();
   await expect(planSwitch).toHaveAttribute("aria-checked", "true");
+  expect((await switched).ok()).toBe(true);
 
+  // Wait for the save to land before opening the app again.
+  const saved = actionReply(page);
   await page.getByRole("radio", { name: "Plan" }).check();
   await expect(page.getByRole("radio", { name: "Plan" })).toBeChecked();
-  // Wait for the save to land before opening the app again.
+  expect((await saved).ok()).toBe(true);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/plan$/);
@@ -228,12 +240,13 @@ test("Only this day: an edit and a delete change just that day", async ({
 test("Plan off: its pages go to the home space", async ({ page }) => {
   await page.goto("/settings");
   const planSwitch = page.getByRole("switch", { name: "Plan" });
+  const saved = actionReply(page);
   await planSwitch.click();
   await expect(planSwitch).toHaveAttribute("aria-checked", "false");
+  expect((await saved).ok()).toBe(true);
   // Plan was the start space: the app now opens where it was left off.
   await expect(page.getByRole("radio", { name: "Last used" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Plan" })).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
 
   for (const path of ["/plan", "/plan/calendar", `/plan/day/${today}`]) {
     await page.goto(path);

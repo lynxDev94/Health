@@ -67,6 +67,8 @@ export function MonthCalendar({
             <li key={cell.date}>
               <Link
                 href={`/plan/day/${cell.date}`}
+                // 42 cells: prefetching each would load 42 Day views.
+                prefetch={false}
                 aria-label={`${formatDayName(cell.date)}${cell.count > 0 ? `, ${cell.count} ${cell.count === 1 ? "item" : "items"}` : ""}${cell.today ? ", today" : ""}`}
                 aria-current={cell.today ? "date" : undefined}
                 // The fill is the first item's colour (data, one of eight).

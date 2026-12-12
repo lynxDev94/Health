@@ -88,6 +88,24 @@ describe("expandOccurrences", () => {
     expect(days([rent], "2028-02-01", "2028-02-29")).toEqual(["2028-02-29"]);
   });
 
+  it("monthly on the 29th and 30th through February", () => {
+    const on29 = item({ date: "2027-01-29", repeatKind: "monthly" });
+    const on30 = item({ date: "2027-01-30", repeatKind: "monthly" });
+    expect(days([on29], "2027-02-01", "2027-03-31")).toEqual([
+      "2027-02-28",
+      "2027-03-29",
+    ]);
+    expect(days([on30], "2028-02-01", "2028-03-31")).toEqual([
+      "2028-02-29",
+      "2028-03-30",
+    ]);
+  });
+
+  it("monthly: a range starting after the month's day begins next month", () => {
+    const rent = item({ date: "2026-10-05", repeatKind: "monthly" });
+    expect(days([rent], "2026-12-10", "2027-01-31")).toEqual(["2027-01-05"]);
+  });
+
   it("monthly across the year end", () => {
     const cut = item({ date: "2026-11-15", repeatKind: "monthly" });
     expect(days([cut], "2026-12-01", "2027-01-31")).toEqual([
@@ -296,6 +314,36 @@ describe("layoutDay", () => {
       C: [0, 2, true],
       D: [0, 1, true],
     });
+  });
+
+  it("back-to-back short items sit side by side (they are drawn 30 minutes tall)", () => {
+    const a = item({ title: "A", startTime: "10:00", endTime: "10:15" });
+    const b = item({ title: "B", startTime: "10:15", endTime: "10:30" });
+    const c = item({ title: "C", startTime: "10:30", endTime: "11:00" });
+    const placed = layoutDay(
+      expandOccurrences([a, b, c], [], "2026-12-01", "2026-12-01"),
+    );
+    const byTitle = Object.fromEntries(
+      placed.map((p) => [p.occurrence.item.title, [p.column, p.columns]]),
+    );
+    // A is drawn to 10:30, so B moves beside it; C starts when A's drawing ends.
+    expect(byTitle).toEqual({ A: [0, 2], B: [1, 2], C: [0, 2] });
+  });
+
+  it("a chain of overlaps is one group (A–B and B–C, not A–C)", () => {
+    const a = item({ title: "A", startTime: "09:00", endTime: "10:00" });
+    const b = item({ title: "B", startTime: "09:30", endTime: "11:00" });
+    const c = item({ title: "C", startTime: "10:30", endTime: "11:30" });
+    const placed = layoutDay(
+      expandOccurrences([a, b, c], [], "2026-12-01", "2026-12-01"),
+    );
+    expect(
+      placed.map((p) => [p.occurrence.item.title, p.column, p.columns]),
+    ).toEqual([
+      ["A", 0, 2],
+      ["B", 1, 2],
+      ["C", 0, 2],
+    ]);
   });
 
   it("all-day items are not placed in the hours", () => {
