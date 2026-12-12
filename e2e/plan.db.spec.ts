@@ -79,9 +79,19 @@ async function appToday(page: Page): Promise<string> {
   return date;
 }
 
-/** Taps a visually hidden radio or checkbox's label, as a user does. */
-async function tapLabel(scope: Page | Locator, control: Locator) {
-  await visible(scope.locator("label")).filter({ has: control }).click();
+/**
+ * Taps a visually hidden radio or checkbox's label, as a user does. The inner locator
+ * starts at the page: `has` is matched inside each label.
+ */
+async function tapLabel(
+  page: Page,
+  scope: Page | Locator,
+  role: "radio" | "checkbox",
+  name: string,
+) {
+  await visible(scope.locator("label"))
+    .filter({ has: page.getByRole(role, { name, exact: true }) })
+    .click();
 }
 
 /** The next Server Action reply (a POST with a Next-Action header). */
@@ -109,7 +119,7 @@ test("Plan on in Settings, and the app opens in it", async ({ page }) => {
   const saved = actionReply(page);
   // Tap the chip's label, as a user does (the radio itself is visually hidden).
   const planStart = page.getByRole("radio", { name: "Plan" });
-  await tapLabel(page, planStart);
+  await tapLabel(page, page, "radio", "Plan");
   await expect(planStart).toBeChecked();
   expect((await saved).ok()).toBe(true);
   // In main: Next's route announcer is an (empty) alert outside it.
@@ -137,13 +147,14 @@ test("A weekly item shows on its days in the month and the Day view", async ({
   await visible(sheet.getByLabel("From")).fill("18:00");
   await visible(sheet.getByLabel("To")).fill("19:30");
   const weekly = sheet.getByRole("radio", { name: "Weekly" });
-  await tapLabel(sheet, weekly);
+  await tapLabel(page, sheet, "radio", "Weekly");
   await expect(weekly).toBeChecked();
-  for (let day = 1; day <= 7; day++) {
-    const box = sheet.getByRole("checkbox", { name: WEEKDAYS[day - 1] });
-    if ((await box.isChecked()) !== weekdays.has(day))
-      await tapLabel(sheet, box);
-    await expect(box).toBeChecked({ checked: weekdays.has(day) });
+  for (const [index, name] of WEEKDAYS.entries()) {
+    const on = weekdays.has(index + 1);
+    const box = sheet.getByRole("checkbox", { name, exact: true });
+    if ((await box.isChecked()) !== on)
+      await tapLabel(page, sheet, "checkbox", name);
+    await expect(box).toBeChecked({ checked: on });
   }
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
