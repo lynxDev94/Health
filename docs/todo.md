@@ -63,3 +63,9 @@
 - [ ] **Compare estimate vs saved:** a query over `food_scans.result` and the linked `meals` to see how much users correct the AI (feeds future evals).
 
 - Automated phone-layout guard: `toHaveScreenshot` baselines at 375 px for the main screens, with dates and generated names masked (the tablet/desktop branch was checked by a manual pixel diff against main).
+
+## Plan follow-ups (Plan batch 1 review)
+
+- Day view: its own loading placeholder (`app/(app)/plan/day/loading.tsx`, hours and an all-day row) instead of Plan Home's.
+- An index for repeating items that started long ago (`plan_items (user_id) where deleted_at is null and repeat_kind <> 'none'`): today a month's load reads every live repeat by `user_id`. Fine at two users; add it with the next Plan migration.
+- Space menu: the Plan line's wording ("N items today · next X time").
