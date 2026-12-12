@@ -1402,8 +1402,8 @@ export type Database = {
           created_at: string;
           day_start_hour: number;
           deficit_kcal: number;
-          enabled_spaces: string[];
           display_name: string | null;
+          enabled_spaces: string[];
           equipment: string[];
           goal_context: string | null;
           goal_direction: string | null;
@@ -1431,8 +1431,8 @@ export type Database = {
           created_at?: string;
           day_start_hour?: number;
           deficit_kcal?: number;
-          enabled_spaces?: string[];
           display_name?: string | null;
+          enabled_spaces?: string[];
           equipment?: string[];
           goal_context?: string | null;
           goal_direction?: string | null;
@@ -1459,8 +1459,8 @@ export type Database = {
           created_at?: string;
           day_start_hour?: number;
           deficit_kcal?: number;
-          enabled_spaces?: string[];
           display_name?: string | null;
+          enabled_spaces?: string[];
           equipment?: string[];
           goal_context?: string | null;
           goal_direction?: string | null;
@@ -2327,6 +2327,19 @@ export type Database = {
         };
         Returns: undefined;
       };
+      move_missed_to_today: {
+        Args: {
+          p_displace_to?: string;
+          p_missed_id: string;
+          p_replace?: boolean;
+          p_today: string;
+        };
+        Returns: undefined;
+      };
+      move_routine_exercise: {
+        Args: { p_direction: string; p_id: string };
+        Returns: undefined;
+      };
       plan_edit_one_day: {
         Args: {
           p_all_day: boolean;
@@ -2340,19 +2353,6 @@ export type Database = {
           p_title: string;
         };
         Returns: string;
-      };
-      move_missed_to_today: {
-        Args: {
-          p_displace_to?: string;
-          p_missed_id: string;
-          p_replace?: boolean;
-          p_today: string;
-        };
-        Returns: undefined;
-      };
-      move_routine_exercise: {
-        Args: { p_direction: string; p_id: string };
-        Returns: undefined;
       };
       remove_routine_exercise: { Args: { p_id: string }; Returns: undefined };
       save_meal_template: {
