@@ -112,7 +112,8 @@ test("Plan on in Settings, and the app opens in it", async ({ page }) => {
   await tapLabel(page, planStart);
   await expect(planStart).toBeChecked();
   expect((await saved).ok()).toBe(true);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  // In main: Next's route announcer is an (empty) alert outside it.
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/plan$/);
