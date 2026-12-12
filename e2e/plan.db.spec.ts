@@ -94,6 +94,13 @@ async function tapLabel(
     .click();
 }
 
+/** The item's done circle in TODAY (UPCOMING lists its next days too). */
+function todayDone(page: Page): Locator {
+  return page
+    .getByRole("region", { name: /^TODAY/ })
+    .getByRole("button", { name: `Done: ${TITLE}` });
+}
+
 /** The next Server Action reply (a POST with a Next-Action header). */
 function actionReply(page: Page) {
   return page.waitForResponse(
@@ -160,9 +167,7 @@ test("A weekly item shows on its days in the month and the Day view", async ({
   await expect(sheet).toBeHidden();
 
   // Today's list has it.
-  await expect(
-    page.getByRole("button", { name: `Done: ${TITLE}` }),
-  ).toBeVisible();
+  await expect(todayDone(page)).toBeVisible();
 
   // Next month: its first Tuesday and Saturday have it; a weekday not chosen doesn't.
   const month = nextMonth(today);
@@ -196,15 +201,13 @@ test("A weekly item shows on its days in the month and the Day view", async ({
 
 test("Done strikes today's item; Undo brings it back", async ({ page }) => {
   await page.goto("/plan");
-  const done = page.getByRole("button", { name: `Done: ${TITLE}` });
+  const done = todayDone(page);
   await done.click();
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await page.reload();
-  await expect(
-    page.getByRole("button", { name: `Done: ${TITLE}` }),
-  ).toHaveAttribute("aria-pressed", "false");
+  await expect(todayDone(page)).toHaveAttribute("aria-pressed", "false");
 });
 
 test("Only this day: an edit and a delete change just that day", async ({
