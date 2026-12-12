@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { resetPlan } from "./db-cleanup";
 import { visible } from "./visible";
@@ -79,6 +79,11 @@ async function appToday(page: Page): Promise<string> {
   return date;
 }
 
+/** Taps a visually hidden radio or checkbox's label, as a user does. */
+async function tapLabel(scope: Page | Locator, control: Locator) {
+  await visible(scope.locator("label")).filter({ has: control }).click();
+}
+
 /** The next Server Action reply (a POST with a Next-Action header). */
 function actionReply(page: Page) {
   return page.waitForResponse(
@@ -102,8 +107,10 @@ test("Plan on in Settings, and the app opens in it", async ({ page }) => {
 
   // Wait for the save to land before opening the app again.
   const saved = actionReply(page);
-  await page.getByRole("radio", { name: "Plan" }).check();
-  await expect(page.getByRole("radio", { name: "Plan" })).toBeChecked();
+  // Tap the chip's label, as a user does (the radio itself is visually hidden).
+  const planStart = page.getByRole("radio", { name: "Plan" });
+  await tapLabel(page, planStart);
+  await expect(planStart).toBeChecked();
   expect((await saved).ok()).toBe(true);
   await expect(page.getByRole("alert")).toHaveCount(0);
 
@@ -128,11 +135,14 @@ test("A weekly item shows on its days in the month and the Day view", async ({
   await sheet.getByRole("textbox", { name: "Title" }).fill(TITLE);
   await visible(sheet.getByLabel("From")).fill("18:00");
   await visible(sheet.getByLabel("To")).fill("19:30");
-  await sheet.getByRole("radio", { name: "Weekly" }).check();
+  const weekly = sheet.getByRole("radio", { name: "Weekly" });
+  await tapLabel(sheet, weekly);
+  await expect(weekly).toBeChecked();
   for (let day = 1; day <= 7; day++) {
-    await sheet
-      .getByRole("checkbox", { name: WEEKDAYS[day - 1] })
-      .setChecked(weekdays.has(day));
+    const box = sheet.getByRole("checkbox", { name: WEEKDAYS[day - 1] });
+    if ((await box.isChecked()) !== weekdays.has(day))
+      await tapLabel(sheet, box);
+    await expect(box).toBeChecked({ checked: weekdays.has(day) });
   }
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
