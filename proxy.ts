@@ -1,24 +1,32 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { lastSpaceRedirect, SPACE_COOKIE } from "@/lib/spaces/spaces";
+import {
+  SPACE_COOKIE,
+  SPACE_PREFS_COOKIE,
+  startPageRedirect,
+} from "@/lib/spaces/spaces";
 import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
   const response = await updateSession(request);
   // Signed out (or sent elsewhere): that redirect wins.
   if (response.headers.has("location")) return response;
-  return reopenLastSpace(request, response) ?? response;
+  return openHomeSpace(request, response) ?? response;
 }
 
-/** Opening the app at "/" goes back to the space used last (lib/spaces/spaces.ts). */
-function reopenLastSpace(
+/**
+ * Opening the app at "/" goes to the user's home space: their start space, or the space
+ * used last (lib/spaces/spaces.ts).
+ */
+function openHomeSpace(
   request: NextRequest,
   response: NextResponse,
 ): NextResponse | null {
-  const target = lastSpaceRedirect({
+  const target = startPageRedirect({
     pathname: request.nextUrl.pathname,
     fetchMode: request.headers.get("sec-fetch-mode"),
     lastSpace: request.cookies.get(SPACE_COOKIE)?.value,
+    prefs: request.cookies.get(SPACE_PREFS_COOKIE)?.value,
   });
   if (target === null) return null;
 

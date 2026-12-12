@@ -1,14 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 
 import { requireAppUser } from "@/lib/auth/session";
 import {
   type AppearanceChange,
   appearanceSchema,
   dayStartHourSchema,
+  spacePrefsSchema,
   timeZoneSchema,
 } from "@/lib/profile/settings-schema";
+import {
+  encodeSpacePrefs,
+  normalizeSpacePrefs,
+  SPACE_COOKIE_MAX_AGE,
+  SPACE_PREFS_COOKIE,
+  type SpacePrefs,
+} from "@/lib/spaces/spaces";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionOutcome } from "@/lib/workouts/call-action";
 
@@ -78,4 +87,44 @@ export async function saveDayStartHour(hour: number): Promise<ActionOutcome> {
 
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * Saves which spaces are on and where the app opens. A space turned off keeps its data;
+ * its pages send the user to their home space (requireAppUser).
+ */
+export async function saveSpacePrefs(
+  prefs: SpacePrefs,
+): Promise<ActionOutcome> {
+  const user = await requireAppUser();
+  const parsed = spacePrefsSchema.safeParse(prefs);
+  if (!parsed.success)
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Pick your spaces.",
+    };
+  const saved = normalizeSpacePrefs(parsed.data);
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ enabled_spaces: saved.enabled, start_space: saved.start })
+    .eq("user_id", user.id);
+  if (error) return { ok: false, error: SAVE_FAILED };
+
+  await rememberSpacePrefs(saved);
+  // The menus and navs of every screen follow the spaces that are on.
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** This device's copy for proxy.ts (opening the app at "/"). */
+async function rememberSpacePrefs(prefs: SpacePrefs): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(SPACE_PREFS_COOKIE, encodeSpacePrefs(prefs), {
+    path: "/",
+    maxAge: SPACE_COOKIE_MAX_AGE,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+  });
 }

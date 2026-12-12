@@ -4,6 +4,7 @@ import { checkAccess } from "@/lib/auth/allowlist";
 import { displayNameFrom } from "@/lib/auth/display-name";
 import { rememberRefusedEmail } from "@/lib/auth/no-access-cookie";
 import { takePostLoginPath } from "@/lib/auth/post-login-cookie";
+import { redirectWithSpacePrefs } from "@/lib/spaces/home-redirect";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -45,7 +46,13 @@ export async function GET(request: NextRequest) {
     );
   if (profileError) return redirectTo(origin, "/login?error=1");
 
-  return redirectTo(origin, next);
+  // "/" means the home space (start space, or the space used last while it is on).
+  return redirectWithSpacePrefs(
+    request,
+    supabase,
+    user.id,
+    next === "/" ? null : next,
+  );
 }
 
 function redirectTo(origin: string, path: string) {

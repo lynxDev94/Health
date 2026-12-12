@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 
 import { CameraIcon, PlusIcon } from "@/components/icons";
 import { openCaptureSheet } from "@/components/life/capture-sheet";
-import { spaceOfPath } from "@/lib/spaces/spaces";
+import { openPlanSheet } from "@/components/plan/plan-sheet-store";
+import { useEnabledSpaces } from "@/components/spaces/spaces-context";
+import { navSpace, type SpaceId } from "@/lib/spaces/spaces";
 import { cn } from "@/lib/utils";
 
 import {
@@ -14,12 +16,14 @@ import {
   LIFE_SIDEBAR,
   MONEY_SIDEBAR,
   type NavItem,
+  PLAN_SIDEBAR,
 } from "./nav-items";
 
-const SECTIONS: { label: string; items: NavItem[] }[] = [
-  { label: "Health", items: HEALTH_SIDEBAR },
-  { label: "Life", items: LIFE_SIDEBAR },
-  { label: "Money", items: MONEY_SIDEBAR },
+const SECTIONS: { space: SpaceId; label: string; items: NavItem[] }[] = [
+  { space: "health", label: "Health", items: HEALTH_SIDEBAR },
+  { space: "life", label: "Life", items: LIFE_SIDEBAR },
+  { space: "money", label: "Money", items: MONEY_SIDEBAR },
+  { space: "plan", label: "Plan", items: PLAN_SIDEBAR },
 ];
 
 const PRIMARY_CLASS =
@@ -32,7 +36,13 @@ type SidebarProps = {
 };
 
 export function Sidebar(props: SidebarProps) {
-  return <SidebarView {...props} pathname={usePathname()} />;
+  return (
+    <SidebarView
+      {...props}
+      pathname={usePathname()}
+      spaces={useEnabledSpaces()}
+    />
+  );
 }
 
 /**
@@ -43,11 +53,16 @@ export function SidebarView({
   initial,
   name,
   pathname,
-}: SidebarProps & { pathname: string | null }) {
+  spaces,
+}: SidebarProps & {
+  pathname: string | null;
+  /** the spaces that are on; their sections only */
+  spaces: readonly SpaceId[];
+}) {
   const settingsActive =
     isActivePath({ href: "/settings" }, pathname) ||
     isActivePath({ href: "/body" }, pathname);
-  const space = pathname === null ? null : spaceOfPath(pathname);
+  const space = navSpace(pathname, spaces);
 
   return (
     <nav
@@ -66,6 +81,16 @@ export function SidebarView({
             <PlusIcon size={22} strokeWidth={2.2} />
             <span className="sr-only lg:not-sr-only">Capture</span>
           </button>
+        ) : space === "plan" ? (
+          <button
+            type="button"
+            onClick={() => openPlanSheet()}
+            title="Add"
+            className={PRIMARY_CLASS}
+          >
+            <PlusIcon size={22} strokeWidth={2.2} />
+            <span className="sr-only lg:not-sr-only">Add</span>
+          </button>
         ) : space === "money" ? (
           <Link href="/money/add" title="Add expense" className={PRIMARY_CLASS}>
             <PlusIcon size={22} strokeWidth={2.2} />
@@ -80,26 +105,28 @@ export function SidebarView({
       </div>
 
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 lg:px-4">
-        {SECTIONS.map((section) => (
-          <section
-            key={section.label}
-            aria-label={section.label}
-            className="flex flex-col gap-1 border-t border-border pt-3 first:border-t-0 first:pt-0"
-          >
-            <h2 className="sr-only px-3 text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase lg:not-sr-only lg:pb-1">
-              {section.label}
-            </h2>
-            <ul className="flex flex-col gap-1">
-              {section.items.map((item) => (
-                <SidebarLink
-                  key={item.href}
-                  item={item}
-                  active={isActivePath(item, pathname)}
-                />
-              ))}
-            </ul>
-          </section>
-        ))}
+        {SECTIONS.filter((section) => spaces.includes(section.space)).map(
+          (section) => (
+            <section
+              key={section.label}
+              aria-label={section.label}
+              className="flex flex-col gap-1 border-t border-border pt-3 first:border-t-0 first:pt-0"
+            >
+              <h2 className="sr-only px-3 text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase lg:not-sr-only lg:pb-1">
+                {section.label}
+              </h2>
+              <ul className="flex flex-col gap-1">
+                {section.items.map((item) => (
+                  <SidebarLink
+                    key={item.href}
+                    item={item}
+                    active={isActivePath(item, pathname)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ),
+        )}
       </div>
 
       <div className="px-3 lg:px-4">

@@ -7,11 +7,21 @@ import { BillPayHost } from "@/components/money/bill-pay";
 import { ReviewStepBar } from "@/components/life/review-step-bar";
 import { BottomNav, BottomNavView } from "@/components/nav/bottom-nav";
 import { Sidebar, SidebarView } from "@/components/nav/sidebar";
-import { RememberSpace } from "@/components/spaces/remember-space";
+import { PlanSheetHost } from "@/components/plan/plan-sheet";
+import {
+  RememberSpace,
+  SpacePrefsCookie,
+} from "@/components/spaces/remember-space";
+import { EnabledSpacesProvider } from "@/components/spaces/spaces-context";
 import { UndoToastHost } from "@/components/ui/undo-toast";
 import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
 import { userInitial } from "@/lib/profile/user-initial";
+import {
+  DEFAULT_SPACE_PREFS,
+  encodeSpacePrefs,
+  type SpaceId,
+} from "@/lib/spaces/spaces";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -35,31 +45,38 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 // Reads the session, so it must render behind the Suspense boundary above.
 async function AuthenticatedShell({ children }: { children: ReactNode }) {
   const user = await requireAppUser();
+  const today = userToday(user);
+  const { enabled } = user.spaces;
 
   return (
-    <AppShell
-      accent={user.accent}
-      initial={userInitial(user.displayName)}
-      displayName={user.displayName?.trim() || null}
-    >
-      <ColorModeSync mode={user.colorMode} />
-      <ForegroundRefresh
-        today={userToday(user)}
-        timezone={user.timezone}
-        dayStartHour={user.dayStartHour}
-      />
-      <UndoToastHost />
-      <CaptureSheetHost />
-      <BillPayHost />
-      <Suspense fallback={null}>
-        <RememberSpace />
-      </Suspense>
-      {/* Weekly review: the step bar on top of a list opened from the review. */}
-      <Suspense fallback={null}>
-        <ReviewStepBar />
-      </Suspense>
-      {children}
-    </AppShell>
+    <EnabledSpacesProvider spaces={enabled}>
+      <AppShell
+        accent={user.accent}
+        initial={userInitial(user.displayName)}
+        displayName={user.displayName?.trim() || null}
+        spaces={enabled}
+      >
+        <ColorModeSync mode={user.colorMode} />
+        <ForegroundRefresh
+          today={today}
+          timezone={user.timezone}
+          dayStartHour={user.dayStartHour}
+        />
+        <UndoToastHost />
+        <CaptureSheetHost />
+        <BillPayHost />
+        {enabled.includes("plan") ? <PlanSheetHost today={today} /> : null}
+        <SpacePrefsCookie value={encodeSpacePrefs(user.spaces)} />
+        <Suspense fallback={null}>
+          <RememberSpace />
+        </Suspense>
+        {/* Weekly review: the step bar on top of a list opened from the review. */}
+        <Suspense fallback={null}>
+          <ReviewStepBar />
+        </Suspense>
+        {children}
+      </AppShell>
+    </EnabledSpacesProvider>
   );
 }
 
@@ -67,18 +84,26 @@ function AppShell({
   accent,
   initial = null,
   displayName = null,
+  spaces = DEFAULT_SPACE_PREFS.enabled,
   children,
 }: {
   accent?: string;
   initial?: string | null;
   displayName?: string | null;
+  /** the spaces that are on (the loading shell shows the defaults) */
+  spaces?: readonly SpaceId[];
   children: ReactNode;
 }) {
   return (
     <div data-accent={accent} className="min-h-dvh">
       <Suspense
         fallback={
-          <SidebarView initial={initial} name={displayName} pathname={null} />
+          <SidebarView
+            initial={initial}
+            name={displayName}
+            pathname={null}
+            spaces={spaces}
+          />
         }
       >
         <Sidebar initial={initial} name={displayName} />

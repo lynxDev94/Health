@@ -1,15 +1,23 @@
 import "server-only";
 
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
 
 import { checkAccess } from "@/lib/auth/allowlist";
+import { APP_PATH_HEADER } from "@/lib/auth/app-path";
 import { safeTimeZone } from "@/lib/dates/time-zone";
 import {
   DEFAULT_DAY_START_HOUR,
   MAX_DAY_START_HOUR,
 } from "@/lib/rules/dates/day-start-hours";
+import {
+  normalizeSpacePrefs,
+  offSpaceRedirect,
+  SPACE_COOKIE,
+  type SpacePrefs,
+} from "@/lib/spaces/spaces";
 import { createClient } from "@/lib/supabase/server";
 import {
   ACCENTS,
@@ -32,9 +40,13 @@ const profileSchema = z.object({
     .catch(DEFAULT_DAY_START_HOUR),
   onboarded_at: z.string().nullable().catch(null),
   created_at: z.string().nullable().catch(null),
+  enabled_spaces: z.array(z.string()).nullable().catch(null),
+  start_space: z.string().nullable().catch(null),
 });
 
 export const ONBOARDING_START = "/onboarding/about";
+/** app/auth/space-home/route.ts */
+const SPACE_HOME_PATH = "/auth/space-home";
 
 export type AppUser = {
   id: string;
@@ -49,6 +61,8 @@ export type AppUser = {
   onboardedAt: string | null;
   /** when the profile was created (ISO timestamp) */
   memberSince: string | null;
+  /** the spaces that are on and where the app opens */
+  spaces: SpacePrefs;
 };
 
 /**
@@ -61,6 +75,7 @@ export type AppUser = {
 export const requireAppUser = cache(async (): Promise<AppUser> => {
   const user = await requireSignedInUser();
   if (!user.onboardedAt) redirect(ONBOARDING_START);
+  await leaveSpaceThatIsOff(user.spaces);
   return user;
 });
 
@@ -82,7 +97,7 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
     supabase
       .from("profiles")
       .select(
-        "display_name, theme, color_mode, timezone, day_start_hour, onboarded_at, created_at",
+        "display_name, theme, color_mode, timezone, day_start_hour, onboarded_at, created_at, enabled_spaces, start_space",
       )
       .eq("user_id", userId)
       .maybeSingle(),
@@ -108,5 +123,26 @@ export const requireSignedInUser = cache(async (): Promise<AppUser> => {
     dayStartHour: profile.day_start_hour,
     onboardedAt: profile.onboarded_at,
     memberSince: profile.created_at,
+    spaces: normalizeSpacePrefs({
+      enabled: profile.enabled_spaces,
+      start: profile.start_space,
+    }),
   };
 });
+
+/**
+ * A page of a space the user turned off goes to their home space instead (the data is
+ * kept), through /auth/space-home, which also fixes this device's space_prefs cookie.
+ * The path comes from proxy.ts; without it (no proxy run) nothing moves.
+ */
+async function leaveSpaceThatIsOff(spaces: SpacePrefs): Promise<void> {
+  const [headerList, cookieStore] = await Promise.all([headers(), cookies()]);
+  const path = headerList.get(APP_PATH_HEADER);
+  if (!path) return;
+  const target = offSpaceRedirect(
+    path,
+    spaces,
+    cookieStore.get(SPACE_COOKIE)?.value,
+  );
+  if (target !== null) redirect(SPACE_HOME_PATH);
+}

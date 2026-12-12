@@ -15,18 +15,20 @@ import {
   ChevronDownIcon,
   HeartIcon,
 } from "@/components/icons";
-import { Wallet } from "lucide-react";
+import { CalendarDays, Wallet } from "lucide-react";
 
 import { SPACES, type SpaceId } from "@/lib/spaces/spaces";
 import { loadSpaceSummaries } from "@/lib/spaces/summary-actions";
 import { cn } from "@/lib/utils";
 
 import { writeSpaceCookie } from "./remember-space";
+import { useEnabledSpaces } from "./spaces-context";
 
 const SPACE_ICONS: Record<SpaceId, ComponentType<{ size?: number }>> = {
   health: HeartIcon,
   life: CheckSquareIcon,
   money: Wallet,
+  plan: CalendarDays,
 };
 
 type Summaries = Record<SpaceId, string | null>;
@@ -44,6 +46,7 @@ export function SpaceSwitch({ current }: { current: SpaceId }) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const label = SPACES.find((space) => space.id === current)?.label ?? "";
+  const enabled = useEnabledSpaces();
 
   function close() {
     setOpen(false);
@@ -120,7 +123,7 @@ export function SpaceSwitch({ current }: { current: SpaceId }) {
           aria-label="Spaces"
           className="flex flex-col gap-1 rounded-[20px] border border-track bg-muted p-2"
         >
-          {SPACES.map((space) => (
+          {SPACES.filter((space) => enabled.includes(space.id)).map((space) => (
             <SpaceLink
               key={space.id}
               id={space.id}
@@ -134,7 +137,7 @@ export function SpaceSwitch({ current }: { current: SpaceId }) {
           ))}
         </ul>
         <p className="mx-1 mt-3 text-[13px] text-muted-foreground">
-          Tap the title to switch. The app reopens where you left off.
+          Tap the title to switch. Pick your spaces in Settings.
         </p>
       </div>
     </div>
