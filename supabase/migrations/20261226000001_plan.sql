@@ -61,10 +61,14 @@ create table public.plan_items (
     or (not all_day and start_time is not null and end_time is not null
         and end_time > start_time)
   ),
+  -- coalesce: a null array would make the check null, and a null check passes
   constraint plan_items_weekdays check (
-    (repeat_kind = 'weekly'
-      and cardinality(repeat_weekdays) between 1 and 7
-      and repeat_weekdays <@ array[1, 2, 3, 4, 5, 6, 7]::smallint[])
+    coalesce(
+      (repeat_kind = 'weekly'
+        and array_ndims(repeat_weekdays) = 1
+        and cardinality(repeat_weekdays) between 1 and 7
+        and repeat_weekdays <@ array[1, 2, 3, 4, 5, 6, 7]::smallint[]),
+      false)
     or (repeat_kind <> 'weekly' and repeat_weekdays is null)
   ),
   constraint plan_items_until check (
