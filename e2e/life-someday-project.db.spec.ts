@@ -31,8 +31,11 @@ async function nextTileCount(page: Page): Promise<number> {
 
 async function setStatus(page: Page, projectId: string, status: string) {
   await page.goto(`/life/projects/${projectId}/edit`);
-  await page.getByRole("radio", { name: status, exact: true }).check();
-  await page.getByRole("button", { name: "Save" }).click();
+  // The chip's input is sr-only: click its label, as people do.
+  const form = page.getByRole("group", { name: "STATUS" });
+  await visible(form.getByText(status, { exact: true })).click();
+  await expect(form.getByRole("radio", { name: status })).toBeChecked();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/life/projects/${projectId}$`));
 }
 
