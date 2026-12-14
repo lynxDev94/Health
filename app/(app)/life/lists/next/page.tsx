@@ -22,18 +22,21 @@ import { tagLabel, taskMeta } from "@/lib/life/format";
 import { nextHref, type NextQuery, parseNextQuery } from "@/lib/life/next-href";
 import {
   getCompletedLifeTasks,
+  getLifeProjects,
   getLifeTags,
   getOpenLifeTasks,
+  type LifeProject,
   type LifeTask,
 } from "@/lib/life/queries";
-import { effectiveList } from "@/lib/rules/gtd/effective-list";
-import { groupBy } from "@/lib/rules/gtd/lists";
+import { countsAsNext } from "@/lib/rules/gtd/effective-list";
+import { groupBy, groupByProject } from "@/lib/rules/gtd/lists";
 
 export const metadata: Metadata = { title: "Next · Life" };
 
 /**
  * Next (17b): what can be done now, grouped by project or by tag, filtered by tags
- * (?tags=), with the last two weeks' done tasks on request (?done=1).
+ * (?tags=), with the last two weeks' done tasks on request (?done=1). Tasks of a Someday
+ * or Done project stay out until it is active again.
  */
 export default async function NextPage({
   searchParams,
@@ -42,21 +45,22 @@ export default async function NextPage({
   const today = userToday(user);
   preloadTaskSheet(user.id);
   const query = parseNextQuery(await searchParams);
-  const [open, tags, completed] = await Promise.all([
+  const [open, tags, projects, completed] = await Promise.all([
     getOpenLifeTasks(user.id),
     getLifeTags(user.id),
+    getLifeProjects(user.id),
     query.done
       ? getCompletedLifeTasks(user.id, daysAgo(COMPLETED_DAYS))
       : Promise.resolve([]),
   ]);
 
-  const onNext = (task: LifeTask) => effectiveList(task, today) === "next";
+  const onNext = (task: LifeTask) => countsAsNext(task, today);
   const matches = (task: LifeTask) =>
     query.tags.length === 0 ||
     task.tags.some((tag) => query.tags.includes(tag.toLowerCase()));
   const tasks = open.filter((task) => onNext(task) && matches(task));
   const done = completed.filter((task) => onNext(task) && matches(task));
-  const groups = groupTasks(tasks, query);
+  const groups = groupTasks(tasks, projects, query);
 
   return (
     <>
@@ -149,7 +153,11 @@ function daysAgo(days: number): string {
 
 type Group = { key: string; label: string; items: LifeTask[] };
 
-function groupTasks(tasks: LifeTask[], query: NextQuery): Group[] {
+function groupTasks(
+  tasks: LifeTask[],
+  projects: LifeProject[],
+  query: NextQuery,
+): Group[] {
   if (query.group === "tag") {
     return groupBy(tasks, (task) => task.tags, "").map(({ key, items }) => ({
       key: key ? `tag:${key}` : "none",
@@ -157,16 +165,9 @@ function groupTasks(tasks: LifeTask[], query: NextQuery): Group[] {
       items,
     }));
   }
-  const names = new Map(
-    tasks.map((task) => [task.projectId, task.projectName]),
-  );
-  return groupBy(
-    tasks,
-    (task) => (task.projectId ? [task.projectId] : []),
-    "",
-  ).map(({ key, items }) => ({
-    key: key || "none",
-    label: (key && names.get(key)) || "No project",
+  return groupByProject(tasks, projects).map(({ projectId, items }) => ({
+    key: projectId ?? "none",
+    label: (projectId && items[0]?.projectName) || "No project",
     items,
   }));
 }

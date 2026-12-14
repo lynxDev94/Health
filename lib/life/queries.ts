@@ -22,6 +22,8 @@ export type LifeTask = FocusTask & {
   notes: string | null;
   projectId: string | null;
   projectName: string | null;
+  /** null without a project (or when it was deleted) */
+  projectStatus: ProjectStatus | null;
   /** tag names, without the "@", sorted */
   tags: string[];
   tagIds: string[];
@@ -50,6 +52,20 @@ const projectNameSchema = z
     project && project.deleted_at === null ? { name: project.name } : null,
   );
 
+/** A task's project: name and status (Someday and Done keep its tasks out of Next). */
+const taskProjectSchema = z
+  .object({
+    name: z.string(),
+    status: z.enum(PROJECT_STATUSES),
+    deleted_at: z.string().nullable(),
+  })
+  .nullable()
+  .transform((project) =>
+    project && project.deleted_at === null
+      ? { name: project.name, status: project.status }
+      : null,
+  );
+
 const taskRowSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -73,7 +89,7 @@ const taskRowSchema = z.object({
   repeat_every_days: z.number().int().nullable(),
   created_at: z.string(),
   project_id: z.string().nullable(),
-  project: projectNameSchema,
+  project: taskProjectSchema,
   tags: z.array(
     z.object({
       tag: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -90,7 +106,7 @@ const taskRowSchema = z.object({
 });
 
 const TASK_COLUMNS =
-  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days, created_at, project_id, project:life_projects(name, deleted_at), tags:life_task_tags(tag:life_tags(id, name)), checklist:life_task_checklist(id, text, done, position)";
+  "id, title, notes, list, starred, top3_rank, top3_date, due_date, show_from, waiting_for, follow_up_date, completed_at, waiting_since, source, repeat_kind, repeat_weekdays, repeat_month_day, repeat_every_days, created_at, project_id, project:life_projects(name, status, deleted_at), tags:life_task_tags(tag:life_tags(id, name)), checklist:life_task_checklist(id, text, done, position)";
 
 function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
   const tags = row.tags
@@ -120,6 +136,7 @@ function toLifeTask(row: z.infer<typeof taskRowSchema>): LifeTask {
     createdAt: row.created_at,
     projectId: row.project_id,
     projectName: row.project?.name ?? null,
+    projectStatus: row.project?.status ?? null,
     tags: tags.map((tag) => tag.name),
     tagIds: tags.map((tag) => tag.id),
     checklist: row.checklist

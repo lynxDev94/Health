@@ -26,10 +26,7 @@ export function reviewStepSummary(
         ? "Nothing in the next 2 weeks"
         : `${counts.scheduledSoon} coming in the next 2 weeks`;
     case "projects":
-      if (counts.activeProjects === 0) return "No active projects";
-      return counts.stuckProjects === 0
-        ? `${counts.activeProjects} active · each has a next action`
-        : `${counts.activeProjects} active · ${counts.stuckProjects} without a next action`;
+      return projectsSummary(counts);
     case "someday":
       return counts.someday === 0
         ? "Empty"
@@ -37,4 +34,17 @@ export function reviewStepSummary(
     case "brain_dump":
       return "Anything new on your mind?";
   }
+}
+
+/** "3 active · each has a next action · 2 on Someday" */
+function projectsSummary(counts: ReviewCounts): string {
+  const active =
+    counts.activeProjects === 0
+      ? "No active projects"
+      : counts.stuckProjects === 0
+        ? `${counts.activeProjects} active · each has a next action`
+        : `${counts.activeProjects} active · ${counts.stuckProjects} without a next action`;
+  return counts.somedayProjects === 0
+    ? active
+    : `${active} · ${counts.somedayProjects} on Someday`;
 }

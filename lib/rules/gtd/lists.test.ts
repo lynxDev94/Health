@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   followUpState,
   groupBy,
+  groupByProject,
   listCounts,
   projectStats,
   scheduledGroup,
@@ -25,6 +26,21 @@ describe("listCounts", () => {
         TODAY,
       ),
     ).toEqual({ inbox: 1, next: 2, waiting: 0, scheduled: 1, someday: 1 });
+  });
+
+  it("leaves a paused project's Next tasks out, keeping its other lists", () => {
+    expect(
+      listCounts(
+        [
+          { list: "next", showFrom: null, projectStatus: "active" },
+          { list: "next", showFrom: null, projectStatus: "someday" },
+          { list: "scheduled", showFrom: TODAY, projectStatus: "done" },
+          { list: "waiting", showFrom: null, projectStatus: "someday" },
+          { list: "next", showFrom: null, projectStatus: null },
+        ],
+        TODAY,
+      ),
+    ).toEqual({ inbox: 0, next: 2, waiting: 1, scheduled: 0, someday: 0 });
   });
 });
 
@@ -88,7 +104,14 @@ describe("projectStats", () => {
   it("counts next actions and done tasks", () => {
     expect(
       projectStats([open("next"), open("waiting")], 1, "active", TODAY),
-    ).toEqual({ next: 1, done: 1, total: 3, noNextAction: false });
+    ).toEqual({
+      next: 1,
+      open: 2,
+      paused: false,
+      done: 1,
+      total: 3,
+      noNextAction: false,
+    });
   });
 
   it("counts a scheduled task as next from its day", () => {
@@ -104,5 +127,63 @@ describe("projectStats", () => {
         .noNextAction,
     ).toBe(true);
     expect(projectStats([], 3, "someday", TODAY).noNextAction).toBe(false);
+  });
+
+  it("pauses a Someday project: no next actions, its open tasks counted", () => {
+    expect(
+      projectStats([open("next"), open("next")], 1, "someday", TODAY),
+    ).toEqual({
+      next: 0,
+      open: 2,
+      paused: true,
+      done: 1,
+      total: 3,
+      noNextAction: false,
+    });
+  });
+
+  it("gives a Done project no next actions and no warning", () => {
+    const stats = projectStats([open("next")], 4, "done", TODAY);
+    expect(stats.next).toBe(0);
+    expect(stats.paused).toBe(false);
+    expect(stats.noNextAction).toBe(false);
+  });
+});
+
+describe("groupByProject", () => {
+  const t = (id: string, projectId: string | null) => ({ id, projectId });
+
+  it("puts No project first, then projects in the Projects order", () => {
+    const tasks = [t("1", "b"), t("2", "a"), t("3", null), t("4", "b")];
+    const projects = [{ id: "a" }, { id: "b" }];
+    expect(
+      groupByProject(tasks, projects).map((group) => [
+        group.projectId,
+        group.items.map((task) => task.id),
+      ]),
+    ).toEqual([
+      [null, ["3"]],
+      ["a", ["2"]],
+      ["b", ["1", "4"]],
+    ]);
+  });
+
+  it("follows the given order, not first appearance", () => {
+    const tasks = [t("1", "a"), t("2", "c"), t("3", "b")];
+    const projects = [{ id: "c" }, { id: "b" }, { id: "a" }];
+    expect(
+      groupByProject(tasks, projects).map((group) => group.projectId),
+    ).toEqual(["c", "b", "a"]);
+  });
+
+  it("puts unknown projects last, in order of first appearance", () => {
+    const tasks = [t("1", "x"), t("2", "a"), t("3", "y")];
+    expect(
+      groupByProject(tasks, [{ id: "a" }]).map((group) => group.projectId),
+    ).toEqual(["a", "x", "y"]);
+  });
+
+  it("has no No project group without standalone tasks", () => {
+    expect(groupByProject([t("1", "a")], [{ id: "a" }])).toHaveLength(1);
   });
 });

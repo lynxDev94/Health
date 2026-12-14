@@ -1,11 +1,23 @@
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { addDays, startOfIsoWeek } from "@/lib/dates/iso-date-math";
 
-import { effectiveList, type LifeList } from "./effective-list";
+import {
+  effectiveList,
+  inPausedProject,
+  type LifeList,
+  type TaskProjectStatus,
+} from "./effective-list";
 
-type ListTask = { list: LifeList; showFrom: IsoDate | null };
+type ListTask = {
+  list: LifeList;
+  showFrom: IsoDate | null;
+  projectStatus?: TaskProjectStatus | null;
+};
 
-/** Open tasks per list as shown today (Scheduled ones count as Next from their day). */
+/**
+ * Open tasks per list as shown today (Scheduled ones count as Next from their day). A
+ * paused project's Next tasks aren't in Next, so they count nowhere.
+ */
 export function listCounts(
   tasks: readonly ListTask[],
   today: IsoDate,
@@ -17,7 +29,11 @@ export function listCounts(
     scheduled: 0,
     someday: 0,
   };
-  for (const task of tasks) counts[effectiveList(task, today)] += 1;
+  for (const task of tasks) {
+    const list = effectiveList(task, today);
+    if (list === "next" && inPausedProject(task)) continue;
+    counts[list] += 1;
+  }
   return counts;
 }
 
@@ -87,8 +103,12 @@ export function groupBy<T>(
 type ProjectTask = { list: LifeList; showFrom: IsoDate | null };
 
 export type ProjectStats = {
-  /** open tasks that count as Next today */
+  /** open tasks that count as Next today; 0 unless the project is active */
   next: number;
+  /** open tasks in any list */
+  open: number;
+  /** on Someday: its tasks wait, out of Next and Focus */
+  paused: boolean;
   done: number;
   /** open and done, not deleted */
   total: number;
@@ -96,20 +116,46 @@ export type ProjectStats = {
   noNextAction: boolean;
 };
 
-/** "2 next · 4/9 done" from a project's open tasks and how many are done. */
+/**
+ * "2 next · 4/9 done" from a project's open tasks and how many are done. Only an active
+ * project has next actions; a Someday one is paused.
+ */
 export function projectStats(
   openTasks: readonly ProjectTask[],
   done: number,
   status: "active" | "someday" | "done",
   today: IsoDate,
 ): ProjectStats {
-  const next = openTasks.filter(
-    (task) => effectiveList(task, today) === "next",
-  ).length;
+  const next =
+    status === "active"
+      ? openTasks.filter((task) => effectiveList(task, today) === "next").length
+      : 0;
   return {
     next,
+    open: openTasks.length,
+    paused: status === "someday",
     done,
     total: openTasks.length + done,
     noNextAction: status === "active" && next === 0,
   };
+}
+
+/**
+ * Next by project: "No project" first (quick standalone tasks), then the projects in the
+ * Projects screen's order (`projects` as sorted there). Tasks keep their order inside a
+ * group; a project missing from `projects` goes last, in order of first appearance.
+ */
+export function groupByProject<T extends { projectId: string | null }>(
+  tasks: readonly T[],
+  projects: readonly { id: string }[],
+): { projectId: string | null; items: T[] }[] {
+  const rank = new Map(projects.map((project, index) => [project.id, index]));
+  const groups = groupBy(
+    tasks,
+    (task) => (task.projectId ? [task.projectId] : []),
+    "",
+  ).map(({ key, items }) => ({ projectId: key || null, items }));
+  const order = (projectId: string | null) =>
+    projectId === null ? -1 : (rank.get(projectId) ?? projects.length);
+  return groups.toSorted((a, b) => order(a.projectId) - order(b.projectId));
 }

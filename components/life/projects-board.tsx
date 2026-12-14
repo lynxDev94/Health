@@ -290,7 +290,10 @@ function AreaTile({
   );
 }
 
-/** "2 projects · 4 next" for one area (or No area), in the status shown. */
+/**
+ * "2 projects · 4 next" for one area (or No area), in the status shown. Only active
+ * projects have next actions, so other tabs show just the project count.
+ */
 function tileLine(
   cards: BoardCard[],
   areaId: string | null,
@@ -300,10 +303,12 @@ function tileLine(
   const count = projects.filter(
     (p) => p.status === status && p.areaId === areaId,
   ).length;
+  const projectsLabel = `${count} ${count === 1 ? "project" : "projects"}`;
+  if (status !== "active") return projectsLabel;
   const next = cards
     .filter((card) => card.areaId === areaId)
     .reduce((sum, card) => sum + card.next, 0);
-  return `${count} ${count === 1 ? "project" : "projects"} · ${next} next`;
+  return `${projectsLabel} · ${next} next`;
 }
 
 function emptyText(status: ProjectStatus, area: string | null): string {

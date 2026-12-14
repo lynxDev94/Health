@@ -20,7 +20,11 @@ import { TaskItem } from "@/components/life/task-item";
 import { requireAppUser } from "@/lib/auth/session";
 import type { IsoDate } from "@/lib/dates/iso-date";
 import { userToday } from "@/lib/dates/user-today";
-import { LIST_LABELS, PROJECT_STATUS_LABELS } from "@/lib/life/constants";
+import {
+  LIST_LABELS,
+  PROJECT_STATUS_LABELS,
+  type ProjectStatus,
+} from "@/lib/life/constants";
 import { dayBlock, followUpLabel, taskMeta } from "@/lib/life/format";
 import {
   countDoneInProject,
@@ -28,7 +32,11 @@ import {
   getOpenLifeTasks,
   type LifeTask,
 } from "@/lib/life/queries";
-import { effectiveList, LIFE_LISTS } from "@/lib/rules/gtd/effective-list";
+import {
+  effectiveList,
+  LIFE_LISTS,
+  type LifeList,
+} from "@/lib/rules/gtd/effective-list";
 import { projectStats } from "@/lib/rules/gtd/lists";
 
 export const metadata: Metadata = { title: "Project · Life" };
@@ -97,7 +105,7 @@ export default async function ProjectPage({
             <SortableTaskSection
               key={list}
               id={`project-${list}`}
-              label={`${LIST_LABELS[list]} · ${listTasks.length}`}
+              label={`${sectionLabel(list, project.status)} · ${listTasks.length}`}
               groupLabel={LIST_LABELS[list]}
               items={listTasks.map((task) => ({
                 id: task.id,
@@ -118,6 +126,13 @@ export default async function ProjectPage({
       </LifeColumn>
     </>
   );
+}
+
+/** A paused project's Next tasks wait out of Next, so their heading says so. */
+function sectionLabel(list: LifeList, status: ProjectStatus): string {
+  return list === "next" && status !== "active"
+    ? `${LIST_LABELS[list]} (paused)`
+    : LIST_LABELS[list];
 }
 
 function projectTaskMeta(task: LifeTask, today: IsoDate): string {

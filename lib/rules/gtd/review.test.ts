@@ -116,6 +116,7 @@ describe("reviewCounts", () => {
       scheduledSoon: 2,
       activeProjects: 3,
       stuckProjects: 2,
+      somedayProjects: 1,
       someday: 2,
     });
   });
@@ -131,5 +132,22 @@ describe("reviewCounts", () => {
     );
     expect(counts.stuckProjects).toBe(0);
     expect(counts.scheduledSoon).toBe(0);
+  });
+});
+
+describe("reviewCounts with paused projects", () => {
+  it("never counts a Someday project as stuck, and counts it to decide on", () => {
+    const counts = reviewCounts(
+      [],
+      [
+        { id: "p1", status: "someday" },
+        { id: "p2", status: "someday" },
+        { id: "p3", status: "done" },
+      ],
+      "2026-12-10",
+    );
+    expect(counts.stuckProjects).toBe(0);
+    expect(counts.activeProjects).toBe(0);
+    expect(counts.somedayProjects).toBe(2);
   });
 });

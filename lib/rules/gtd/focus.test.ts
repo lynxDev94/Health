@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { effectiveList } from "./effective-list";
+import { countsAsNext, effectiveList, inPausedProject } from "./effective-list";
 import {
   type FocusTask,
   focusPreview,
@@ -215,5 +215,63 @@ describe("top3Candidates", () => {
     const today = task("today", { list: "scheduled", showFrom: TODAY });
     const { suggested } = top3Candidates([today], TODAY);
     expect(suggested.map((t) => t.id)).toEqual(["today"]);
+  });
+});
+
+describe("tasks of a paused project", () => {
+  const paused = (id: string, fields: Partial<FocusTask> = {}) =>
+    task(id, { projectStatus: "someday", ...fields });
+
+  it("aren't brought onto Focus by a due date", () => {
+    expect(focusReason(paused("a", { dueDate: "2026-12-08" }), TODAY)).toBe(
+      null,
+    );
+    expect(focusReason(paused("a", { dueDate: TODAY }), TODAY)).toBeNull();
+    expect(
+      focusReason(
+        task("a", {
+          projectStatus: "done",
+          list: "scheduled",
+          showFrom: TODAY,
+        }),
+        TODAY,
+      ),
+    ).toBeNull();
+  });
+
+  it("still show when starred, with their due reason", () => {
+    expect(focusReason(paused("a", { starred: true }), TODAY)).toBe("starred");
+    expect(
+      focusReason(paused("a", { starred: true, dueDate: TODAY }), TODAY),
+    ).toBe("due_today");
+  });
+
+  it("stay in today's top 3 once picked", () => {
+    const picked = paused("a", { top3Rank: 1, top3Date: TODAY });
+    expect(focusView([picked], TODAY).top3).toEqual([picked]);
+  });
+
+  it("aren't offered from all of Next", () => {
+    const { suggested, more } = top3Candidates(
+      [paused("a"), task("b"), task("c", { projectStatus: "active" })],
+      TODAY,
+    );
+    expect(suggested).toEqual([]);
+    expect(more.map((t) => t.id)).toEqual(["b", "c"]);
+  });
+});
+
+describe("countsAsNext", () => {
+  it("leaves out a Someday or Done project's tasks only", () => {
+    const next = { list: "next" as const, showFrom: null };
+    expect(countsAsNext(next, TODAY)).toBe(true);
+    expect(countsAsNext({ ...next, projectStatus: "active" }, TODAY)).toBe(
+      true,
+    );
+    expect(countsAsNext({ ...next, projectStatus: "someday" }, TODAY)).toBe(
+      false,
+    );
+    expect(countsAsNext({ ...next, projectStatus: "done" }, TODAY)).toBe(false);
+    expect(inPausedProject({ projectStatus: null })).toBe(false);
   });
 });
