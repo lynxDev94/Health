@@ -10,6 +10,7 @@ const NONE = {
   scheduledSoon: 0,
   activeProjects: 0,
   stuckProjects: 0,
+  somedayProjects: 0,
   someday: 0,
 };
 
@@ -20,6 +21,7 @@ const SOME = {
   scheduledSoon: 4,
   activeProjects: 6,
   stuckProjects: 1,
+  somedayProjects: 0,
   someday: 14,
 };
 
@@ -53,6 +55,15 @@ describe("reviewStepSummary", () => {
     expect(reviewStepSummary("someday", NONE)).toBe("Empty");
     expect(reviewStepSummary("projects", { ...NONE, activeProjects: 2 })).toBe(
       "2 active · each has a next action",
+    );
+  });
+
+  it("adds the projects on Someday to the projects step", () => {
+    expect(reviewStepSummary("projects", { ...SOME, somedayProjects: 2 })).toBe(
+      "6 active · 1 without a next action · 2 on Someday",
+    );
+    expect(reviewStepSummary("projects", { ...NONE, somedayProjects: 1 })).toBe(
+      "No active projects · 1 on Someday",
     );
   });
 });

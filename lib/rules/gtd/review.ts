@@ -34,8 +34,10 @@ export type ReviewCounts = {
   followUpDue: number;
   scheduledSoon: number;
   activeProjects: number;
-  /** active projects with nothing in Next */
+  /** active projects with nothing in Next (a Someday project is never stuck) */
   stuckProjects: number;
+  /** paused projects, to activate, keep or drop */
+  somedayProjects: number;
   someday: number;
 };
 
@@ -70,6 +72,8 @@ export function reviewCounts(
     ).length,
     activeProjects: active.length,
     stuckProjects: active.filter((project) => !withNext.has(project.id)).length,
+    somedayProjects: projects.filter((project) => project.status === "someday")
+      .length,
     someday: openTasks.filter((task) => listOf(task) === "someday").length,
   };
 }

@@ -16,7 +16,7 @@ import { requireAppUser } from "@/lib/auth/session";
 import { userToday } from "@/lib/dates/user-today";
 import { tagLabel } from "@/lib/life/format";
 import { countLifeNotes, getOpenLifeTasks } from "@/lib/life/queries";
-import { effectiveList } from "@/lib/rules/gtd/effective-list";
+import { countsAsNext } from "@/lib/rules/gtd/effective-list";
 import { listCounts } from "@/lib/rules/gtd/lists";
 import { cn } from "@/lib/utils";
 
@@ -31,9 +31,7 @@ export default async function ListsPage() {
     countLifeNotes(user.id),
   ]);
   const counts = listCounts(tasks, today);
-  const byTag = nextByTag(
-    tasks.filter((task) => effectiveList(task, today) === "next"),
-  );
+  const byTag = nextByTag(tasks.filter((task) => countsAsNext(task, today)));
 
   return (
     <>

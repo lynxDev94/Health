@@ -695,3 +695,15 @@ Migration `20261226000001_plan.sql`. Designs 25a–25d (without "Remind me").
   - RLS check section 31: profile space checks and accents; the partner's items and marks invisible and unchangeable; marks on their item refused; `plan_edit_one_day` on their item, a one-off, a deleted item, a day before the start, after `repeat_until`, on a skipped weekday or monthly day, or twice on one day returns null; a done day carries to the copy; the function is security invoker with an empty search_path; field checks; no hard delete; spoofed email, outsider, anon; no EXECUTE for PUBLIC.
   - `e2e/plan.db.spec.ts`.
   - `database.types.ts` was edited by hand; regenerate it after the production migration.
+
+### Life: paused projects stay out of Next; Next grouped in the Projects order (2026-12-14)
+
+No migration: the task query's project join now also reads `status`.
+
+- **A Someday or Done project's open tasks are parked, not moved.** They keep their own list, so setting the project back to Active brings them straight back. `inPausedProject` / `countsAsNext` in `lib/rules/gtd/effective-list.ts`.
+  - Next (Project and Tag views, Show completed), the Lists hub's Next tile and By tag chips, and "Pick from all of Next" leave them out. Inbox, Waiting, Scheduled and Someday lists and tiles are unchanged, so each tile still matches its page.
+  - Focus doesn't bring them in by due date, overdue or show-from day. A task you starred or picked for today's top 3 still shows, because you chose it. The Today card, the space menu's "in focus" and the review's Focus count follow, since they all use `focusView`.
+  - Project cards: a Someday project shows "Paused · N tasks", a Done project only its progress, and neither counts towards an area tile's "next". Tiles on the Someday and Done tabs show only the project count.
+  - Weekly review: only Active projects can be "without a next action" (as before). The Projects step also says "N on Someday", so each paused project gets a decision (activate, keep or drop) from the Someday tab.
+- **Next grouped by project:** "No project" first (quick standalone tasks), then projects in the Projects screen's order (`sort_order`, then name), not by first task (`groupByProject`). The Tag view is unchanged.
+- **Tests:** `lists.test.ts` (counts, paused stats, group order), `focus.test.ts` (paused tasks on Focus and in the top 3 candidates), `review.test.ts`, `review-summary.test.ts`; `e2e/life-someday-project.db.spec.ts` (2 Next tasks → Someday → gone from Next and the tile count, "Paused · 2 tasks" → Active → back).

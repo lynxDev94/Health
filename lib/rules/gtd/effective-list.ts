@@ -26,3 +26,26 @@ export function effectiveList(task: ListedTask, today: IsoDate): LifeList {
 export function isHiddenScheduled(task: ListedTask, today: IsoDate): boolean {
   return effectiveList(task, today) === "scheduled";
 }
+
+export type TaskProjectStatus = "active" | "someday" | "done";
+
+type ProjectLinkedTask = {
+  /** the task's project's status; null without a (live) project */
+  projectStatus?: TaskProjectStatus | null;
+};
+
+/**
+ * In a project that is on Someday or Done. The task keeps its own list, so it comes back
+ * as soon as the project is Active again; until then it stays out of Next.
+ */
+export function inPausedProject(task: ProjectLinkedTask): boolean {
+  return task.projectStatus != null && task.projectStatus !== "active";
+}
+
+/** Shows in Next today: Next (or Scheduled from today) and not in a paused project. */
+export function countsAsNext(
+  task: ListedTask & ProjectLinkedTask,
+  today: IsoDate,
+): boolean {
+  return effectiveList(task, today) === "next" && !inPausedProject(task);
+}

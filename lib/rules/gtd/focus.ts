@@ -1,6 +1,12 @@
 import type { IsoDate } from "@/lib/dates/iso-date";
 
-import { effectiveList, type LifeList } from "./effective-list";
+import {
+  countsAsNext,
+  effectiveList,
+  inPausedProject,
+  type LifeList,
+  type TaskProjectStatus,
+} from "./effective-list";
 
 export type FocusTask = {
   id: string;
@@ -12,6 +18,8 @@ export type FocusTask = {
   showFrom: IsoDate | null;
   /** for a stable order among equals (oldest first) */
   createdAt: string;
+  /** its project's status: a Someday or Done project's task shows only when chosen */
+  projectStatus?: TaskProjectStatus | null;
 };
 
 /** Why a task is on Focus besides the top 3, in the order they're listed. */
@@ -65,13 +73,15 @@ export function isTop3On(task: FocusTask, today: IsoDate): boolean {
 /**
  * Why the task is on Focus today, or null if it isn't. Any list but Someday and hidden
  * Scheduled counts: a starred inbox item (captured with Focus on) or a waiting task that
- * is due shows too.
+ * is due shows too. A task in a paused project (Someday or Done) shows only when starred:
+ * a due date alone doesn't bring it in.
  */
 export function focusReason(
   task: FocusTask,
   today: IsoDate,
 ): FocusReason | null {
   if (!canBeOnFocus(task, today)) return null;
+  if (inPausedProject(task) && !task.starred) return null;
   if (task.dueDate !== null && task.dueDate < today) return "overdue";
   if (task.dueDate === today) return "due_today";
   if (task.list === "scheduled" && task.showFrom === today) return "from_today";
@@ -117,7 +127,7 @@ export function focusPreview<T extends FocusTask>(
 /**
  * What "Pick today's 3" offers, in order: today's current picks, then the rest of Focus
  * (overdue and due today first, then scheduled for today and starred), then — behind
- * "Pick from all of Next" — every other task that counts as Next today.
+ * "Pick from all of Next" — every other task that shows in Next today.
  */
 export function top3Candidates<T extends FocusTask>(
   openTasks: readonly T[],
@@ -127,7 +137,7 @@ export function top3Candidates<T extends FocusTask>(
   const suggested = [...view.top3, ...view.also.map(({ task }) => task)];
   const offered = new Set(suggested.map((task) => task.id));
   const more = openTasks.filter(
-    (task) => !offered.has(task.id) && effectiveList(task, today) === "next",
+    (task) => !offered.has(task.id) && countsAsNext(task, today),
   );
   return { suggested, more };
 }
